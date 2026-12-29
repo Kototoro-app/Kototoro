@@ -775,7 +775,7 @@ struct SourceWorkDetailsView: View {
                                 Rectangle().fill(.quaternary)
                             }
                             .frame(width: 48, height: 70)
-                            .clipShape(.rect(cornerRadius: 8))
+                            .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: rec.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                                 HStack(spacing: 8) {
@@ -806,7 +806,8 @@ struct SourceWorkDetailsView: View {
                         }
                     }
                     .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 16))
+                    .background(Color(.secondarySystemGroupedBackground).opacity(0.9),
+                                in: .rect(cornerRadius: AppShape.card))
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 }
@@ -830,7 +831,8 @@ struct SourceWorkDetailsView: View {
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: .rect(cornerRadius: 12))
+                .background(Color(.secondarySystemGroupedBackground).opacity(0.85),
+                            in: .rect(cornerRadius: AppShape.card))
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -1342,9 +1344,9 @@ struct SourceWorkDetailsView: View {
         return layout {
             CoverImage(runtime: model.runtime, content: shown)
                 .frame(width: 112, height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
                 )
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
@@ -1691,14 +1693,14 @@ struct SourceWorkDetailsView: View {
     private var relatedSection: some View {
         if !model.related.isEmpty {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: AppSpacing.group) {
                     Divider()
                     Text("相关推荐")
-                        .font(.title3.weight(.bold))
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) {
+                        LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                             ForEach(model.related, id: \.id) { item in
                                 Button {
                                     destinationDetails = item
@@ -1706,9 +1708,10 @@ struct SourceWorkDetailsView: View {
                                     VStack(alignment: .leading, spacing: 6) {
                                         CoverImage(runtime: model.runtime, content: item)
                                             .frame(width: 96, height: 140)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .clipShape(RoundedRectangle(cornerRadius: AppShape.cover,
+                                                                        style: .continuous))
                                             .overlay(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                                                     .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
                                             )
                                             .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
@@ -1787,7 +1790,7 @@ struct SourceWorkDetailsView: View {
                                                  limit: model.isVideo ? 8 : 5)
         let content = VStack(alignment: .leading, spacing: model.isVideo ? 10 : 12) {
             HStack(spacing: 12) {
-                Text(model.isVideo ? "剧集" : "章节").font(.title3.weight(.bold))
+                Text(model.isVideo ? "剧集" : "章节").font(.sectionTitle)
                 // A cached or saved list is already shown; refreshing it is signalled beside the section title.
                 if model.isLoading {
                     ProgressView().controlSize(.small).accessibilityIdentifier("details.updating")
@@ -1917,9 +1920,9 @@ struct SourceWorkDetailsView: View {
                 .foregroundStyle(current ? Color.accentColor : .primary)
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background(current ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemFill).opacity(0.6),
-                            in: .rect(cornerRadius: 10))
+                            in: .rect(cornerRadius: AppShape.cover))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: AppShape.cover)
                         .strokeBorder(current ? Color.accentColor.opacity(0.45) : Color(.separator).opacity(0.15),
                                       lineWidth: 0.5)
                 }
@@ -2466,10 +2469,10 @@ struct DetailsSummaryView: View {
     var body: some View {
         let shownTags = uniqueTags
         if !summary.isEmpty || !shownTags.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 if showHeader {
                     Text("简介")
-                        .font(.title3.weight(.bold))
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
                 }
 
@@ -2710,7 +2713,7 @@ struct PageThumbnailCard: View {
     var body: some View {
         Button(action: onTap) {
             ZStack(alignment: .bottomTrailing) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                     .fill(Color(.secondarySystemFill))
                     .aspectRatio(0.7, contentMode: .fit)
 
@@ -2734,21 +2737,24 @@ struct PageThumbnailCard: View {
                 }
 
                 Text("\(index + 1)")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(.ultraThinMaterial,
+                                in: RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
                     .foregroundStyle(.primary)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .padding(5)
 
                 if isCurrent {
                     VStack {
                         HStack {
                             Image(systemName: "bookmark.fill")
-                                .font(.system(size: 10))
+                                .font(.caption2)
                                 .foregroundStyle(.white)
                                 .padding(4)
                                 .background(Color.accentColor, in: Circle())
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                                 .padding(5)
                             Spacer()
                         }
@@ -2756,9 +2762,9 @@ struct PageThumbnailCard: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                     .strokeBorder(isCurrent ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isCurrent ? 2.5 : 1)
             )
         }

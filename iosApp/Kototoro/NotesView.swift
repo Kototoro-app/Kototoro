@@ -191,7 +191,7 @@ private struct NoteSnapshot: View {
         Group {
             if let image = image ?? Self.cache.object(forKey: path as NSString) {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: 10))
+                    .frame(maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: AppShape.cover))
             }
         }
         .task(id: path) {

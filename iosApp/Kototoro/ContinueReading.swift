@@ -41,7 +41,7 @@ struct ContinueReadingAccessory: View {
                     }
                 }
                 .frame(width: 24, height: 34)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(latest.content.title).font(.subheadline.weight(.semibold)).lineLimit(1)

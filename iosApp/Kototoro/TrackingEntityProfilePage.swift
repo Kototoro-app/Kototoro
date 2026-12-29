@@ -67,19 +67,19 @@ struct TrackingEntityProfilePage: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: AppSpacing.section) {
                 header
                 if let bio = profile?.biography, !bio.isEmpty {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("简介").font(.headline)
+                        Text("简介").font(.sectionTitle)
                         Text(bio).font(.body).textSelection(.enabled)
                     }
                 }
                 let people = relatedPeople
                 if !people.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        if selection.character { Text("配音演员").font(.headline) }
-                        else { Text("配音角色").font(.headline) }
+                        if selection.character { Text("配音演员").font(.sectionTitle) }
+                        else { Text("配音角色").font(.sectionTitle) }
                         ForEach(people) { entity in
                             if trail.permitsProfile(entity.id) {
                                 Button { relatedPerson = entity } label: {
@@ -94,8 +94,8 @@ struct TrackingEntityProfilePage: View {
                 }
                 if let profile, !profile.works.isEmpty || !profile.externalWorks.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        if selection.character { Text("登场作品").font(.headline) }
-                        else { Text("参与作品").font(.headline) }
+                        if selection.character { Text("登场作品").font(.sectionTitle) }
+                        else { Text("参与作品").font(.sectionTitle) }
                         ForEach(profile.works.map { TrackingEntityWorkCredit(value: $0) }) { row in
                             let credit = row.value
                             if trail.permitsWork(TrackingEntityTrail.workID(credit.item)) {
@@ -166,7 +166,7 @@ struct TrackingEntityProfilePage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 22))
+        .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: AppShape.card))
     }
 
     private var identityText: some View {
@@ -202,10 +202,10 @@ struct TrackingEntityProfilePage: View {
         row(name: credit.item.title, subtitle: credit.relation, opens: opens) {
             let imageURL = Self.originalURL(credit.item.coverUrl)?.absoluteString
             TrackingCoverImage(urlString: imageURL) {
-                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                RoundedRectangle(cornerRadius: AppShape.thumbnail).fill(.quaternary)
             }
             .frame(width: 36, height: 50)
-            .clipShape(.rect(cornerRadius: 8))
+            .clipShape(.rect(cornerRadius: AppShape.thumbnail))
         }
     }
 
@@ -224,7 +224,7 @@ struct TrackingEntityProfilePage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(.thinMaterial, in: .rect(cornerRadius: 14))
+        .background(.thinMaterial, in: .rect(cornerRadius: AppShape.card))
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }

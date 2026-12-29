@@ -600,7 +600,7 @@ struct TrackingDiscoveryView: View {
         let request = self.request
         let feed = request.flatMap { feeds[$0] }
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AppSpacing.item) {
                 if service == 7 {
                     Picker("SIMKL 分类", selection: Binding(
                         get: { activeSimklCategory },
@@ -892,8 +892,8 @@ struct TrackingDiscoveryView: View {
     @ViewBuilder
     private func works(_ items: [IosTrackingItem]) -> some View {
         if mode.isGrid {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)), spacing: 14,
-                                         alignment: .top)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: mode.targetWidth(scale: gridSize / 100)),
+                                         spacing: AppSpacing.item, alignment: .top)], spacing: 16) {
                 ForEach(items, id: \.key) { item in
                     Button { onPreview(item) } label: { DiscoveryPoster(item: item, mode: mode, siteTitle: siteTitle) }
                         .buttonStyle(.plain)
@@ -1050,7 +1050,7 @@ private struct DiscoveryPoster: View {
     let siteTitle: String
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(mode.isMovie ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
                 .overlay {

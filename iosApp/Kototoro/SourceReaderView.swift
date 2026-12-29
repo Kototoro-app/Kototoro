@@ -1720,7 +1720,7 @@ struct SourceReaderView: View {
                                                   sourceName: model.content.sourceName) { await model.retry() }
                         }
                         Button("重试") { Task { await model.retry() } }.buttonStyle(.glass)
-                    }.padding().background(.regularMaterial, in: .rect(cornerRadius: 16))
+                    }.padding().background(.regularMaterial, in: .rect(cornerRadius: AppShape.card))
                 }
                 if model.loaded && model.pages.isEmpty && model.error == nil {
                     ContentUnavailableView("暂无漫画页", systemImage: "doc").foregroundStyle(.gray)
@@ -2175,14 +2175,15 @@ struct SourceReaderView: View {
                 if let thumbnail {
                     Image(uiImage: thumbnail).resizable().scaledToFit()
                         .frame(maxWidth: 140, maxHeight: 200)
-                        .clipShape(.rect(cornerRadius: 8))
+                        .clipShape(.rect(cornerRadius: AppShape.cover))
                 }
                 Text("\(page + 1) / \(model.pages.count)")
                     .font(.footnote.weight(.semibold).monospacedDigit())
                     .fixedSize()
             }
             .padding(.horizontal, thumbnail == nil ? 12 : 8).padding(.vertical, thumbnail == nil ? 6 : 8)
-            .glassEffect(.regular, in: thumbnail == nil ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 14)))
+            .glassEffect(.regular, in: thumbnail == nil ? AnyShape(Capsule())
+                : AnyShape(RoundedRectangle(cornerRadius: AppShape.card)))
             // The bubble's bottom stays put above the slider whether or not there is a picture in it.
             .frame(width: 200, height: height, alignment: .bottom)
             .position(x: x, y: -15 - height / 2)
@@ -2366,7 +2367,7 @@ struct SourceReaderView: View {
                 }
             }
             .frame(maxHeight: 540)
-            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+            .glassEffect(.regular, in: .rect(cornerRadius: AppShape.panel))
             .glassEffectID(panel == .more ? "more" : (panel == .thumbnails ? "thumbnails" : "chapters"), in: chrome)
             .glassEffectTransition(.matchedGeometry)
             // Grow out of the control that opened the panel: the centred chapter capsule or the trailing more button.

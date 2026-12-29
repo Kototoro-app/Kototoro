@@ -1257,7 +1257,7 @@ struct NovelReaderView: View {
             } else {
                 moreOptions
             }
-        }.glassEffect(.regular, in: .rect(cornerRadius: 28))
+        }.glassEffect(.regular, in: .rect(cornerRadius: AppShape.panel))
             .glassEffectID("more", in: chrome)
             .glassEffectTransition(.matchedGeometry)
             .accessibilityElement(children: .contain)
@@ -1515,7 +1515,7 @@ struct NovelReaderView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .listRowBackground(current ? RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .listRowBackground(current ? RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
             .fill(Color.accentColor.opacity(0.16)).padding(.horizontal, 8) : nil)
         .listRowSeparator(current ? .hidden : .automatic)
         .id(item.id)
@@ -1615,7 +1615,7 @@ struct NovelReaderView: View {
                 .scrollContentBackground(.hidden)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .glassEffect(.regular, in: .rect(cornerRadius: AppShape.panel))
         .glassEffectID("chapters", in: chrome)
         .glassEffectTransition(.matchedGeometry)
         .accessibilityElement(children: .contain)
@@ -1646,7 +1646,7 @@ struct HeaderImage: View {
             if let image = result?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
-                RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(height: 160)
+                RoundedRectangle(cornerRadius: AppShape.cover).fill(.quaternary).frame(height: 160)
                     .overlay { if result != nil { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.secondary) } }
             }
         }

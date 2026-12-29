@@ -19,7 +19,7 @@ struct MissingSourcesNotice: View {
                     }
                 } icon: { Image(systemName: "shippingbox.and.arrow.backward").foregroundStyle(.orange) }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: AppShape.card))
             }.buttonStyle(.plain).accessibilityIdentifier("recovery.notice")
         }
     }

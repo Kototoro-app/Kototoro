@@ -176,7 +176,7 @@ struct LegadoSourcesSection: View {
                     Image(systemName: "books.vertical")
                         .font(.title3).foregroundStyle(.tint)
                         .frame(width: 44, height: 44)
-                        .background(.tint.opacity(0.12), in: .rect(cornerRadius: 10))
+                        .background(.tint.opacity(0.12), in: .rect(cornerRadius: AppShape.cover))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(book.title).font(.headline)

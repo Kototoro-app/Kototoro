@@ -132,7 +132,7 @@ struct LocalHomeView: View {
         let lead = entries.first(where: { $0.key == heroKey }) ?? entries.first
         let updateItems = Array(updates.prefix(Self.updatesLimit))
         let historyItems = IosBrowseHome.shared.upNext(history: history, updates: [], limit: Int32(Self.historyLimit))
-        LazyVStack(alignment: .leading, spacing: 22) {
+        LazyVStack(alignment: .leading, spacing: AppSpacing.section) {
             if let lead { heroPager(entries, current: lead) }
             BrowseSourceShortcuts(kind: kind)
             if !updateItems.isEmpty { updatesSection(updateItems) }
@@ -239,7 +239,7 @@ struct LocalHomeView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppSpacing.page)
         .frame(maxWidth: .infinity, minHeight: heroHeight, alignment: .bottomLeading)
         .contentShape(Rectangle())
     }
@@ -274,13 +274,13 @@ struct LocalHomeView: View {
         let pages = stride(from: 0, to: items.count, by: Self.updatesPerPage).map {
             UpdatesPageItems(updates: Array(items[$0..<min($0 + Self.updatesPerPage, items.count)]))
         }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: AppSpacing.group) {
             ShelfHeader(title: String(localized: "更新"), caption: String(localized: "\(items.count) 部有新章节")) {
                 NavigationLink { RecordsPage() } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "更新"), identifier: "local.updates.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     if typeSize.isAccessibilitySize {
                         // The mosaic's small tiles cannot hold large text: one row of cards with titles below.
                         ForEach(items, id: \.content.contentKey) { update in
@@ -290,12 +290,12 @@ struct LocalHomeView: View {
                     } else {
                         ForEach(pages) { page in
                             UpdatesPage(updates: page.updates, runtime: sources.runtime)
-                                .containerRelativeFrame(.horizontal) { width, _ in width - 32 }
+                                .containerRelativeFrame(.horizontal) { width, _ in width - 2 * AppSpacing.page }
                         }
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
                 .padding(.vertical, 4)
             }
             .scrollTargetBehavior(.viewAligned)
@@ -311,13 +311,13 @@ struct LocalHomeView: View {
         // Titles move under the cover at accessibility sizes: wider cards, with their height left to the title.
         let large = typeSize.isAccessibilitySize
         let width: CGFloat = large ? 150 : sizeClass == .regular ? 108 : 92
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: AppSpacing.group) {
             ShelfHeader(title: String(localized: "历史")) {
                 NavigationLink { RecordsPage() } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "历史"), identifier: "local.history.all")
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     ForEach(items, id: \.key) { item in
                         UpNextCard(runtime: sources.runtime, item: item) {
                             openResume(CategoryContent(content: item.content))
@@ -326,7 +326,7 @@ struct LocalHomeView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
                 .padding(.vertical, 4)
             }
             .scrollTargetBehavior(.viewAligned)
@@ -361,7 +361,7 @@ struct LocalHomeView: View {
     }
 
     private func suggestionsSection(_ suggestions: [IosSourceContent]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             ShelfHeader(title: String(localized: "为你推荐"), caption: String(localized: "本地推荐")) {
                 NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { ShelfAllLabel() }
                     .shelfAllEntry(String(localized: "为你推荐"), identifier: "local.suggestions.all")
@@ -369,10 +369,10 @@ struct LocalHomeView: View {
             if !suggestionsEnabled {
                 NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: { enablePrompt }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .accessibilityIdentifier("local.suggestions.enable")
             } else if suggestions.isEmpty {
-                Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                Text("暂无推荐作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.page)
             } else if let runtime = sources.runtime {
                 suggestionGrid(runtime, suggestions: suggestions)
             }
@@ -392,8 +392,8 @@ struct LocalHomeView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
     }
 
     private func suggestionGrid(_ runtime: IosSources, suggestions: [IosSourceContent]) -> some View {
@@ -412,7 +412,7 @@ struct LocalHomeView: View {
                         }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             if suggestionLimit >= suggestions.count {
                 NavigationLink { SuggestionsView().navigationTitle("为你推荐") } label: {
                     Label("查看全部推荐与设置", systemImage: "sparkles")
@@ -420,7 +420,7 @@ struct LocalHomeView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
                 .accessibilityIdentifier("local.suggestions.more")
             }
         }
@@ -501,7 +501,7 @@ private struct UpdateTile: View {
     var titleBelow = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: featured ? 14 : 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         DetailsZoomLink(scope: "local.updates", key: update.content.contentKey) {
             if let runtime { SourceDetailsView(runtime: runtime, content: update.content) }
         } label: {
@@ -561,8 +561,8 @@ private struct UpdateTile: View {
             .background(shape.fill(.quaternary))
             .shadow(color: .black.opacity(0.1), radius: featured ? 6 : 3, y: 2)
             .contentShape(shape)
-            .coverHover(cornerRadius: featured ? 14 : 8)
-            .detailsZoomSource(cornerRadius: featured ? 14 : 8)
+            .coverHover(cornerRadius: AppShape.cover)
+            .detailsZoomSource(cornerRadius: AppShape.cover)
     }
 }
 

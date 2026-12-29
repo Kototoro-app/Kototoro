@@ -321,9 +321,9 @@ private struct ContentSpacePanel: View {
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .clipShape(RoundedRectangle(cornerRadius: AppShape.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: AppShape.card)
                 .strokeBorder(.white.opacity(selected ? 0.95 : 0.18), lineWidth: selected ? 2 : 0.5)
                 .allowsHitTesting(false)
         }
@@ -458,7 +458,7 @@ struct SourceToggleRow: View {
                 // alone for its menu.
                 toggle
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10))
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AppShape.cover))
             } else {
                 toggle
             }
@@ -578,7 +578,7 @@ struct SourceTile: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.card, style: .continuous)
         VStack(spacing: 4) {
             SourceIcon(runtime: runtime, source: source, size: 40)
                 .shadow(color: .black.opacity(0.12), radius: 2.5, y: 1)

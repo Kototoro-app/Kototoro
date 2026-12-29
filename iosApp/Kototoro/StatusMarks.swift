@@ -58,7 +58,7 @@ struct AdultBadge: View {
     var onCover = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous)
         Text(verbatim: "18+")
             .font(.caption2.weight(.semibold))
             .foregroundStyle(onCover ? AnyShapeStyle(Color.white) : AnyShapeStyle(.secondary))

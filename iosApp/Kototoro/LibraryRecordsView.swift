@@ -130,7 +130,7 @@ struct RecordsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AppSpacing.item) {
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
@@ -297,7 +297,8 @@ struct RecordsPage: View {
         }
         .font(.subheadline)
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
     }
 
     @ViewBuilder
@@ -387,7 +388,8 @@ private struct RecordsOverview: View {
             }
         }
         .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card))
         .accessibilityIdentifier("records.overview")
     }
 
@@ -676,8 +678,8 @@ private struct RecordsTimeline: View {
                         HStack(spacing: 12) {
                             CoverImage(runtime: runtime, content: item.content)
                                 .frame(width: 32, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                .detailsZoomSource(cornerRadius: 4)
+                                .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail, style: .continuous))
+                                .detailsZoomSource(cornerRadius: AppShape.thumbnail)
                                 .accessibilityHidden(true)
                             Text("打开作品")
                         }
@@ -794,8 +796,8 @@ private struct RecordsTimeline: View {
                                 ForEach(Array(covers.enumerated()), id: \.element.id) { index, item in
                                     CoverImage(runtime: runtime, content: item.content)
                                         .frame(width: 20, height: 30)
-                                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous)
                                             .stroke(Color(uiColor: .systemGroupedBackground), lineWidth: 1))
                                         .offset(x: CGFloat(index) * 8)
                                         .zIndex(Double(covers.count - index))
@@ -836,8 +838,8 @@ private struct RecordsTimeline: View {
         } label: {
             let cover = CoverImage(runtime: runtime, content: item.content)
                 .frame(width: 32, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .detailsZoomSource(cornerRadius: 4)
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail, style: .continuous))
+                .detailsZoomSource(cornerRadius: AppShape.thumbnail)
                 .environment(\.detailsZoom, zoom(item.id))
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 8) {
@@ -886,7 +888,8 @@ private struct RecordsTimeline: View {
             .padding(item.isUpdate ? 0 : 8)
             .background {
                 if !item.isUpdate {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
                 }
             }
             .contentShape(Rectangle())
@@ -1031,7 +1034,8 @@ private struct UpdateCheckStatus: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("updates.status")
     }
