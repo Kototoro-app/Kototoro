@@ -5,6 +5,7 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.data.OlderBackupsMerge
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
@@ -206,11 +207,13 @@ class WebDavAutoRestoreRunner @Inject constructor(
                     if (progress.isNewestForSettings(info)) settingsSource = backup
                 }
             }
+            val olderBackups = OlderBackupsMerge()
             for (backup in fetched.asReversed()) {
                 val isForeign = CrossEditionRestore.isForeign(backup.edition)
                 try {
                     val context = restore(
-                        backup, now, withSettings = backup === settingsSource, keepsLocal = backup.info != newest,
+                        backup, now, withSettings = backup === settingsSource,
+                        olderBackups = olderBackups.takeIf { backup.info != newest },
                     )
                     isUploadAllowed = isUploadAllowed || context.isAuthoritativeSchema
                     isAnyMerged = true
@@ -269,8 +272,9 @@ class WebDavAutoRestoreRunner @Inject constructor(
                 val isCurrentFormat = if (syncState.isMerged(info.name)) {
                     !syncState.isOutdated(info.name)
                 } else {
-                    val keepsLocal = newestOwn != null && NEWEST_FIRST.compare(info, newestOwn) > 0
-                    restore(backup, now, isNewestForSettings, keepsLocal).isAuthoritativeSchema
+                    val isOlder = newestOwn != null && NEWEST_FIRST.compare(info, newestOwn) > 0
+                    restore(backup, now, isNewestForSettings, if (isOlder) OlderBackupsMerge() else null)
+                        .isAuthoritativeSchema
                 }
                 isAnyMerged = true
                 isUploadAllowed = isUploadAllowed || isCurrentFormat
@@ -290,14 +294,14 @@ class WebDavAutoRestoreRunner @Inject constructor(
     }
 
     /**
-     * Merges [backup]; throws when some of this app's own records could not be stored. [keepsLocal] is for one that is
-     * not the latest word: what has no time of its own to compare is then only added.
+     * Merges [backup]; throws when some of this app's own records could not be stored. [olderBackups] is for one that
+     * is not the latest word.
      */
     private suspend fun restore(
         backup: FetchedWebDavBackup,
         now: Long,
         withSettings: Boolean,
-        keepsLocal: Boolean,
+        olderBackups: OlderBackupsMerge?,
     ): BackupRepository.RestoreSemanticContext {
         val candidate = backup.info
         val isForeign = CrossEditionRestore.isForeign(backup.edition)
@@ -321,7 +325,7 @@ class WebDavAutoRestoreRunner @Inject constructor(
                 restoreMode = BackupRepository.RestoreMode.MERGE,
                 preserveLocalSources = true,
                 isFromWebDav = true,
-                keepsLocalCategoriesAndBookmarks = keepsLocal,
+                olderBackups = olderBackups,
             )
         }
         val restoreContext = backupRepository.resolveRestoreSemanticContext(restoreResult.backupIndex)
