@@ -2,6 +2,7 @@ package org.skepsun.kototoro.backups.data
 
 import androidx.room.withTransaction
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -24,6 +25,7 @@ import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.dao.MangaDao
 import org.skepsun.kototoro.core.db.dao.TagsDao
+import org.skepsun.kototoro.core.db.dao.TrackingSiteDao
 import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.db.entity.MangaWithTags
 import org.skepsun.kototoro.core.db.entity.TagEntity
@@ -31,8 +33,11 @@ import org.skepsun.kototoro.favourites.data.FavouriteEntity
 import org.skepsun.kototoro.favourites.data.FavouritesDao
 import org.skepsun.kototoro.history.data.HistoryDao
 import org.skepsun.kototoro.history.data.HistoryEntity
+import org.skepsun.kototoro.sync.google.data.model.SyncContent
+import org.skepsun.kototoro.sync.google.data.model.SyncTrackingBinding
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -58,7 +63,7 @@ class BackupMergeLocalRowsTest {
         coEvery { upsert(any(), any()) } answers {
             val work = firstArg<MangaEntity>()
             works[work.id] = work
-            workTags[work.id] = secondArg<Iterable<TagEntity>>().mapTo(HashSet()) { it.id }
+            secondArg<Iterable<TagEntity>?>()?.let { new -> workTags[work.id] = new.mapTo(HashSet()) { it.id } }
         }
     }
     private val tagsDao = mockk<TagsDao>(relaxed = true) {
@@ -78,12 +83,20 @@ class BackupMergeLocalRowsTest {
             true
         }
     }
+    private val trackingDao = mockk<TrackingSiteDao>(relaxed = true) {
+        coEvery { hasManualTrackingLink(any()) } returns false
+        coEvery { findUnlink(any(), any<Long>()) } returns null
+        coEvery { findUnlink(any(), any(), any(), any()) } returns null
+        coEvery { findItem(any(), any()) } returns null
+        coEvery { findLinksByManga(any(), any()) } returns emptyList()
+    }
     private val db = mockk<MangaDatabase>(relaxed = true) {
         every { getMangaDao() } returns mangaDao
         every { getTagsDao() } returns tagsDao
         every { getFavouritesDao() } returns favouritesDao
         every { getHistoryDao() } returns historyDao
-        coEvery { getTrackingSiteDao().hasManualTrackingLink(any()) } returns false
+        every { getTrackingSiteDao() } returns trackingDao
+        coEvery { getPreferencesDao().find(any<Long>()) } returns null
         coEvery { getChaptersDao().findAll(any()) } returns emptyList()
     }
     private val repository = BackupRepository(
@@ -197,12 +210,86 @@ class BackupMergeLocalRowsTest {
 
     @Test
     fun `an older backup is still checked against tracked works`() = runTest {
-        coEvery { db.getTrackingSiteDao().hasManualTrackingLink(WORK) } returns true
+        coEvery { trackingDao.hasManualTrackingLink(WORK) } returns true
         val result = restore(
             OlderBackupsMerge(),
             BackupSection.CONTENTS to json.encodeToString(listOf(work(WORK, "Other", url = "/other"))),
         )
         assertEquals(1, result.failures.size)
+    }
+
+    @Test
+    fun `a work that the tracking links brought first still gets the rest of its backup`() = runTest {
+        val round = OlderBackupsMerge()
+        for ((title, tag) in listOf("Oldest" to 3L, "Older" to 4L)) {
+            mergeTracked(work(MISSING, title, tag), round)
+            assertEquals(title, works.getValue(MISSING).title)
+            assertEquals(setOf(tag), workTags[MISSING])
+        }
+        coVerify(exactly = 2) { trackingDao.upsertLink(match { it.mangaId == MISSING }) }
+    }
+
+    @Test
+    fun `tracking links do not open a work that was here to older backups`() = runTest {
+        val before = works.getValue(WORK)
+        val round = OlderBackupsMerge()
+        for ((title, tag) in listOf("Oldest" to 3L, "Older" to 4L)) mergeTracked(work(WORK, title, tag), round)
+        assertEquals(before, works.getValue(WORK))
+        assertEquals(setOf(1L, 2L), workTags[WORK])
+        coVerify(exactly = 2) { trackingDao.upsertLink(match { it.mangaId == WORK }) }
+    }
+
+    @Test
+    fun `what a failed transaction did not store is not open to later backups`() = runTest {
+        val failures = listOf<suspend (suspend () -> Any?) -> Any?>(
+            { block ->
+                block()
+                throw IOException("disk full")
+            },
+            // One record fails and its transaction does not take effect, which Room does not report.
+            { block ->
+                coEvery { mangaDao.upsert(match { it.id == BROKEN }, any()) } throws IOException("disk full")
+                block()
+            },
+        )
+        for (failure in failures) {
+            works -= setOf(MISSING, BROKEN)
+            favourites -= MISSING to 1L
+            tags -= 3L
+            val round = OlderBackupsMerge()
+            coEvery { db.withTransaction(any<suspend () -> Any?>()) } coAnswers { failure(secondArg()) }
+            val rows = listOf(MISSING, BROKEN).map { favourite(work(it, "Oldest", 3L), false, 5L) }
+            runCatching {
+                restore(round, BackupSection.FAVOURITES to json.encodeToString(rows))
+            }
+            // The rolled back rows, then the ones the user adds before the next backup is merged.
+            tags[3L] = TagBackup(3L, "Local tag", "key3", SOURCE).toEntity()
+            works[MISSING] = work(MISSING, "Local").toEntity()
+            workTags[MISSING] = setOf(3L)
+            favourites[MISSING to 1L] = favourite(work(MISSING, ""), true, 5L).toEntity()
+            coEvery { db.withTransaction(any<suspend () -> Any?>()) } coAnswers {
+                secondArg<suspend () -> Any?>().invoke()
+            }
+
+            merge(favourite(work(MISSING, "Older", 3L), false, 5L), older = round)
+
+            assertEquals("Local", works.getValue(MISSING).title)
+            assertEquals("Local tag", tags.getValue(3L).title)
+            assertEquals(true, favourites.getValue(MISSING to 1L).isPinned)
+        }
+    }
+
+    private suspend fun mergeTracked(work: ContentBackup, older: OlderBackupsMerge) {
+        val binding = SyncTrackingBinding(
+            owner = SyncContent(work.toEntity()), service = 1, remoteId = 9L, createdAt = 1L, updatedAt = 2L,
+        )
+        val result = restore(
+            older,
+            BackupSection.TRACKING_BINDINGS to json.encodeToString(listOf(binding)),
+            BackupSection.CONTENTS to json.encodeToString(listOf(work)),
+            BackupSection.FAVOURITES to json.encodeToString(listOf(favourite(work, false, 5L))),
+        )
+        assertEquals(emptyList<Throwable>(), result.failures)
     }
 
     private suspend fun merge(
@@ -261,6 +348,7 @@ class BackupMergeLocalRowsTest {
     private companion object {
         const val WORK = 5L
         const val MISSING = 6L
+        const val BROKEN = 7L
         const val SOURCE = "MIHON_1"
         const val INDEX =
             """[{"app_id":"${BuildConfig.APPLICATION_ID}","app_version":1,"semantic_schema_version":4,"created_at":1}]"""

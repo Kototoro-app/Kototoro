@@ -6,10 +6,30 @@ package org.skepsun.kototoro.backups.data
  * newer, may still change.
  */
 class OlderBackupsMerge {
-    internal val works = HashSet<Long>()
-    internal val tags = HashSet<Long>()
-    internal val history = HashSet<Long>()
+    internal val works = Rows<Long>()
+    internal val tags = Rows<Long>()
+    internal val history = Rows<Long>()
 
     /** Work and category. */
-    internal val favourites = HashSet<Pair<Long, Long>>()
+    internal val favourites = Rows<Pair<Long, Long>>()
+
+    /** Ends a transaction. What it did not store must not count, or the user's own row of that key would be open. */
+    internal fun endTransaction(isStored: Boolean) =
+        listOf(works, tags, history, favourites).forEach { it.endTransaction(isStored) }
+
+    internal class Rows<T> {
+        private val stored = HashSet<T>()
+        private val pending = HashSet<T>()
+
+        operator fun contains(key: T) = key in stored || key in pending
+
+        operator fun plusAssign(key: T) {
+            pending += key
+        }
+
+        fun endTransaction(isStored: Boolean) {
+            if (isStored) stored += pending
+            pending.clear()
+        }
+    }
 }

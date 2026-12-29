@@ -715,7 +715,7 @@ class BackupRepository @Inject constructor(
                         }
                     }
 
-                    BackupSection.CONTENTS -> sectionInput.readJsonArray<ContentBackup>(serializer()).restoreToDb("CONTENTS") {
+                    BackupSection.CONTENTS -> sectionInput.readJsonArray<ContentBackup>(serializer()).restoreToDb("CONTENTS", olderBackups = olderBackups) {
                         if (isLeftOutOfPure(it)) return@restoreToDb
                         upsertContent(
                             it,
@@ -726,7 +726,7 @@ class BackupRepository @Inject constructor(
                         )
                     }
 
-                    BackupSection.HISTORY -> sectionInput.readJsonArray<HistoryBackup>(serializer()).restoreToDb("HISTORY") {
+                    BackupSection.HISTORY -> sectionInput.readJsonArray<HistoryBackup>(serializer()).restoreToDb("HISTORY", olderBackups = olderBackups) {
                         if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         val targetMangaId = upsertContent(
                             it.manga,
@@ -746,7 +746,7 @@ class BackupRepository @Inject constructor(
                         restoreHistory(history, restoreMode, olderBackups)
                     }
 
-                    BackupSection.FAVOURITES -> sectionInput.readJsonArray<FavouriteBackup>(serializer()).restoreToDb("FAVOURITES") {
+                    BackupSection.FAVOURITES -> sectionInput.readJsonArray<FavouriteBackup>(serializer()).restoreToDb("FAVOURITES", olderBackups = olderBackups) {
                         if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         val candidate = it.toEntity()
                         val targetCategoryId = legacyCategoryIdMapping[candidate.categoryId] ?: candidate.categoryId
@@ -792,7 +792,7 @@ class BackupRepository @Inject constructor(
                         }
                     }
 
-                    BackupSection.BOOKMARKS -> sectionInput.readJsonArray<BookmarkBackup>(serializer()).restoreToDb("BOOKMARKS") {
+                    BackupSection.BOOKMARKS -> sectionInput.readJsonArray<BookmarkBackup>(serializer()).restoreToDb("BOOKMARKS", olderBackups = olderBackups) {
                         if (isLeftOutOfPure(it.manga)) return@restoreToDb
                         val targetMangaId = upsertContent(
                             it.manga,
@@ -946,8 +946,11 @@ class BackupRepository @Inject constructor(
                             !EditionProfile.isPure || PureContentPolicy.isSupported(it.owner.source, it.owner.contentType)
                         }
                         .chunked(RESTORE_TRANSACTION_BATCH_SIZE)
-                        .restoreToDb("TRACKING_BINDINGS", batchSize = 1) { rows ->
-                            applyBackupTrackingBindings(rows)
+                        .restoreToDb("TRACKING_BINDINGS", batchSize = 1, olderBackups = olderBackups) { rows ->
+                            applyBackupTrackingBindings(rows) { createdId ->
+                                // The work's own section comes later and brings its tags.
+                                olderBackups?.works?.plusAssign(createdId)
+                            }
                         }
 
                     BackupSection.GLOSSARIES -> sectionInput.readJsonArray<GlossaryBackup>(serializer()).restoreToDb("GLOSSARIES") {
@@ -985,7 +988,7 @@ class BackupRepository @Inject constructor(
                     // Legacy WORK_* rows land on their anchor manga. CONTENTS is restored first,
                     // so a missing anchor means the row has nothing to attach to: skip it rather than
                     // leave a dangling foreign key. (0 and negative ids are valid manga ids.)
-                    BackupSection.WORK_HISTORY -> sectionInput.readJsonArray<WorkHistoryBackup>(serializer()).restoreToDb("WORK_HISTORY") {
+                    BackupSection.WORK_HISTORY -> sectionInput.readJsonArray<WorkHistoryBackup>(serializer()).restoreToDb("WORK_HISTORY", olderBackups = olderBackups) {
                         val targetMangaId = mapContentId(it.anchorMangaId)
                         if (targetMangaId in getMangaDao()) {
                             // upsertSync keeps the row's deleted_at: legacy snapshots carry
@@ -1002,7 +1005,7 @@ class BackupRepository @Inject constructor(
                         }
                     }
 
-                    BackupSection.WORK_FAVOURITES -> sectionInput.readJsonArray<WorkFavouriteBackup>(serializer()).restoreToDb("WORK_FAVOURITES") {
+                    BackupSection.WORK_FAVOURITES -> sectionInput.readJsonArray<WorkFavouriteBackup>(serializer()).restoreToDb("WORK_FAVOURITES", olderBackups = olderBackups) {
                         val anchorMangaId = it.anchorMangaId?.let(::mapContentId)
                         if (anchorMangaId != null && anchorMangaId in getMangaDao()) {
                             val targetCategoryId = legacyCategoryIdMapping[it.categoryId] ?: it.categoryId
@@ -1289,7 +1292,7 @@ class BackupRepository @Inject constructor(
             val localTags = getTagsDao().findByIds(tagEntities.map { it.id }).mapTo(HashSet()) { it.id }
             val addedTags = tagEntities.filter { it.id !in localTags || it.id in olderBackups.tags }
             getTagsDao().upsert(addedTags)
-            addedTags.mapTo(olderBackups.tags) { it.id }
+            addedTags.forEach { olderBackups.tags += it.id }
             olderBackups.works += targetId
         }
         // Backups do not have these two, so a merge must not take them away.
@@ -1317,7 +1320,7 @@ class BackupRepository @Inject constructor(
             if (history.updatedAt < local.updatedAt || history.updatedAt == local.updatedAt && !winsTie) return
         }
         getHistoryDao().upsertSync(history)
-        olderBackups?.history?.add(history.mangaId)
+        olderBackups?.history?.plusAssign(history.mangaId)
     }
 
     private suspend fun MangaDatabase.restoreFavourite(
@@ -1333,7 +1336,7 @@ class BackupRepository @Inject constructor(
             if (favourite.updatedAt < local.updatedAt || favourite.updatedAt == local.updatedAt && !winsTie) return
         }
         getFavouritesDao().upsert(favourite)
-        olderBackups?.favourites?.add(key)
+        olderBackups?.favourites?.plusAssign(key)
     }
 
     private suspend fun MangaDatabase.restoreLegacyCategory(
@@ -1574,6 +1577,7 @@ class BackupRepository @Inject constructor(
         batchSize: Int = RESTORE_TRANSACTION_BATCH_SIZE,
         failFast: Boolean = false,
         trackSourceChanges: Boolean = false,
+        olderBackups: OlderBackupsMerge? = null,
         block: suspend MangaDatabase.(T) -> Unit,
     ): CompositeResult {
         val startedAt = SystemClock.elapsedRealtime()
@@ -1597,10 +1601,17 @@ class BackupRepository @Inject constructor(
                     }
                 }
             }
-            if (trackSourceChanges) {
-                sourceStateModifiedStore.withLocalChanges(database, block = restoreBatch)
-            } else {
-                database.withTransaction { restoreBatch() }
+            var isStored = false
+            try {
+                if (trackSourceChanges) {
+                    sourceStateModifiedStore.withLocalChanges(database, block = restoreBatch)
+                } else {
+                    database.withTransaction { restoreBatch() }
+                }
+                // A failed record can undo the whole batch: a nested transaction that fails takes the outer one along.
+                isStored = batchResult.failures.isEmpty()
+            } finally {
+                olderBackups?.endTransaction(isStored)
             }
             processed += batch.size
             result += batchResult
