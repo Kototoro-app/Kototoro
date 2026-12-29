@@ -197,11 +197,11 @@ struct LocalHomeView: View {
                 }
             }
             .onHeroTextTop { heroTextTops[entry.key] = $0 }
-            HeroTitleRow(wide: sizeClass == .regular) { _ in
+            HeroTitleRow { _ in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.content.title)
                         .font(.largeTitle.weight(.bold))
-                        .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                        .lineLimit(4)
                         .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     if let detail = entry.detail, !detail.isEmpty {
                         Text(detail).font(.footnote).foregroundStyle(.primary.opacity(0.75))
