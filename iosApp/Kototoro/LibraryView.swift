@@ -76,6 +76,7 @@ struct LibraryView: View {
     @State private var deletingWithWorks: IosCategory?
     /// Where the next category's works come in from: the trailing edge when moving forward.
     @State private var swipeEdge: Edge = .trailing
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private final class ItemCache {
         var revision = ""
@@ -121,13 +122,26 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: AppSpacing.item) {
-                    categoryBody(selectedCategory)
+                // A pinned header, as the day headings on 记录: it scrolls with the page up to the bar and stays there.
+                // As a `safeAreaBar` the row changed the page's insets while the large title and the search field were
+                // changing them too, and the three pulled each other out of place.
+                LazyVStack(alignment: .leading, spacing: AppSpacing.group, pinnedViews: [.sectionHeaders]) {
+                    Section {
+                        VStack(alignment: .leading, spacing: AppSpacing.item) {
+                            categoryBody(selectedCategory)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } header: {
+                        filterRow(selectedCategory)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
                 .padding(.bottom, 24)
+                // The app-wide soft top edge again for what is inside this page or pushed from it.
+                .scrollEdgeEffectStyle(.soft, for: .top)
             }
+            // The soft edge reaches past the bar and would blur the row pinned under it.
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .scrollPosition($scrollPosition)
             .refreshable { await library.refresh() }
             // Swiping sideways over the works moves to the previous / next category, like the chips do.
             .gesture(HorizontalSwipeGesture(canMove: canSwipe, onEnded: swipe))
@@ -136,7 +150,8 @@ struct LibraryView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle(selecting ? String(localized: "已选择 \(selected.count) 部")
                              : fixedCategory?.title ?? String(localized: "作品库"))
-            .navigationBarTitleDisplayMode(.inline)
+            // As on the other tabs. A category opened from the sidebar is a page of its own and keeps the small title.
+            .navigationBarTitleDisplayMode(fixedCategory == nil ? .large : .inline)
             .incognitoNavigationSubtitle()
             // The system search field under the title; the search tab stays the app-wide search.
             .pageSearch(text: $query, prompt: String(localized: "搜索作品库"))
@@ -263,10 +278,6 @@ struct LibraryView: View {
 
     @ViewBuilder
     private func categoryBody(_ category: Int32?) -> some View {
-        // Keep the chip bar at the top of the vertical scroll view: it scrolls
-        // away with the works, and its own horizontal scroll is independent.
-        if library.schemaVersion != nil && fixedCategory == nil { categoryBar(category) }
-        if isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty { activeFilterBar(category) }
         MissingSourcesNotice().padding(.horizontal)
         if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
             ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
@@ -287,6 +298,13 @@ struct LibraryView: View {
         if let error = library.error, !library.favourites.isEmpty {
             Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
                 .padding(.horizontal)
+        }
+        if showsConditions {
+            Text("\(visibleCount(category)) 部结果")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, AppSpacing.page)
+                .accessibilityIdentifier("library.resultCount")
         }
         content(category)
             .id(category)
@@ -388,34 +406,82 @@ struct LibraryView: View {
         selectedCategory = category
     }
 
-    /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it.
-    private func categoryBar(_ categoryID: Int32?) -> some View {
-        ScrollViewReader { chips in
-            FilterBar {
-                chip(String(localized: "全部收藏"), count: kindFavourites.count, selected: categoryID == nil) { select(nil) }
-                    .accessibilityIdentifier("category.all")
-                    .id(Int32?.none)
-                ForEach(visibleCategories, id: \.id) { category in
-                    chip(category.title, count: count(category.id), selected: categoryID == category.id) {
-                        select(categoryID == category.id ? nil : category.id)
-                    }
-                    .accessibilityIdentifier("category.\(category.id)")
-                    .id(Optional(category.id))
-                    .contextMenu {
-                        Button("重命名", systemImage: "pencil") {
-                            editor = CategoryEditor(category: category.id, title: category.title)
+    /// A chip opens its category from the top: the row is at hand far down the page, where another category's works
+    /// would start in the middle.
+    private func show(_ category: Int32?) {
+        guard category != selectedCategory else { return }
+        select(category)
+        // Not animated: the page's height changes with the works, and an animated scroll cut short by that stopped a
+        // little below the top, with the first works under the pinned row.
+        var jump = Transaction()
+        jump.disablesAnimations = true
+        withTransaction(jump) { scrollPosition.scrollTo(edge: .top) }
+        Task { @MainActor in
+            // Once more when the new works are laid out and the title is back to its size, unless the reader scrolls.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard selectedCategory == category, !scrollPosition.isPositionedByUser else { return }
+            withTransaction(jump) { scrollPosition.scrollTo(edge: .top) }
+        }
+    }
+
+    private var showsCategories: Bool { library.schemaVersion != nil && fixedCategory == nil }
+    private var showsConditions: Bool { isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty }
+
+    /// Visible categories in one scrollable row with counts; long-press a chip to rename or delete it. The conditions
+    /// in effect follow the category they narrow, so both take a single row.
+    @ViewBuilder
+    private func filterRow(_ categoryID: Int32?) -> some View {
+        if showsCategories || showsConditions {
+            ScrollViewReader { chips in
+                FilterBar {
+                    if showsCategories {
+                        chip(String(localized: "全部收藏"), count: kindFavourites.count,
+                             selected: categoryID == nil) { show(nil) }
+                            .accessibilityIdentifier("category.all")
+                            .id(Int32?.none)
+                        if categoryID == nil { conditionChips }
+                        ForEach(visibleCategories, id: \.id) { category in
+                            categoryChip(category, selected: categoryID == category.id)
+                            if categoryID == category.id { conditionChips }
                         }
-                        Button("删除分类", systemImage: "trash", role: .destructive) { deleting = category }
+                    } else {
+                        conditionChips
                     }
                 }
+                .onAppear { chips.scrollTo(categoryID, anchor: .center) }
+                .onChange(of: categoryID) { _, selected in
+                    withAnimation(.snappy) { chips.scrollTo(selected, anchor: .center) }
+                }
             }
-            .onAppear { chips.scrollTo(categoryID, anchor: .center) }
-            .onChange(of: selectedCategory) { _, selected in
-                guard selected == categoryID else { return }
-                withAnimation(.snappy) { chips.scrollTo(categoryID, anchor: .center) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func categoryChip(_ category: IosCategory, selected: Bool) -> some View {
+        chip(category.title, count: count(category.id), selected: selected) {
+            show(selected ? nil : category.id)
+        }
+        .accessibilityIdentifier("category.\(category.id)")
+        .id(Optional(category.id))
+        .contextMenu {
+            Button("重命名", systemImage: "pencil") {
+                editor = CategoryEditor(category: category.id, title: category.title)
+            }
+            Button("删除分类", systemImage: "trash", role: .destructive) { deleting = category }
+        }
+    }
+
+    /// The active conditions as removable chips, bound to the same selection as the filter sheet.
+    @ViewBuilder
+    private var conditionChips: some View {
+        if showsConditions {
+            if !trimmedQuery.isEmpty {
+                removableChip(String(localized: "搜索“\(trimmedQuery)”"), id: "search") { query = "" }
+            }
+            ForEach(shelf.chips(sourceTitle: { sources.source(named: $0)?.title ?? $0 })) { chip in
+                removableChip(chip.title, id: chip.id) { shelf = shelf.removing(chip.id) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func chip(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -504,30 +570,6 @@ struct LibraryView: View {
         let custom = ContentSpace.isCustom(space) ? ContentSpace.activeCustom() : nil
         return ContentVisibility.shown(results(for: category).items, hideAdult: hideAdultFavourites,
                                        tagFilter: tagFilter, custom: custom, sources: sources)
-    }
-
-    /// The active conditions as removable chips, bound to the same selection as the filter sheet, and the count.
-    private func activeFilterBar(_ category: Int32?) -> some View {
-        HStack(spacing: AppSpacing.group) {
-            FilterBar {
-                if !trimmedQuery.isEmpty {
-                    removableChip(String(localized: "搜索“\(trimmedQuery)”"), id: "search") { query = "" }
-                }
-                ForEach(shelf.chips(sourceTitle: { sources.source(named: $0)?.title ?? $0 })) { chip in
-                    removableChip(chip.title, id: chip.id) { shelf = shelf.removing(chip.id) }
-                }
-            }
-            // The count beside the row stays clear of the conditions that scroll.
-            .clipped()
-            Text("\(visibleCount(category)) 部结果")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.trailing, AppSpacing.page)
-                .accessibilityIdentifier("library.resultCount")
-        }
-        .transition(.opacity)
     }
 
     private func removableChip(_ title: String, id: String, remove: @escaping () -> Void) -> some View {
