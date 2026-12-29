@@ -533,6 +533,61 @@ class DesktopLibraryBackupTest {
     }
 
     @Test
+    fun `a pin changed here is not undone by the backup made before it`() = runBlocking<Unit> {
+        DesktopRuntime.open(directory.resolve("pins")).use { runtime ->
+            val library = DesktopLibrary(runtime.database) { source }
+            val backups = DesktopLibraryBackup(runtime.database)
+            library.addFavourite(content)
+            for (isPinned in listOf(true, false)) {
+                val before = directory.resolve("before-$isPinned.zip")
+                backups.export(before)
+                library.setPinned(listOf(content.id), isPinned)
+                for (keepsLocal in listOf(true, false)) {
+                    backups.preview(before).use { backups.restore(it, keepsLocal) }
+                    assertEquals(isPinned, runtime.database.getFavouritesDao().findAllActiveEntries().single().isPinned)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `history deleted here stays deleted unless it was read later elsewhere`() = runBlocking<Unit> {
+        DesktopRuntime.open(directory.resolve("deleted-history")).use { runtime ->
+            val dao = runtime.database.getHistoryDao()
+            val backups = DesktopLibraryBackup(runtime.database)
+            backups.preview(historyArchive(10)).use { backups.restore(it) }
+            val read = requireNotNull(dao.find(7))
+            // App versions before 1.3.14 left the time of the last reading, which their backups have as well.
+            for (updatedAt in listOf(20L, 10L)) for (keepsLocal in listOf(true, false)) {
+                for (isOldFormat in listOf(true, false)) for (time in listOf(9L, 10L, 15L, 20L, 21L)) {
+                    val deleted = read.copy(updatedAt = updatedAt, deletedAt = 20)
+                    dao.upsertSync(deleted)
+                    backups.preview(historyArchive(time, isOldFormat = isOldFormat)).use { backups.restore(it, keepsLocal) }
+                    assertEquals(if (time > 20) read.copy(updatedAt = time) else deleted, dao.findIncludingDeleted(7),
+                        "deleted=$updatedAt keepsLocal=$keepsLocal old=$isOldFormat time=$time")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a deletion in a backup only removes history that was not read since`() = runBlocking<Unit> {
+        DesktopRuntime.open(directory.resolve("deleted-in-backup")).use { runtime ->
+            val dao = runtime.database.getHistoryDao()
+            val backups = DesktopLibraryBackup(runtime.database)
+            backups.preview(historyArchive(10)).use { backups.restore(it) }
+            val read = requireNotNull(dao.find(7))
+            for (keepsLocal in listOf(true, false)) {
+                dao.upsertSync(read)
+                backups.preview(historyArchive(9, deletedAt = 9)).use { backups.restore(it, keepsLocal) }
+                assertEquals(read, dao.findIncludingDeleted(7))
+                backups.preview(historyArchive(11, deletedAt = 11)).use { backups.restore(it, keepsLocal) }
+                assertEquals(11, dao.findIncludingDeleted(7)?.deletedAt)
+            }
+        }
+    }
+
+    @Test
     fun `a new database forgets which backups were merged into the old one`() = runBlocking<Unit> {
         val root = directory.resolve("replaced")
         val state = DesktopRuntime.open(root).use { runtime ->
@@ -552,6 +607,18 @@ class DesktopLibraryBackupTest {
 
     private fun history(id: Long, updated: Long) =
         """[{"manga_id":$id,"created_at":10,"updated_at":$updated,"chapter_id":-22,"page":2,"scroll":118,"percent":0.6,"chapters":10,"manga":${manga(id)}}]"""
+
+    /** Only the old format, which kept history per work, carries deleted rows. */
+    private fun historyArchive(updatedAt: Long, deletedAt: Long = 0, isOldFormat: Boolean = true) = zip(
+        "index" to index,
+        "projections" to "[${manga(7)}]",
+        if (isOldFormat) {
+            "work_history" to """[{"entity_id":1,"anchor_manga_id":7,"created_at":10,"updated_at":$updatedAt,
+                |"chapter_id":-22,"page":2,"scroll":118,"percent":0.6,"deleted_at":$deletedAt,"chapters":10}]""".trimMargin()
+        } else {
+            "history" to history(7, updatedAt)
+        },
+    )
 
     private fun zip(vararg entries: Pair<String, String>): Path {
         val file = Files.createTempFile(directory, "fixture-", ".zip")
