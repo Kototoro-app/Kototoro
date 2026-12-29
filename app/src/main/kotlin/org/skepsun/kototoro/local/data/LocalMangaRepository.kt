@@ -345,6 +345,16 @@ class LocalMangaRepository @Inject constructor(
         it.printStackTraceDebug()
     }.getOrNull()
 
+    /**
+     * The downloads of [remoteContent] that are already indexed. Unlike [findSavedContent] this never scans the
+     * storage, so it is cheap for the many titles without downloads.
+     */
+    suspend fun findIndexedContent(remoteContent: Content): LocalContent? = runCatchingCancellable {
+        localContentIndex.getIndexed(remoteContent.id, withDetails = true)
+    }.onFailure {
+        it.printStackTraceDebug()
+    }.getOrNull()
+
     override suspend fun getPageUrl(page: ContentPage) = page.url
 
     override suspend fun getRelated(seed: Content): List<Content> = emptyList()

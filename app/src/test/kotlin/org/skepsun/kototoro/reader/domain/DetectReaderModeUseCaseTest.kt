@@ -1,12 +1,15 @@
 package org.skepsun.kototoro.reader.domain
 
+import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.skepsun.kototoro.core.network.imageproxy.ImageProxyInterceptor
 import org.skepsun.kototoro.core.parser.ContentRepository
+import org.skepsun.kototoro.core.util.ContentZipArchive
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
@@ -69,7 +73,9 @@ class DetectReaderModeUseCaseTest {
         coEvery { getPageUrl(any()) } answers { firstArg<ContentPage>().url }
     }
     private val interceptor = mockk<ImageProxyInterceptor>()
+    private val contentResolver = mockk<ContentResolver>()
     private val detect = DetectReaderModeUseCase(
+        context = mockk { every { contentResolver } returns this@DetectReaderModeUseCaseTest.contentResolver },
         settings = mockk(),
         mangaRepositoryFactory = mockk { every { create(source) } returns repository },
         okHttpClient = mockk(),
@@ -118,6 +124,33 @@ class DetectReaderModeUseCaseTest {
         pageSize(800, 4000)
         assertEquals(Verdict.WEBTOON, detect(manga, 5L, pages))
         coVerify(exactly = 0) { repository.getPages(any()) }
+    }
+
+    @Test
+    fun `downloaded pages are measured on the device`() = runTest(timeout = 30.seconds) {
+        pageSize(800, 4000)
+        every { Uri.parse(any()) } answers {
+            val url = firstArg<String>()
+            mockk { every { scheme } returns url.substringBefore(':') }
+        }
+        val image = ByteArray(1)
+        every { contentResolver.openInputStream(any()) } answers { image.inputStream() }
+        mockkObject(ContentZipArchive.Companion)
+        try {
+            every { ContentZipArchive.openEntry(contentResolver, any()) } answers { image.inputStream() }
+            for (url in listOf("content://books/7/1.jpg", "content+zip://books/7.cbz#1.jpg")) {
+                val page = ContentPage(id = 1L, url = url, preview = null, source = source)
+                assertEquals(Verdict.WEBTOON, detect(manga, null, listOf(page)), url)
+            }
+            // A PDF has no image to measure; that is no reason to go online for one.
+            val pdf = ContentPage(id = 1L, url = "file+pdf:///7.pdf#0", preview = null, source = source)
+            assertEquals(Verdict.UNKNOWN, detect(manga, null, listOf(pdf)))
+        } finally {
+            unmockkObject(ContentZipArchive.Companion)
+        }
+        coVerify(exactly = 0) { repository.getPages(any()) }
+        coVerify(exactly = 0) { repository.getPageUrl(any()) }
+        coVerify(exactly = 0) { interceptor.interceptPageRequest(any(), any()) }
     }
 
     @Test

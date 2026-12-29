@@ -22,6 +22,7 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderModeOrigin
 import org.skepsun.kototoro.core.prefs.ReaderModeSelection
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.domain.DetectReaderModeUseCase.Verdict
 import org.skepsun.kototoro.reader.domain.ReaderModeSession.Redetection
 import kotlin.time.Duration.Companion.seconds
@@ -43,6 +44,7 @@ class ReaderModeSessionTest {
         authors = emptySet(),
         source = mockk(),
     )
+    private val pages = listOf(mockk<ContentPage>())
     private var stored: ReaderModeSelection? = null
     private var defaultMode = ReaderMode.REVERSED
     private var detectionEnabled = true
@@ -75,9 +77,9 @@ class ReaderModeSessionTest {
         for ((verdict, mode) in listOf(Verdict.WEBTOON to ReaderMode.WEBTOON, Verdict.PAGED to ReaderMode.REVERSED)) {
             stored = null
             detected(verdict)
-            session().apply { open(manga, 1L) }.assertShows(mode, automatic = true)
+            session().apply { open(manga, pages) }.assertShows(mode, automatic = true)
             assertEquals(ReaderModeSelection(mode, ReaderModeOrigin.AUTO), stored)
-            session().apply { open(manga, 1L) }.assertShows(mode, automatic = true)
+            session().apply { open(manga, pages) }.assertShows(mode, automatic = true)
         }
         coVerify(exactly = 2) { detect(manga, any(), any()) }
     }
@@ -85,22 +87,38 @@ class ReaderModeSessionTest {
     @Test
     fun `an unknown result shows the default, stores nothing and is tried again next time`() = runTest(timeout = 30.seconds) {
         detected(Verdict.UNKNOWN)
-        session().apply { open(manga, 1L) }.assertShows(ReaderMode.REVERSED, automatic = true)
+        session().apply { open(manga, pages) }.assertShows(ReaderMode.REVERSED, automatic = true)
         assertNull(stored)
 
         detected(Verdict.WEBTOON)
-        session().apply { open(manga, 1L) }.assertShows(ReaderMode.WEBTOON, automatic = true)
+        session().apply { open(manga, pages) }.assertShows(ReaderMode.WEBTOON, automatic = true)
+    }
+
+    @Test
+    fun `without loaded pages nothing is detected and the source is not asked`() = runTest(timeout = 30.seconds) {
+        detected(Verdict.WEBTOON)
+        val session = session().apply { open(manga) }
+        session.assertShows(ReaderMode.REVERSED, automatic = true)
+        assertNull(stored)
+        coVerify(exactly = 0) { detect(manga, any(), any()) }
+
+        session.open(manga, pages)
+        session.assertShows(ReaderMode.WEBTOON, automatic = true)
+        coVerify(exactly = 1) { detect(manga, any(), pages) }
+
+        stored = ReaderModeSelection(ReaderMode.STANDARD, ReaderModeOrigin.MANUAL)
+        session().apply { open(manga) }.assertShows(ReaderMode.STANDARD, automatic = false)
     }
 
     @Test
     fun `a manual choice is shown as such after reopening`() = runTest(timeout = 30.seconds) {
         detected(Verdict.WEBTOON)
         session().apply {
-            open(manga, 1L)
+            open(manga, pages)
             select(manga, ReaderMode.STANDARD)
             assertShows(ReaderMode.STANDARD, automatic = false)
         }
-        session().apply { open(manga, 1L) }.assertShows(ReaderMode.STANDARD, automatic = false)
+        session().apply { open(manga, pages) }.assertShows(ReaderMode.STANDARD, automatic = false)
     }
 
     @Test
@@ -108,7 +126,7 @@ class ReaderModeSessionTest {
         val legacy = ReaderModeSelection(ReaderMode.STANDARD, origin = null)
         stored = legacy
         detected(Verdict.WEBTOON)
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         session.assertShows(ReaderMode.STANDARD, automatic = false)
         assertEquals(legacy, stored)
         coVerify(exactly = 0) { detect(manga, any(), any()) }
@@ -122,7 +140,7 @@ class ReaderModeSessionTest {
     fun `detecting again can leave a webtoon mode chosen by hand`() = runTest(timeout = 30.seconds) {
         stored = ReaderModeSelection(ReaderMode.WEBTOON, ReaderModeOrigin.MANUAL)
         detected(Verdict.PAGED)
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         assertEquals(Redetection.CHANGED, session.redetect(manga, 1L, emptyList()))
         session.assertShows(ReaderMode.REVERSED, automatic = true)
         assertEquals(Redetection.UNCHANGED, session.redetect(manga, 1L, emptyList()))
@@ -133,7 +151,7 @@ class ReaderModeSessionTest {
         val manual = ReaderModeSelection(ReaderMode.WEBTOON, ReaderModeOrigin.MANUAL)
         stored = manual
         detected(Verdict.UNKNOWN)
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         assertEquals(Redetection.FAILED, session.redetect(manga, 1L, emptyList()))
         session.assertShows(ReaderMode.WEBTOON, automatic = false)
         assertEquals(manual, stored)
@@ -144,7 +162,7 @@ class ReaderModeSessionTest {
         stored = ReaderModeSelection(ReaderMode.STANDARD, ReaderModeOrigin.MANUAL)
         val verdict = CompletableDeferred<Verdict>()
         coEvery { detect(manga, any(), any()) } coAnswers { verdict.await() }
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         val redetection = async { session.redetect(manga, 1L, emptyList()) }
         runCurrent()
         session.assertShows(ReaderMode.STANDARD, automatic = false)
@@ -160,7 +178,7 @@ class ReaderModeSessionTest {
     fun `a manual choice while the detected mode is being written still ends up stored`() = runTest(timeout = 30.seconds) {
         stored = ReaderModeSelection(ReaderMode.STANDARD, ReaderModeOrigin.MANUAL)
         detected(Verdict.WEBTOON)
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         val writing = CompletableDeferred<Unit>()
         coEvery { repository.saveReaderMode(manga, any(), ReaderModeOrigin.AUTO) } coAnswers {
             writing.await()
@@ -181,11 +199,31 @@ class ReaderModeSessionTest {
     }
 
     @Test
+    fun `a manual choice still being written wins over the detection on opening`() = runTest(timeout = 30.seconds) {
+        detected(Verdict.WEBTOON)
+        val session = session().apply { open(manga) }
+        val writing = CompletableDeferred<Unit>()
+        coEvery { repository.saveReaderMode(manga, any(), ReaderModeOrigin.MANUAL) } coAnswers {
+            writing.await()
+            stored = ReaderModeSelection(secondArg(), thirdArg())
+        }
+        val selection = launch { session.select(manga, ReaderMode.STANDARD) }
+        runCurrent()
+        val opening = launch { session.open(manga, pages) }
+        runCurrent()
+        writing.complete(Unit)
+        selection.join()
+        opening.join()
+        session.assertShows(ReaderMode.STANDARD, automatic = false)
+        assertEquals(ReaderModeSelection(ReaderMode.STANDARD, ReaderModeOrigin.MANUAL), stored)
+    }
+
+    @Test
     fun `a manual choice also wins over the detection on opening`() = runTest(timeout = 30.seconds) {
         val verdict = CompletableDeferred<Verdict>()
         coEvery { detect(manga, any(), any()) } coAnswers { verdict.await() }
         val session = session()
-        val opening = launch { session.open(manga, 1L) }
+        val opening = launch { session.open(manga, pages) }
         runCurrent()
         assertNull(session.mode.value)
         session.select(manga, ReaderMode.STANDARD)
@@ -201,7 +239,7 @@ class ReaderModeSessionTest {
         var calls = 0
         coEvery { detect(manga, any(), any()) } coAnswers { verdicts[calls++].await() }
         val session = session()
-        val opening = launch { session.open(manga, 1L) }
+        val opening = launch { session.open(manga, pages) }
         runCurrent()
         val redetection = async { session.redetect(manga, 1L, emptyList()) }
         runCurrent()
@@ -218,7 +256,7 @@ class ReaderModeSessionTest {
     fun `cancelled detection stores and shows nothing`() = runTest(timeout = 30.seconds) {
         coEvery { detect(manga, any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         val session = session()
-        val opening = launch { session.open(manga, 1L) }
+        val opening = launch { session.open(manga, pages) }
         runCurrent()
         opening.cancelAndJoin()
         assertTrue(opening.isCancelled)
@@ -229,7 +267,7 @@ class ReaderModeSessionTest {
     @Test
     fun `a webtoon default is used without looking at a page`() = runTest(timeout = 30.seconds) {
         defaultMode = ReaderMode.WEBTOON
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         session.assertShows(ReaderMode.WEBTOON, automatic = true)
         assertNull(stored)
 
@@ -245,11 +283,11 @@ class ReaderModeSessionTest {
         for (origin in ReaderModeOrigin.entries) {
             stored = ReaderModeSelection(ReaderMode.STANDARD, origin)
             defaultMode = ReaderMode.WEBTOON
-            session().apply { open(manga, 1L) }.redetect(manga, 1L, emptyList())
+            session().apply { open(manga, pages) }.redetect(manga, 1L, emptyList())
 
             defaultMode = ReaderMode.REVERSED
             detected(Verdict.PAGED)
-            session().apply { open(manga, 1L) }.assertShows(ReaderMode.REVERSED, automatic = true)
+            session().apply { open(manga, pages) }.assertShows(ReaderMode.REVERSED, automatic = true)
             assertEquals(ReaderModeSelection(ReaderMode.REVERSED, ReaderModeOrigin.AUTO), stored)
         }
     }
@@ -260,7 +298,7 @@ class ReaderModeSessionTest {
         for (origin in ReaderModeOrigin.entries) {
             val recorded = ReaderModeSelection(ReaderMode.STANDARD, origin)
             stored = recorded
-            session().apply { open(manga, 1L) }
+            session().apply { open(manga, pages) }
                 .assertShows(ReaderMode.STANDARD, automatic = origin == ReaderModeOrigin.AUTO)
             assertEquals(recorded, stored)
         }
@@ -269,7 +307,7 @@ class ReaderModeSessionTest {
     @Test
     fun `with detection turned off opening uses the default and stores nothing`() = runTest(timeout = 30.seconds) {
         detectionEnabled = false
-        session().apply { open(manga, 1L) }.assertShows(ReaderMode.REVERSED, automatic = true)
+        session().apply { open(manga, pages) }.assertShows(ReaderMode.REVERSED, automatic = true)
         assertNull(stored)
         coVerify(exactly = 0) { detect(manga, any(), any()) }
     }
@@ -277,7 +315,7 @@ class ReaderModeSessionTest {
     @Test
     fun `an unreadable record is not replaced by a detected one`() = runTest(timeout = 30.seconds) {
         coEvery { repository.getReaderMode(7L) } throws IllegalStateException()
-        val session = session().apply { open(manga, 1L) }
+        val session = session().apply { open(manga, pages) }
         assertEquals(ReaderMode.REVERSED, session.mode.value)
         assertFalse(stored != null)
         coVerify(exactly = 0) { detect(manga, any(), any()) }

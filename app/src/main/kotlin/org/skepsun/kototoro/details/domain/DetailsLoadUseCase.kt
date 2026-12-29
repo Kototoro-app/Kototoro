@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.isManga
 import org.skepsun.kototoro.core.model.isLocal
@@ -38,6 +39,7 @@ import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.local.epub.expandDownloadedEpubChapters
 import org.skepsun.kototoro.parsers.exception.NotFoundException
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
 import org.skepsun.kototoro.parsers.util.recoverNotNull
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
@@ -61,7 +63,21 @@ internal fun Content.hasLegacyExtensionChapterIds(): Boolean {
     }
 }
 
+/**
+ * True when every chapter of [content] can still be found by its ID after the downloads were merged in. Downloads are
+ * also matched by number and title, and such a match takes the place of a listed chapter under another ID.
+ */
+private fun ContentDetails.keepsChaptersOf(content: Content): Boolean {
+    val listed = content.chapters
+    if (listed.isNullOrEmpty()) return false
+    val mergedIds = allChapters.mapTo(HashSet(), ContentChapter::id)
+    return listed.all { it.id in mergedIds }
+}
+
 private const val DETAILS_TRACE_TAG = "DetailsTrace"
+
+/** How long an online chapter waits for its download to be found. Usually that takes a fraction of a second. */
+private const val INDEXED_DOWNLOADS_TIMEOUT_MS = 2_000L
 
 /** Komiic keeps its GraphQL comic id in `Content.url`; see [DetailsLoadUseCase.repairLostKomiicIdentity]. */
 private const val KOMIIC_SOURCE_NAME = "KOMIIC"
@@ -116,10 +132,14 @@ class DetailsLoadUseCase @Inject constructor(
         SourceProbeRequestGate { _, _, _ -> false },
     )
 
+    /**
+     * @param preferDownloads for the reader, which opens a chapter from the first details it gets: downloads are then
+     * part of them, so that a downloaded chapter never waits for its source
+     */
     operator fun invoke(
         intent: ContentIntent,
         force: Boolean,
-        preferLocalWhenOffline: Boolean = false,
+        preferDownloads: Boolean = false,
         request: DetailsRequest = DetailsRequest.Background,
     ): Flow<ContentDetails> = flow {
         val intentManga = requireNotNull(mangaDataRepository.resolveIntent(intent, withChapters = true)) {
@@ -152,27 +172,38 @@ class DetailsLoadUseCase @Inject constructor(
         // A reader opened offline must not start fetching pages from the cached remote
         // chapter list before the local downloads have been applied. Without any download
         // that cached list is still needed: its pages may be readable from the page cache.
-        val isOfflineReader = preferLocalWhenOffline && networkState.isOfflineOrRestricted()
-        val savedContent = if (isOfflineReader && !manga.isLocal) {
-            localContentRepository.findSavedContent(manga, withDetails = true)
-        } else {
-            null
-        }
-        if (!isOfflineReader || (!manga.isLocal && savedContent == null)) {
-            emit(
-                ContentDetails(
+        val isOfflineReader = preferDownloads && networkState.isOfflineOrRestricted()
+        coroutineScope {
+            // Online the chapter can be read without a download, so it must not wait for a scan of the storage, nor for
+            // storage that does not answer. A lookup that takes longer goes on, and its result is used further down.
+            val indexedContent = if (preferDownloads && !isOfflineReader && !manga.isLocal) {
+                async(Dispatchers.IO) { localContentRepository.findIndexedContent(manga) }
+            } else {
+                null
+            }
+            val savedContent = if (isOfflineReader && !manga.isLocal) {
+                localContentRepository.findSavedContent(manga, withDetails = true)
+            } else {
+                indexedContent?.let { withTimeoutOrNull(INDEXED_DOWNLOADS_TIMEOUT_MS) { it.await() } }
+            }
+            if (!isOfflineReader || (!manga.isLocal && savedContent == null)) {
+                val details = ContentDetails(
                     manga = manga,
                     localContent = null,
                     override = override,
                     description = manga.description?.parseAsHtml(withImages = false),
                     isLoaded = false,
-                ),
-            )
-        }
-        if (manga.isLocal) {
-            loadLocal(manga, override, force, request)
-        } else {
-            loadRemote(manga, override, force, request, savedContent, migratedLegacyChapters)
+                )
+                // The reading position is looked up in these chapters: without its chapter the reader would start over.
+                val withDownloads = savedContent?.let(details::withLocalContent)?.takeIf { it.keepsChaptersOf(manga) }
+                emit(withDownloads ?: details)
+            }
+            if (manga.isLocal) {
+                loadLocal(manga, override, force, request)
+            } else {
+                val downloads = savedContent ?: indexedContent?.await()
+                loadRemote(manga, override, force, request, downloads, migratedLegacyChapters)
+            }
         }
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)

@@ -41,10 +41,16 @@ class ReaderModeSession @Inject constructor(
      */
     val isAutomatic: StateFlow<Boolean> = _isAutomatic.asStateFlow()
 
-    /** Shows the stored mode of [manga], or detects one. [mode] is set when this returns. */
-    suspend fun open(manga: Content, chapterId: Long?) {
+    /**
+     * Shows the stored mode of [manga]. With nothing stored, the mode is detected from [loadedPages], or is the default
+     * as long as there are none: the source is never asked for them. [mode] is set when this returns.
+     */
+    suspend fun open(manga: Content, loadedPages: List<ContentPage> = emptyList()) {
         val request = requests.get()
-        val stored = runCatchingCancellable { dataRepository.getReaderMode(manga.id) }.getOrElse {
+        // A mode may be chosen by hand while the pages load: wait until it is written, so that it is found here.
+        val stored = runCatchingCancellable {
+            commitMutex.withLock { dataRepository.getReaderMode(manga.id) }
+        }.getOrElse {
             // What is stored is not known, so do not detect: that would overwrite it.
             it.printStackTraceDebug()
             showUnlessSuperseded(request, settings.defaultReaderMode, isAutomatic = true)
@@ -55,8 +61,9 @@ class ReaderModeSession @Inject constructor(
             return
         }
         val defaultMode = settings.defaultReaderMode
-        val detected = if (settings.isReaderModeDetectionEnabled && defaultMode != ReaderMode.WEBTOON) {
-            detect(manga, chapterId, emptyList(), defaultMode)
+        val isDetectionEnabled = settings.isReaderModeDetectionEnabled && defaultMode != ReaderMode.WEBTOON
+        val detected = if (isDetectionEnabled && loadedPages.isNotEmpty()) {
+            detect(manga, null, loadedPages, defaultMode)
         } else {
             null
         }
