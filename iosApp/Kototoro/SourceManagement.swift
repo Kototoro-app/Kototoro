@@ -443,9 +443,9 @@ struct SourceToggleRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(source.title).lineLimit(1)
                         if let provider {
-                            Text(provider).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(provider).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
-                        Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(details).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }

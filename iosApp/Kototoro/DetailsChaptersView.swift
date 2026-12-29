@@ -351,14 +351,14 @@ struct DetailsChapterLabel: View {
                 if let episode = trackingEpisode,
                    let episodeSubtitle = TrackingEpisodeHelpers.subtitle(for: episode, sourceTitle: primaryTitle) {
                     Text(verbatim: episodeSubtitle)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 if let subtitle = book ?? SourceDetailsView.chapterSubtitle(chapter) {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
-                if let downloadStatus { Text(downloadStatus).font(.caption).foregroundStyle(.secondary) }
+                if let downloadStatus { Text(downloadStatus).font(.footnote).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 4)
             if let offline {
@@ -367,7 +367,7 @@ struct DetailsChapterLabel: View {
             }
             if chapter.id == resume?.chapterId, let resume {
                 Text("\(Int(resume.progress * 100))%")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.tint)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.tint)
             } else if isRead {
                 Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary)
             }

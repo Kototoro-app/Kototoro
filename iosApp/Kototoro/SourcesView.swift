@@ -795,6 +795,7 @@ struct SourceCatalogContent: View {
             emptyState(hasSections: !display.sections.isEmpty)
             if disabledCount > 0 { Section { disabledFooter } }
         }
+        .headerProminence(.increased)
     }
 
     /// Four columns on a 390 pt or wider phone, three on a 375 pt one.
@@ -846,7 +847,8 @@ struct SourceCatalogContent: View {
                 ForEach(display.sections, id: \.id) { section in
                     VStack(alignment: .leading, spacing: AppSpacing.group) {
                         Text("\(section.title) · \(section.sources.count)")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .font(.sectionTitle)
+                            .accessibilityAddTraits(.isHeader)
                             .padding(.horizontal, AppSpacing.page)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimum), spacing: Self.tileSpacing)],
                                   spacing: Self.tileSpacing) {
@@ -1000,8 +1002,13 @@ struct SourceCatalogContent: View {
     private var disabledFooter: some View {
         Button(action: manage) {
             // Says where a source that was switched off went and what the link does, in the switches' own words.
-            Label("已关闭 \(disabledCount) 个来源 · 去开启", systemImage: "slider.horizontal.3")
-                .font(.footnote)
+            HStack(spacing: 4) {
+                Label("已关闭 \(disabledCount) 个来源 · 去开启", systemImage: "slider.horizontal.3")
+                Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
+            }
+            .font(.footnote)
+            // `.secondary` in a button's label is a lighter tint, not gray.
+            .foregroundStyle(Color.secondary)
         }
         .accessibilityIdentifier("sources.manage")
     }
@@ -1106,11 +1113,11 @@ private struct SourceRow: View {
                 Text(facts.kind == "video" ? String(localized: "影视站点")
                      : facts.kind == "local" ? String(localized: "导入的\(SourcesView.kindName(facts.mediaKind))文件")
                      : [facts.languageTitle, SourcesView.kindName(facts.mediaKind)].joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             if pinned {
                 Spacer()
-                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.orange).accessibilityLabel("已置顶")
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已置顶")
             }
         }
     }

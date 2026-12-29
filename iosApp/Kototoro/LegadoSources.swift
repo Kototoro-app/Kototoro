@@ -179,8 +179,8 @@ struct LegadoSourcesSection: View {
                         .background(.tint.opacity(0.12), in: .rect(cornerRadius: AppShape.cover))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(book.title).font(.headline)
-                        Text("阅读书源 · 扩展运行时").font(.caption).foregroundStyle(.secondary)
+                        Text(book.title)
+                        Text("阅读书源 · 扩展运行时").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
