@@ -76,6 +76,7 @@ struct LibraryView: View {
     @State private var deletingWithWorks: IosCategory?
     /// Where the next category's works come in from: the trailing edge when moving forward.
     @State private var swipeEdge: Edge = .trailing
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private final class ItemCache {
         var revision = ""
@@ -128,6 +129,7 @@ struct LibraryView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 24)
             }
+            .scrollPosition($scrollPosition)
             .refreshable { await library.refresh() }
             // Swiping sideways over the works moves to the previous / next category, like the chips do.
             .gesture(HorizontalSwipeGesture(canMove: canSwipe, onEnded: swipe))
@@ -394,6 +396,14 @@ struct LibraryView: View {
         selectedCategory = category
     }
 
+    /// A chip opens its category from the top: the row is at hand far down the page, where another category's works
+    /// would start in the middle.
+    private func show(_ category: Int32?) {
+        guard category != selectedCategory else { return }
+        select(category)
+        scrollPosition.scrollTo(edge: .top)
+    }
+
     private var showsCategories: Bool { library.schemaVersion != nil && fixedCategory == nil }
     private var showsConditions: Bool { isNarrowed && !library.favourites.isEmpty && !kindFavourites.isEmpty }
 
@@ -406,7 +416,7 @@ struct LibraryView: View {
                 FilterBar {
                     if showsCategories {
                         chip(String(localized: "全部收藏"), count: kindFavourites.count,
-                             selected: categoryID == nil) { select(nil) }
+                             selected: categoryID == nil) { show(nil) }
                             .accessibilityIdentifier("category.all")
                             .id(Int32?.none)
                         if categoryID == nil { conditionChips }
@@ -429,7 +439,7 @@ struct LibraryView: View {
 
     private func categoryChip(_ category: IosCategory, selected: Bool) -> some View {
         chip(category.title, count: count(category.id), selected: selected) {
-            select(selected ? nil : category.id)
+            show(selected ? nil : category.id)
         }
         .accessibilityIdentifier("category.\(category.id)")
         .id(Optional(category.id))
