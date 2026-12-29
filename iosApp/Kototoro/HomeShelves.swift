@@ -98,25 +98,57 @@ struct HeroPagerScroll<Item, Page: View>: View {
 }
 
 extension View {
-    /// Veils a lead's artwork with the page's colour where text lies on it, the large title at the top and the work's
-    /// facts at the bottom, and lets it fade into the page below. The text has no plate of its own, and a cover can be
-    /// as dark or as bright as the text: half a veil already keeps `.primary` text above 4.5:1 on either.
-    /// The artwork starts under the navigation bar, [topInset] above the lead's [heroHeight].
-    func heroArtworkVeil(topInset: CGFloat, heroHeight: CGFloat) -> some View {
-        let title = min(0.4, topInset / max(1, topInset + heroHeight))
-        let page = Color(uiColor: .systemBackground)
-        return overlay {
-            LinearGradient(stops: [
-                .init(color: page.opacity(0.7), location: 0),
-                .init(color: page.opacity(0.55), location: title),
-                .init(color: page.opacity(0.1), location: title + 0.08),
-                .init(color: page.opacity(0.1), location: max(title + 0.08, 0.48)),
-                .init(color: page.opacity(0.55), location: 0.58),
-                .init(color: page.opacity(0.8), location: 0.75),
-            ], startPoint: .top, endPoint: .bottom)
+    /// Reports where a page's text starts, from the top of the lead that carries `heroSpace()`.
+    func onHeroTextTop(_ report: @escaping (CGFloat) -> Void) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(HeroVeil.space)).minY.rounded() } action: { report($0) }
+    }
+
+    func heroSpace() -> some View { coordinateSpace(.named(HeroVeil.space)) }
+
+    /// Veils a lead's artwork with the page's colour where text lies on it and lets it fade into the page below.
+    /// The artwork starts under the navigation bar, [topInset] above the lead's [heroHeight]; [textTop] is where the
+    /// lead's text starts, nil before it is laid out.
+    func heroArtworkVeil(topInset: CGFloat, heroHeight: CGFloat, textTop: CGFloat?) -> some View {
+        overlay {
+            LinearGradient(stops: HeroVeil.stops(topInset: topInset, heroHeight: heroHeight, textTop: textTop),
+                           startPoint: .top, endPoint: .bottom)
         }
         .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
                              startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// How much of the page's colour covers a lead's artwork at each height. The text on it has no plate, and a cover can
+/// be as dark or as bright as the text: 0.55 keeps `.primary` text above 4.5:1 on either, 0.45 the large title above
+/// 3:1. The veil follows the text, which starts much higher at large text sizes, and eases in and out so that a plain
+/// cover does not show as a band between two edges.
+enum HeroVeil {
+    static let space = "hero"
+    private static let samples = 32
+
+    static func stops(topInset: CGFloat, heroHeight: CGFloat, textTop: CGFloat?) -> [Gradient.Stop] {
+        let total = max(1, topInset + heroHeight)
+        let text = topInset + (textTop ?? heroHeight - 140)
+        let page = Color(uiColor: .systemBackground)
+        return (0...samples).map { index in
+            let location = CGFloat(index) / CGFloat(samples)
+            return .init(color: page.opacity(opacity(at: location * total, title: topInset, text: text)),
+                         location: location)
+        }
+    }
+
+    /// [title] is the bottom of the navigation bar's large title, [text] the top of the lead's own text.
+    static func opacity(at y: CGFloat, title: CGFloat, text: CGFloat) -> CGFloat {
+        let overTitle = y <= title ? 0.55 - 0.1 * y / max(title, 1) : 0.45 * (1 - ease((y - title) / 90))
+        // Full a little above the text, so the steps between samples stay out of it.
+        let overText = 0.55 * ease((y - text + 130) / 112) + 0.15 * ease((y - text) / 80)
+        return max(overTitle, overText)
+    }
+
+    /// 0 to 1 without a corner at either end.
+    private static func ease(_ value: CGFloat) -> CGFloat {
+        let x = min(max(value, 0), 1)
+        return x * x * (3 - 2 * x)
     }
 }
 
