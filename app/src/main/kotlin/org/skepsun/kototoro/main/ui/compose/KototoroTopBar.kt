@@ -174,6 +174,25 @@ data class KototoroTopBarMenuAction(
     val onClick: () -> Unit,
 )
 
+/** The page's own [actions] as bar buttons when the bar has no ⋮ menu to hold them. */
+internal fun inlineTopBarActions(
+    showMoreActions: Boolean,
+    actions: List<KototoroTopBarMenuAction>,
+): List<TopBarSegmentedAction> = if (showMoreActions) {
+    emptyList()
+} else {
+    actions.mapNotNull { action ->
+        action.iconRes?.let { icon ->
+            TopBarSegmentedAction(
+                id = "inline_${action.titleRes}",
+                iconRes = icon,
+                contentDescriptionRes = action.titleRes,
+                onClick = action.onClick,
+            )
+        }
+    }
+}
+
 @Composable
 private fun UpdateBadgeDot(modifier: Modifier = Modifier) {
     Box(
@@ -237,6 +256,7 @@ fun KototoroTopBar(
     isBrowseMoreTrackingRecommendationsEnabled: Boolean? = null,
     onBrowseMoreTrackingRecommendationsChange: ((Boolean) -> Unit)? = null,
     showSourceSettingsEntry: Boolean = false,
+    // Without ⋮ the page's own actions become buttons; nothing else from that menu is shown.
     showMoreActions: Boolean = true,
     contextualMenuActions: List<KototoroTopBarMenuAction> = emptyList(),
     // When set, the "display options" menu item routes to a destination-owned
@@ -352,7 +372,8 @@ fun KototoroTopBar(
         segmentedSwitcherState?.hideSourceFilters != true
     val effectiveSourceTagFilterVisible = isSourceTagFilterVisible &&
         segmentedSwitcherState?.hideSourceFilters != true
-    val extraSegmentedActions = segmentedSwitcherState?.leadingExtraActions.orEmpty()
+    val extraSegmentedActions = segmentedSwitcherState?.leadingExtraActions.orEmpty() +
+        inlineTopBarActions(showMoreActions, contextualMenuActions)
     // Optional buttons left of ⋮, in order: page actions, content type, source tags. The segmented
     // bar keeps the first ones that fit beside its capsule and folds the rest into ⋮.
     val contentTypeFilterSlot = extraSegmentedActions.size

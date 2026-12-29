@@ -3,7 +3,9 @@ package org.skepsun.kototoro.main.ui.compose
 import androidx.annotation.StringRes
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
+import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
+import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.stats.domain.StatsDailyActivity
 import org.skepsun.kototoro.stats.domain.StatsPeriod
@@ -100,6 +102,20 @@ internal object PureRecordsPolicy {
 
     const val DEFAULT_MIN_UPDATE_FOLD_LIMIT = 3
     const val ACCESSIBILITY_SINGLE_COLUMN_FONT_SCALE = 1.5f
+
+    /** The records timeline is the detailed list; it stays until the user picks another layout. */
+    val DEFAULT_LIST_MODE = ListMode.DETAILED_LIST
+
+    /**
+     * Page whose display options a segment uses. The segments stand in for the History, Updated and Local pages;
+     * the mixed and bookmark segments share the one of the Feed page, which Pure does not have.
+     */
+    fun displaySectionOf(filter: PureRecordsFilter): ListDisplaySection = when (filter) {
+        PureRecordsFilter.HISTORY -> ListDisplaySection.HISTORY
+        PureRecordsFilter.UPDATES -> ListDisplaySection.UPDATED
+        PureRecordsFilter.DOWNLOADS -> ListDisplaySection.LOCAL
+        PureRecordsFilter.ALL, PureRecordsFilter.BOOKMARKS -> ListDisplaySection.FEED
+    }
 
     fun isMangaRecord(content: Content): Boolean = PureBrowseHomePolicy.isAllowedLocalManga(content)
 

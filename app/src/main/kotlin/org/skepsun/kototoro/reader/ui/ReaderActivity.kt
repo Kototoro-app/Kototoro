@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.local.data.LocalPdfPages
 import org.skepsun.kototoro.core.prefs.isLight
 import android.app.assist.AssistContent
@@ -376,7 +377,10 @@ class ReaderActivity :
                     onOptions = {
                         if (!composeReaderController.closeOptions()) openMenu()
                     },
-                    onOptionsLongClick = router::openReaderSettings,
+                    onOptionsLongClick = {
+                        // Pure has no reader settings page; its reading options are the menu itself.
+                        if (EditionProfile.isPure) openMenu() else router.openReaderSettings()
+                    },
                     onSliderValueChangeStarted = {
                         val origin = composeReaderController.getCurrentState()?.takeIf { it.page >= 0 }
                             ?: viewModel.getCurrentState()
@@ -429,6 +433,10 @@ class ReaderActivity :
                         composeReaderController.updateAutoScroll { copy(pauseOnUi = it) }
                     },
                 ),
+                onAutoReaderMode = {
+                    viewModel.saveCurrentState(composeReaderController.getCurrentState())
+                    viewModel.detectModeAgain()
+                },
                 options = ComposeReaderOptionsCallbacks(
                     onModeChanged = { mode ->
                         composeReaderController.updateOptions {
@@ -911,7 +919,7 @@ class ReaderActivity :
         ) { chapterId, translatedIds -> chapterId != null && chapterId in translatedIds }
             .distinctUntilChanged()
             .onEach { isTranslatedChapter ->
-                if (isTranslatedChapter && !settings.isReaderTranslationEnabled) {
+                if (!EditionProfile.isPure && isTranslatedChapter && !settings.isReaderTranslationEnabled) {
                     settings.isReaderTranslationShowTranslated = true
                     settings.isReaderTranslationEnabled = true
                 }
@@ -1023,16 +1031,19 @@ class ReaderActivity :
                         composeReaderController.showAutoScroll()
                 }
             }
-            savedInstanceState.getString(STATE_GLOSSARY_KEY)?.let { key ->
-                composeReaderController.showGlossary(
-                    GlossaryBook(key, savedInstanceState.getLong(STATE_GLOSSARY_MANGA_ID)),
-                )
+            if (!EditionProfile.isPure) {
+                savedInstanceState.getString(STATE_GLOSSARY_KEY)?.let { key ->
+                    composeReaderController.showGlossary(
+                        GlossaryBook(key, savedInstanceState.getLong(STATE_GLOSSARY_MANGA_ID)),
+                    )
+                }
+                savedInstanceState.getInt(STATE_NAMES_FOUND, 0).takeIf { it > 0 }?.let(::showNamesFound)
             }
-            savedInstanceState.getInt(STATE_NAMES_FOUND, 0).takeIf { it > 0 }?.let(::showNamesFound)
         }
     }
 
     private fun showNamesFound(count: Int) {
+        if (EditionProfile.isPure) return
         namesFound = count
         composeReaderController.showMessage(
             text = getString(R.string.book_glossary_names_found, count),
@@ -1139,6 +1150,12 @@ class ReaderActivity :
         }
         if (composeReaderController.readerMode != mode) {
             composeReaderController.updateConfiguration(mode, isDoubleReaderMode)
+        }
+        if (composeReaderController.isOptionsVisible) {
+            // A detected mode did not come from the open panel, so the panel has to be told.
+            composeReaderController.updateOptions {
+                if (this.mode == mode) this else copy(mode = mode, cropPages = settings.isPagesCropEnabled(mode))
+            }
         }
         // The controls are only shown for a moment at first, unless they were open before a rotation.
         val keepControls = areControlsRestored
@@ -1730,6 +1747,7 @@ class ReaderActivity :
     }
 
     private fun toggleTranslationLayer() {
+        if (EditionProfile.isPure) return
         if (!viewModel.hasTranslationEngineConfigured()) {
             enableTranslationAfterSetup = true
             router.openTranslationSettings()
@@ -1750,6 +1768,7 @@ class ReaderActivity :
     }
 
     private fun enableTranslationLayerNow(showLongPressHint: Boolean) {
+        if (EditionProfile.isPure) return
         translationShortcutVisibleForSession = true
         settings.isReaderTranslationShowTranslated = true
         settings.isReaderTranslationEnabled = true
@@ -1766,6 +1785,7 @@ class ReaderActivity :
     }
 
     private fun runRetranslation(action: () -> Unit) {
+        if (EditionProfile.isPure) return
         if (!viewModel.hasTranslationEngineConfigured() || viewModel.isTranslationBypassedForCurrentContent()) {
             toggleTranslationLayer()
             return
@@ -1837,6 +1857,7 @@ class ReaderActivity :
     }
 
     private fun showTranslationLanguageQuickActions() {
+        if (EditionProfile.isPure) return
         val actions = arrayOf(
             getString(R.string.reader_translation_quick_change_source),
             getString(R.string.reader_translation_quick_change_target),
@@ -1953,14 +1974,14 @@ class ReaderActivity :
 
     private fun dispatchNavigateUp() {
         if (intent.getBooleanExtra(AppRouter.EXTRA_HAS_IN_APP_CALLER, false)) {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
             return
         }
         val upIntent = parentActivityIntent
         if (upIntent != null) {
             if (!navigateUpTo(upIntent)) startActivity(upIntent)
         } else {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
         }
     }
 
@@ -1988,7 +2009,7 @@ class ReaderActivity :
 
     private fun dismissIncognitoModeDialog() {
         pendingIncognitoDialog = null
-        finishAfterTransition()
+        if (EditionProfile.isPure) finish() else finishAfterTransition()
     }
 
     private fun consumeIncognitoMode(isIncognito: Boolean) {

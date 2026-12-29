@@ -136,9 +136,13 @@ suspend fun MangaDatabase.applyDriveTrackingBindings(
 /**
  * The ZIP section is self-contained. Its owner must be resolved by source/URL rather than an
  * archive-local numeric ID. This reuses Drive's merge and explicit-unlink rules.
- * Call within the caller's existing backup write transaction.
+ * Call within the caller's existing backup write transaction. [onWorkCreated] gets the ID of every owner that was
+ * missing here; it has no tags yet.
  */
-suspend fun MangaDatabase.applyBackupTrackingBindings(rows: List<SyncTrackingBinding>) {
+suspend fun MangaDatabase.applyBackupTrackingBindings(
+    rows: List<SyncTrackingBinding>,
+    onWorkCreated: (Long) -> Unit = {},
+) {
     if (rows.isEmpty()) return
     val dao = getMangaDao()
     val store = object : SyncContentStore {
@@ -153,7 +157,11 @@ suspend fun MangaDatabase.applyBackupTrackingBindings(rows: List<SyncTrackingBin
         override suspend fun findById(id: Long) = dao.find(id)?.manga
         override suspend fun contains(id: Long) = dao.contains(id)
         override suspend fun findMinId() = dao.findMinId()
-        override suspend fun upsert(entity: MangaEntity) = dao.upsert(entity)
+        // Only called for new works.
+        override suspend fun upsert(entity: MangaEntity) {
+            dao.upsert(entity)
+            onWorkCreated(entity.id)
+        }
     }
     applyDriveTrackingBindings(rows, store)
 }

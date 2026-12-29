@@ -16,7 +16,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import java.io.IOException
@@ -251,6 +254,18 @@ class GoogleHtmlTranslationTest {
         assertTrue(requests.all { it.url.queryParameter("format") == null })
     }
 
+    @Test
+    fun `pure edition never asks a translation service`() = runTest {
+        assumeTrue(EditionProfile.isPure, "Standard translates; the tests above cover it")
+
+        for (provider in listOf("FREE_GOOGLE", "FREE_YANDEX")) {
+            val result = requestTranslation(listOf("one", "two\nlines"), provider = provider) { "ok" }
+
+            assertEquals(emptyMap<String, String>(), result)
+        }
+        assertTrue(requests.isEmpty())
+    }
+
     private fun Request.isHtml() = url.queryParameter("format") == "html"
 
     private fun Request.query(): String {
@@ -264,6 +279,18 @@ class GoogleHtmlTranslationTest {
     }
 
     private suspend fun translate(
+        texts: List<String>,
+        target: String = "zh",
+        provider: String = "FREE_GOOGLE",
+        nested: Boolean = false,
+        failureCode: Int = 400,
+        reply: (Request) -> String?,
+    ): Map<String, String> {
+        assumeFalse(EditionProfile.isPure, "Pure has no translation, so there are no requests or replies to check")
+        return requestTranslation(texts, target, provider, nested, failureCode, reply)
+    }
+
+    private suspend fun requestTranslation(
         texts: List<String>,
         target: String = "zh",
         provider: String = "FREE_GOOGLE",

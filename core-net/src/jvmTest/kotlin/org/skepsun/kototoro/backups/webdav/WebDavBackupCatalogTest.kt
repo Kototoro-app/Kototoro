@@ -2,6 +2,7 @@ package org.skepsun.kototoro.backups.webdav
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
 
@@ -35,13 +36,20 @@ class WebDavBackupCatalogTest {
     }
 
     @Test
-    fun `timestamps descend and equal timestamps preserve response order`() {
+    fun `timestamps descend and equal timestamps are settled by version and name`() {
         val files = WebDavBackupCatalog.classify(
             listOf(WebDavResource("a.zip", 0, -1), WebDavResource("b.zip", 5, 2),
                 WebDavResource("c.zip", 5, 3), WebDavResource("d.zip", -1, 4)),
         )
-        assertEquals(listOf("b.zip", "c.zip", "a.zip", "d.zip"), files.map { it.name })
+        assertEquals(listOf("c.zip", "b.zip", "a.zip", "d.zip"), files.map { it.name })
         assertEquals(-1L, files[2].size)
+
+        val sameSecond = listOf("kototoro-v3-work-v10-a.zip", "kototoro-v3-work-v9-b.zip", "kototoro-v3-work-v9-a.zip")
+        for (answer in listOf(sameSecond, sameSecond.reversed())) {
+            val sorted = WebDavBackupCatalog.classify(answer.map { WebDavResource(it, 5, 1) })
+            assertEquals(sameSecond, sorted.map { it.name })
+            assertEquals(sameSecond.drop(1), WebDavBackupCatalog.retired(sorted, 1, RemoteNamespace.V3).map { it.name })
+        }
     }
 
     @Test
@@ -67,9 +75,37 @@ class WebDavBackupCatalogTest {
 
     @Test
     fun `remote names preserve platform formatted timestamp`() {
-        assertEquals(listOf("kototoro-v8-20261002-231500.zip", "kototoro-v2-data-v8-20261002-231500.zip",
-            "kototoro-v3-work-v8-20261002-231500.zip", "kototoro-pure-work-v8-20261002-231500.purebk"),
-            RemoteNamespace.entries.map { WebDavBackupCatalog.remoteName(8, it, "20261002-231500") })
+        val patterns = listOf("kototoro-v8-20261002-231500-[0-9a-f]{8}\\.zip",
+            "kototoro-v2-data-v8-20261002-231500-[0-9a-f]{8}\\.zip",
+            "kototoro-v3-work-v8-20261002-231500-[0-9a-f]{8}\\.zip",
+            "kototoro-pure-work-v8-20261002-231500-[0-9a-f]{8}\\.purebk")
+        RemoteNamespace.entries.zip(patterns) { namespace, pattern ->
+            val name = WebDavBackupCatalog.remoteName(8, namespace, "20261002-231500")
+            assertTrue(Regex(pattern).matches(name), name)
+            val file = classify(name).single()
+            assertEquals(namespace, file.namespace)
+            assertEquals(8, file.dataVersion)
+        }
+    }
+
+    @Test
+    fun `two devices uploading in the same second do not share a name`() {
+        for (namespace in RemoteNamespace.entries) {
+            val names = List(50) { WebDavBackupCatalog.remoteName(8, namespace, "20261002-231500") }
+            assertEquals(50, names.toSet().size)
+        }
+    }
+
+    /** Copied from the apps up to 2.8.2, on Android and the desktop: the start gives generation and version. */
+    @Test
+    fun `released apps read the version of a name with a random end`() {
+        repeat(200) {
+            val name = WebDavBackupCatalog.remoteName(12, RemoteNamespace.V3, "20261002-231500")
+            assertTrue(name.endsWith(".zip", ignoreCase = true) && name.startsWith("kototoro-v3-work-v"))
+            assertEquals("12", Regex("^kototoro-v3-work-v([0-9]+)-").find(name)?.groupValues?.get(1))
+            val old = WebDavBackupCatalog.remoteName(12, RemoteNamespace.V1, "20261002-231500")
+            assertEquals("12", Regex("-v([0-9]+)-").find(old)?.groupValues?.get(1))
+        }
     }
 
     @Test
@@ -97,7 +133,7 @@ class WebDavBackupCatalogTest {
     @Test
     fun `released full apps never see a Pure backup`() {
         val name = WebDavBackupCatalog.remoteName(8, RemoteNamespace.PURE, "20261002-231500")
-        assertEquals("kototoro-pure-work-v8-20261002-231500.purebk", name)
+        assertTrue(name.startsWith("kototoro-pure-work-v8-20261002-231500-") && name.endsWith(".purebk"), name)
         assertEquals(false, name.endsWith(".zip", ignoreCase = true))
         assertEquals(false, name.startsWith("kototoro-v3-work-v"))
         assertEquals(false, name.startsWith("kototoro-v2-data-v"))

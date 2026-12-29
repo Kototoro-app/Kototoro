@@ -312,6 +312,8 @@ android {
 		unitTests.all {
 			useJUnitPlatform()
 			systemProperty 'kotest.framework.classpath.scanning.autoscan.disable', 'true'
+			// Parallel test workers running ClassGraph/Kotest scans need more than the default 512m heap.
+			maxHeapSize = "1536m"
 			if (extendedPropertyTests) {
 				// Match the largest former 100 x 1,000 budget without repeating fixture setup.
 				systemProperty 'kotest.proptest.default.iteration.count', '100000'

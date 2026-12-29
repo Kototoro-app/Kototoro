@@ -37,6 +37,7 @@ import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentSource as ParserContentSource
 import org.skepsun.kototoro.core.model.distinctById
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.model.withOverride
 import org.skepsun.kototoro.core.nav.ContentIntent
 import org.skepsun.kototoro.core.parser.ContentActionRepository
@@ -69,7 +70,14 @@ import org.skepsun.kototoro.list.ui.model.toErrorFooter
 import org.skepsun.kototoro.list.ui.model.toErrorState
 import org.skepsun.kototoro.local.data.LocalStorageChanges
 import org.skepsun.kototoro.local.domain.model.LocalContent
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.SourceProbeSubject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.ProbeOrigin
+import org.skepsun.kototoro.sourcescore.domain.SourceOp
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.parsers.model.Content
 
 import org.skepsun.kototoro.parsers.util.sizeOrZero
@@ -93,6 +101,7 @@ open class RemoteListViewModel @Inject constructor(
     private val detailsLoadUseCase: DetailsLoadUseCase,
     @LocalStorageChanges localStorageChanges: SharedFlow<LocalContent?>,
     private val favouritesRepository: FavouritesRepository,
+    private val probeTracker: SourceProbeTracker,
 ) : ContentListViewModel(settings, mangaDataRepository, localStorageChanges), FilterCoordinator.Owner {
 
     override fun displaySection() = ListDisplaySection.SEARCH
@@ -265,7 +274,7 @@ open class RemoteListViewModel @Inject constructor(
 
     suspend fun loadPreviewDetails(item: ContentListModel): Content {
         return kotlinx.coroutines.withContext(Dispatchers.Default) {
-            detailsLoadUseCase(ContentIntent.of(item.manga), force = false)
+            detailsLoadUseCase(ContentIntent.of(item.manga), force = false, request = DetailsRequest.Details)
                 .first { it.isLoaded }
                 .toContent()
                 .withOverride(item.override)
@@ -349,12 +358,33 @@ open class RemoteListViewModel @Inject constructor(
                             "lastLoadedPage=$lastLoadedPageIndex",
                     )
                     val filter = adjustListFilter(filterState.listFilter)
-                    val list = if (direct != null) {
-                        withContext(Dispatchers.Default) {
-                            direct.getDirectListPage(offsetOrPageIndex + 1, filterState.sortOrder, filter)
+                    val firstUnfilteredBatch = !append && jumpPage == null && previousPage == null &&
+                        !filterCoordinator.isFilterApplied && !source.isLocal
+                    val fetchList: suspend () -> List<Content> = {
+                        if (direct != null) {
+                            withContext(Dispatchers.Default) {
+                                direct.getDirectListPage(offsetOrPageIndex + 1, filterState.sortOrder, filter)
+                            }
+                        } else {
+                            repository.getList(offsetOrPageIndex, filterState.sortOrder, filter)
                         }
+                    }
+                    val list = if (firstUnfilteredBatch) {
+                        val origin = if (SourceProbeGate.canMarkUserRequest(settings, source.isNsfw())) {
+                            ProbeOrigin.User
+                        } else {
+                            null
+                        }
+                        probeTracker.measure(
+                            subject = repository as? SourceProbeSubject,
+                            op = SourceOp.SEARCH,
+                            origin = origin,
+                            success = { result: List<Content> ->
+                                if (result.isEmpty()) SourceProbeOutcome.EMPTY else SourceProbeOutcome.OK
+                            },
+                        ) { fetchList() }
                     } else {
-                        repository.getList(offsetOrPageIndex, filterState.sortOrder, filter)
+                        fetchList()
                     }
                     if (direct != null) {
                         ensureActive()

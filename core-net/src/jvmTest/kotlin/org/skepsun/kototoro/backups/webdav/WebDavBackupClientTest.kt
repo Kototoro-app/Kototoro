@@ -8,11 +8,16 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.close
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readFully
 import io.ktor.utils.io.toByteArray
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.io.IOException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -200,6 +205,51 @@ class WebDavBackupClientTest {
             assertTrue(error === failure)
             assertTrue(body.isClosedForRead)
             assertEquals(1, engine.requestHistory.size)
+        }
+    }
+
+    @Test
+    fun `connection lost between two reads fails the download`() = runTest {
+        for (headers in listOf(headersOf(HttpHeaders.ContentLength, "8"), headersOf())) {
+            val body = ByteChannel()
+            body.writeFully(ByteArray(4))
+            body.flush()
+            withClient({ respond(body, headers = headers) }) { client, engine ->
+                var received = 0
+                val error = runCatching {
+                    client.download(endpoint, "a.zip") { channel ->
+                        val buffer = ByteArray(4)
+                        channel.readFully(buffer)
+                        received += buffer.size
+                        body.close(IOException("connection reset"))
+                        while (!channel.isClosedForRead) yield()
+                        // What every reader takes for the regular end of the file.
+                        assertEquals(-1, channel.readAvailable(buffer, 0, buffer.size))
+                    }
+                }.exceptionOrNull()
+                assertEquals(4, received)
+                assertTrue(error is IOException, "$headers: $error")
+                assertEquals(1, engine.requestHistory.size)
+            }
+        }
+    }
+
+    @Test
+    fun `body shorter than announced fails the download`() = runTest {
+        withClient({ respond(ByteArray(4), headers = headersOf(HttpHeaders.ContentLength, "8")) }) { client, _ ->
+            val error = runCatching { client.download(endpoint, "a.zip") { it.toByteArray() } }.exceptionOrNull()
+            assertTrue(error is IOException, "$error")
+        }
+    }
+
+    @Test
+    fun `length of an encoded body is not compared with the decoded one`() = runTest {
+        val encoded = headersOf(
+            HttpHeaders.ContentLength to listOf("8"),
+            HttpHeaders.ContentEncoding to listOf("gzip"),
+        )
+        withClient({ respond(ByteArray(20), headers = encoded) }) { client, _ ->
+            client.download(endpoint, "a.zip") { assertEquals(20, it.toByteArray().size) }
         }
     }
 

@@ -16,6 +16,9 @@ class DesktopDataPaths private constructor(val root: Path) {
     /** Android's `getAppBackupDir`: the periodical local backups, named like the phone writes them. */
     val backups: Path = root.resolve("backups")
 
+    /** Which remote backups are in [database]; it stays on this computer and must not outlive the database. */
+    val webDavSyncState: Path = root.resolve("webdav_sync_state.json")
+
     /** Source site icons, fetched once per source the way Android's `favicon_cache` does. */
     val favicons: Path = root.resolve("favicons")
 

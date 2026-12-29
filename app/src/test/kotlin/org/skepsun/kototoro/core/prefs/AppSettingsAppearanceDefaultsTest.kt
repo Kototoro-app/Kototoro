@@ -13,6 +13,7 @@ import io.mockk.unmockkStatic
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 class AppSettingsAppearanceDefaultsTest {
 
@@ -41,6 +42,10 @@ class AppSettingsAppearanceDefaultsTest {
 		unmockkStatic(PreferenceManager::class)
 	}
 
+	/** Pure always shows its four fixed tabs, whatever is stored; Standard shows [standard]. */
+	private fun editionNavItems(vararg standard: NavItem): List<NavItem> =
+		if (EditionProfile.isPure) pureMainNavItems else standard.toList()
+
 	@Test
 	fun `modern details dock is enabled by default`() {
 		val settings = AppSettings(context)
@@ -66,8 +71,10 @@ class AppSettingsAppearanceDefaultsTest {
 	fun `interface font presets default to Inter`() {
 		val settings = AppSettings(context)
 
-		settings.appFontPreset shouldBe AppFontPreset.INTER
-		settings.expressiveAppFontPreset shouldBe AppFontPreset.INTER
+		// Pure is locked to the system font.
+		val expected = if (EditionProfile.isPure) AppFontPreset.SYSTEM else AppFontPreset.INTER
+		settings.appFontPreset shouldBe expected
+		settings.expressiveAppFontPreset shouldBe expected
 	}
 
 	@Test
@@ -96,7 +103,7 @@ class AppSettingsAppearanceDefaultsTest {
 	fun `default main navigation buttons are home history favourites browse and feed`() {
 		val settings = AppSettings(context)
 
-		settings.mainNavItems shouldBe listOf(
+		settings.mainNavItems shouldBe editionNavItems(
 			NavItem.HOME,
 			NavItem.HISTORY,
 			NavItem.FAVORITES,
@@ -111,7 +118,7 @@ class AppSettingsAppearanceDefaultsTest {
 
 		val settings = AppSettings(context)
 
-		settings.mainNavItems shouldBe listOf(
+		settings.mainNavItems shouldBe editionNavItems(
 			NavItem.HOME,
 			NavItem.HISTORY,
 			NavItem.FAVORITES,
@@ -144,7 +151,7 @@ class AppSettingsAppearanceDefaultsTest {
 			NavItem.EXPLORE,
 		)
 
-		settings.mainNavItems shouldBe listOf(
+		settings.mainNavItems shouldBe editionNavItems(
 			NavItem.HOME,
 			NavItem.FAVORITES,
 			NavItem.EXPLORE,

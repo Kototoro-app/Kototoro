@@ -78,6 +78,9 @@ import org.skepsun.kototoro.video.data.ExternalVideoDownload
 import org.skepsun.kototoro.video.data.toExternalDownload
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
 import org.skepsun.kototoro.video.ui.VideoChaptersViewModel
 import java.time.Instant
@@ -242,50 +245,56 @@ abstract class ChaptersPagesViewModel(
      * chapter list can use for the "translated" badge; the recipe fingerprint lets the same record say
      * "made with older settings, offer a re-translate".
      */
-    private val translatedChaptersFlow: Flow<TranslatedChapters> = combine(
-        mangaDetails,
-        translationRefresh,
-        settings.observeAsStateFlow(
-            scope = stateScope,
-            key = AppSettings.KEY_READER_TRANSLATION_SOURCE_LANG,
-            valueProducer = { readerTranslationSourceLanguage },
-        ),
-        settings.observeAsStateFlow(
-            scope = stateScope,
-            key = AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
-            valueProducer = { readerTranslationTargetLanguage },
-        ),
-        translationRecipeRefresh,
-    ) { details, _, sourceLanguage, targetLanguage, _ ->
-        val content = details?.toContent() ?: return@combine TranslatedChapters.EMPTY
-        val languagePair = resolveChapterTranslationLanguagePair(
-            preferredSourceLanguage = sourceLanguage,
-            contentLanguage = content.source.getLocale()?.language,
-            targetLanguage = targetLanguage,
-        )
-        val key = settings.resolveChapterTranslationKey(
-            sourceLang = languagePair.first,
-            targetLang = languagePair.second,
-        )
-        val states = chapterTranslationStore.chapterStates(mangaId = content.id, key = key)
-        if (states.isEmpty()) {
-            TranslatedChapters.EMPTY
-        } else {
-            TranslatedChapters(
-                ready = states.filterValues { it.isPrepared && !it.isStale }.keys.toSet(),
-                stale = states.filterValues { it.isPrepared && it.isStale }.keys.toSet(),
-                partial = buildMap {
-                    for ((chapterId, state) in states) {
-                        val progress = state.progress ?: continue
-                        if (state.isPartial) put(chapterId, progress)
-                    }
-                },
+    private val translatedChaptersFlow: Flow<TranslatedChapters> = if (
+        org.skepsun.kototoro.core.edition.EditionProfile.isPure
+    ) {
+        kotlinx.coroutines.flow.flowOf(TranslatedChapters.EMPTY)
+    } else {
+        combine(
+            mangaDetails,
+            translationRefresh,
+            settings.observeAsStateFlow(
+                scope = stateScope,
+                key = AppSettings.KEY_READER_TRANSLATION_SOURCE_LANG,
+                valueProducer = { readerTranslationSourceLanguage },
+            ),
+            settings.observeAsStateFlow(
+                scope = stateScope,
+                key = AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
+                valueProducer = { readerTranslationTargetLanguage },
+            ),
+            translationRecipeRefresh,
+        ) { details, _, sourceLanguage, targetLanguage, _ ->
+            val content = details?.toContent() ?: return@combine TranslatedChapters.EMPTY
+            val languagePair = resolveChapterTranslationLanguagePair(
+                preferredSourceLanguage = sourceLanguage,
+                contentLanguage = content.source.getLocale()?.language,
+                targetLanguage = targetLanguage,
             )
+            val key = settings.resolveChapterTranslationKey(
+                sourceLang = languagePair.first,
+                targetLang = languagePair.second,
+            )
+            val states = chapterTranslationStore.chapterStates(mangaId = content.id, key = key)
+            if (states.isEmpty()) {
+                TranslatedChapters.EMPTY
+            } else {
+                TranslatedChapters(
+                    ready = states.filterValues { it.isPrepared && !it.isStale }.keys.toSet(),
+                    stale = states.filterValues { it.isPrepared && it.isStale }.keys.toSet(),
+                    partial = buildMap {
+                        for ((chapterId, state) in states) {
+                            val progress = state.progress ?: continue
+                            if (state.isPartial) put(chapterId, progress)
+                        }
+                    },
+                )
+            }
         }
+            // Belt and braces: the chapter list itself must never be held empty while waiting for a badge input.
+            .onStart { emit(TranslatedChapters.EMPTY) }
+            .distinctUntilChanged()
     }
-        // Belt and braces: the chapter list itself must never be held empty while waiting for a badge input.
-        .onStart { emit(TranslatedChapters.EMPTY) }
-        .distinctUntilChanged()
 
     val translatedChapterIds: StateFlow<Set<Long>> = translatedChaptersFlow
         .map { it.ready + it.stale }
@@ -304,6 +313,7 @@ abstract class ChaptersPagesViewModel(
         donePages: Int,
         totalPages: Int,
     ) {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
         if (mangaId == 0L || chapterId == 0L || totalPages <= 0 || donePages <= 0) return
         val content = mangaDetails.value?.toContent() ?: return
         val languagePair = resolveChapterTranslationLanguagePair(
@@ -615,7 +625,9 @@ abstract class ChaptersPagesViewModel(
             videoQualitySizes.value = emptyMap()
             // A failure reaches the error snackbar (which can offer to solve a challenge) and an empty result
             // gets its own message: offering a lone "Default" here would only queue a download that fails (#920).
-            val candidates = repo.resolveVideoCandidates(chapter)
+            val candidates = withUserProbeOrigin(
+                SourceProbeGate.canMarkUserRequest(settings, manga.isNsfw()),
+            ) { repo.resolveVideoCandidates(chapter) }
             if (candidates.isEmpty()) {
                 onShowMessage.call(R.string.video_download_no_streams)
                 return@launchJob
@@ -691,7 +703,7 @@ abstract class ChaptersPagesViewModel(
         isMeteredNetworkAllowed: Boolean,
         isRetranslation: Boolean = false,
     ) {
-        if (snapshot.isEmpty()) {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure || snapshot.isEmpty()) {
             return
         }
         if (settings.readerTranslationApiEndpoint.isBlank() && settings.readerTranslationOnnxModelId.isBlank()) {

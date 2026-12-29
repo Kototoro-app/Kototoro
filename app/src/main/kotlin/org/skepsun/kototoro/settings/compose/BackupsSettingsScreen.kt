@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.ui.settings.SettingsSearchLazyReveal
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -353,7 +354,8 @@ fun BackupsSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        BackupExportTarget.entries.forEachIndexed { index, target ->
+                        val exportTargets = backupExportTargets()
+                        exportTargets.forEachIndexed { index, target ->
                             SettingsDialogActionButton(
                                 text = stringResource(target.titleRes),
                                 onClick = {
@@ -372,7 +374,7 @@ fun BackupsSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (index != BackupExportTarget.entries.lastIndex) {
+                            if (index != exportTargets.lastIndex) {
                                 HorizontalDivider()
                             }
                         }
@@ -521,7 +523,11 @@ fun BackupsSettingsScreen(
     }
 }
 
-private enum class BackupExportTarget(
+/** Pure has no anime library to export and ships without the Aniyomi export service. */
+internal fun backupExportTargets(isPure: Boolean = EditionProfile.isPure): List<BackupExportTarget> =
+    BackupExportTarget.entries.filter { !isPure || it != BackupExportTarget.ANIYOMI }
+
+internal enum class BackupExportTarget(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int,
 ) {

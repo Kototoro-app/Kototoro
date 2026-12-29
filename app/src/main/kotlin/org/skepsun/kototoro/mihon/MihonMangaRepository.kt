@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +17,7 @@ import org.skepsun.kototoro.core.parser.CachingContentRepository
 import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.mihon.compat.MihonRequestContext
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
 import org.skepsun.kototoro.mihon.model.getPublicChapterUrl
 import org.skepsun.kototoro.mihon.model.getPublicContentUrl
@@ -31,6 +33,7 @@ import org.skepsun.kototoro.parsers.model.ContentListFilterCapabilities
 import org.skepsun.kototoro.parsers.model.ContentListFilterOptions
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.SortOrder
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 import okhttp3.Response
 
 /**
@@ -39,7 +42,9 @@ import okhttp3.Response
 class MihonMangaRepository(
     override val source: MihonMangaSource,
     cache: MemoryContentCache,
-) : CachingContentRepository(cache) {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope) {
 
     companion object {
         private const val TAG = "MihonMangaRepository"
@@ -75,6 +80,9 @@ class MihonMangaRepository(
     private val chapterSnapshots = LruCache<String, SChapter>(CHAPTER_SNAPSHOT_CACHE_SIZE)
 
     val mihonSource = source.catalogueSource
+
+    override fun isProbeEligible(): Boolean =
+        mihonSource !is eu.kanade.tachiyomi.source.UnmeteredSource && !MihonSourceAddressOverride.isOverridden(source)
 
     override val sortOrders: Set<SortOrder> = buildSet {
         add(SortOrder.POPULARITY)

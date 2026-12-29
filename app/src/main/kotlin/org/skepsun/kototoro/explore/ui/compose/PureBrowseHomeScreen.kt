@@ -1103,7 +1103,7 @@ private fun PureTrackingHeroCarousel(
                     .data(resolvedCoverUrl)
                     .memoryCacheKey(cacheKey)
                     .diskCacheKey(cacheKey)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
@@ -1345,9 +1345,16 @@ private fun PureLocalHeroCarousel(
                 )
             }
             val posterRequest = remember(entry.content.id, resolvedCoverUrl) {
+                val cacheKey = sharedCoverMemoryCacheKey(
+                    sourceName = entry.content.source.name,
+                    ownerKey = entry.content.url,
+                    url = resolvedCoverUrl,
+                )
                 ImageRequest.Builder(context)
                     .data(resolvedCoverUrl)
-                    .crossfade(true)
+                    .memoryCacheKey(cacheKey)
+                    .diskCacheKey(cacheKey)
+                    .crossfade(false)
                     .apply { mangaExtra(entry.content) }
                     .build()
             }
@@ -2123,7 +2130,7 @@ private fun PureImmersivePosterRail(
             val request = remember(item.id, item.coverUrl) {
                 ImageRequest.Builder(context)
                     .data(item.coverUrl)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
@@ -2271,7 +2278,7 @@ private fun PureEditorialWideRail(
             val request = remember(item.id, item.coverUrl, item.manga.largeCoverUrl) {
                 ImageRequest.Builder(context)
                     .data(item.manga.largeCoverUrl ?: item.coverUrl)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
@@ -2435,7 +2442,7 @@ private fun PureRankedChartRail(
                         val request = remember(item.id, item.coverUrl) {
                             ImageRequest.Builder(context)
                                 .data(item.coverUrl)
-                                .crossfade(true)
+                                .crossfade(false)
                                 .apply { mangaExtra(item.manga) }
                                 .build()
                         }
@@ -2673,7 +2680,7 @@ private fun PureTinyMosaicTile(
                 ImageRequest.Builder(context)
                     .data(item.coverUrl)
                     .size(220)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.manga) }
                     .build()
             }
@@ -2845,7 +2852,7 @@ private fun PureImmersiveMangaPoster(
     val request = remember(content.id, coverUrl) {
         ImageRequest.Builder(context)
             .data(coverUrl)
-            .crossfade(true)
+            .crossfade(false)
             .apply { mangaExtra(content) }
             .build()
     }
@@ -2949,7 +2956,7 @@ private fun PureImmersiveMangaPosterFill(
     val request = remember(content.id, coverUrl) {
         ImageRequest.Builder(context)
             .data(coverUrl)
-            .crossfade(true)
+            .crossfade(false)
             .apply { mangaExtra(content) }
             .build()
     }
@@ -3163,7 +3170,7 @@ private fun PureLocalUpdateTile(
     val request = remember(item.content.id, item.content.coverUrl) {
         ImageRequest.Builder(context)
             .data(item.content.coverUrl ?: item.content.largeCoverUrl)
-            .crossfade(true)
+            .crossfade(false)
             .apply { mangaExtra(item.content) }
             .build()
     }
@@ -3285,7 +3292,7 @@ private fun PureLocalContinueReadingRail(
             val request = remember(item.content.id, item.content.coverUrl) {
                 ImageRequest.Builder(context)
                     .data(item.content.coverUrl ?: item.content.largeCoverUrl)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.content) }
                     .build()
             }
@@ -3534,7 +3541,7 @@ private fun PureLocalRecommendationsSpotlightRail(
             val request = remember(item.content.id, item.content.largeCoverUrl, item.content.coverUrl) {
                 ImageRequest.Builder(context)
                     .data(item.content.largeCoverUrl ?: item.content.coverUrl)
-                    .crossfade(true)
+                    .crossfade(false)
                     .apply { mangaExtra(item.content) }
                     .build()
             }
@@ -3662,7 +3669,7 @@ private fun PureLocalRecommendationsGrid(
                     val request = remember(content.id, content.coverUrl, content.largeCoverUrl) {
                         ImageRequest.Builder(context)
                             .data(content.coverUrl ?: content.largeCoverUrl)
-                            .crossfade(true)
+                            .crossfade(false)
                             .apply { mangaExtra(content) }
                             .build()
                     }

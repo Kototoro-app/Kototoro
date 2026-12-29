@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.network
 import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.mihon.compat.SourceRequestContext
 import org.skepsun.kototoro.parsers.model.ContentSource
+import java.util.concurrent.TimeUnit
 
 class CommonHeadersInterceptorTest {
 
@@ -68,9 +70,31 @@ class CommonHeadersInterceptorTest {
 		assertEquals("https://comix.to/", recorded.getHeader("Referer"))
 	}
 
-	private fun execute(buildRequest: (okhttp3.HttpUrl) -> Request) = MockWebServer().use { server ->
+	@Test
+	fun `kotatsu parser domain becomes the referer`() {
+		val kotatsu = mockk<org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserRepository>(relaxed = true) {
+			every { getRequestHeaders() } returns emptyMap()
+			every { domain } returns "example.org"
+			// The repository is an interceptor of its own; without this the mock answers and nothing is sent.
+			every { intercept(any()) } answers { firstArg<Interceptor.Chain>().let { it.proceed(it.request()) } }
+		}
+		val recorded = execute(kotatsu) { url ->
+			Request.Builder()
+				.url(url)
+				.header("User-Agent", USER_AGENT)
+				.tag(ContentSource::class.java, source)
+				.build()
+		}
+
+		assertEquals("https://example.org/", recorded.getHeader("Referer"))
+	}
+
+	private fun execute(
+		contentRepository: ContentRepository? = null,
+		buildRequest: (okhttp3.HttpUrl) -> Request,
+	) = MockWebServer().use { server ->
 		server.enqueue(MockResponse().setBody("ok"))
-		val repository = mockk<ContentRepository>(relaxed = true) {
+		val repository = contentRepository ?: mockk<ContentRepository>(relaxed = true) {
 			every { getRequestHeaders() } returns mapOf(
 				"Origin" to "https://comix.to",
 				"Referer" to "https://comix.to/",
@@ -87,7 +111,7 @@ class CommonHeadersInterceptorTest {
 			.newCall(buildRequest(server.url("/image.webp")))
 			.execute()
 			.use { }
-		server.takeRequest()
+		checkNotNull(server.takeRequest(5, TimeUnit.SECONDS)) { "The interceptor sent no request" }
 	}
 
 	private val source: ContentSource = org.skepsun.kototoro.core.model.ContentSource("MIHON_COMIX")
