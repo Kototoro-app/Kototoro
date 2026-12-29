@@ -120,8 +120,8 @@ extension View {
 
 /// How much of the page's colour covers a lead's artwork at each height. The text on it has no plate, and a cover can
 /// be as dark or as bright as the text: 0.55 keeps `.primary` text above 4.5:1 on either, 0.45 the large title above
-/// 3:1. The veil follows the text, which starts much higher at large text sizes, and eases in and out so that a plain
-/// cover does not show as a band between two edges.
+/// 3:1. The veil follows the text, which starts much higher at large text sizes. It never thins out between the title and
+/// the text: any clearer stretch there shows on a plain cover as a band.
 enum HeroVeil {
     static let space = "hero"
     private static let samples = 32
@@ -139,10 +139,9 @@ enum HeroVeil {
 
     /// [title] is the bottom of the navigation bar's large title, [text] the top of the lead's own text.
     static func opacity(at y: CGFloat, title: CGFloat, text: CGFloat) -> CGFloat {
-        let overTitle = y <= title ? 0.55 - 0.1 * y / max(title, 1) : 0.45 * (1 - ease((y - title) / 90))
+        if y <= title { return 0.55 - 0.1 * ease(y / max(title, 1)) }
         // Full a little above the text, so the steps between samples stay out of it.
-        let overText = 0.55 * ease((y - text + 130) / 112) + 0.15 * ease((y - text) / 80)
-        return max(overTitle, overText)
+        return 0.45 + 0.1 * ease((y - title) / max(text - 18 - title, 1)) + 0.15 * ease((y - text) / 80)
     }
 
     /// 0 to 1 without a corner at either end.
