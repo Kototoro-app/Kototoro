@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.dictionary.DictPair
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
@@ -223,6 +224,13 @@ class ReaderPageTranslationGlossaryTest {
             targetLang = "zh",
             glossary = initialGlossary,
         )
+        if (EditionProfile.isPure) {
+            // Pure has no translation: nothing is sent, returned or cached.
+            assertEquals(emptyMap<String, String>(), first)
+            assertTrue(prompts.isEmpty())
+            assertTrue(cacheStore.isEmpty())
+            return@runTest
+        }
         assertEquals("爱丽丝来了", first["Alice arrived"])
         assertEquals(1, prompts.size)
         assertTrue(prompts.last().contains("Alice => 爱丽丝"))

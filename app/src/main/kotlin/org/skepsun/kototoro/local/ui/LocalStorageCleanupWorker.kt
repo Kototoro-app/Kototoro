@@ -72,7 +72,7 @@ class LocalStorageCleanupWorker @AssistedInject constructor(
                 PendingIntentCompat.getActivity(
                     applicationContext,
                     0,
-                    AppRouter.suggestionsSettingsIntent(applicationContext),
+                    AppRouter.storageCleanupNotificationIntent(applicationContext),
                     0,
                     false,
                 ),

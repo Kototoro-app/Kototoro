@@ -25,8 +25,8 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Android's "auto restore on startup": one merged restore per calendar day, from the newest backup on the server, with
- * the merged snapshot pushed back afterwards.
+ * Android's "auto restore on startup": one check per calendar day, which merges what is new on the server, with the
+ * merged snapshot pushed back afterwards.
  *
  * The interesting part is not the happy path but the bookkeeping — a day that found nothing counts as checked, a day
  * that failed does not — so most of these tests look at what the *next* start does rather than at one call.
@@ -132,7 +132,7 @@ class DesktopWebDavAutoRestoreTest {
             operations.settings(settings.copy(autoRestore = true))
 
             val result = operations.autoRestore().restored()
-            assertEquals("kototoro-v3-work-v1-20261020-100000.zip", result.name)
+            assertEquals("kototoro-v3-work-v1-20261020-100000.zip", result.names.single())
             assertTrue(result.merged > 0)
             assertNotNull(result.uploaded, "the merged snapshot goes back to the server")
             assertEquals(1, puts.get())
@@ -147,11 +147,9 @@ class DesktopWebDavAutoRestoreTest {
             assertEquals(DesktopAutoRestore.NotDue, operations.autoRestore())
             assertEquals(before, requests.get())
 
-            // Tomorrow it merges again and pushes again: Android re-uploads after every successful restore so the
-            // next device sees the union, even when nothing new arrived here.
+            // Tomorrow it pushes again, like Android. The own upload is not restored, for it would undo later changes.
             noon.addAndGet(24 * 60 * 60)
-            val next = operations.autoRestore().restored()
-            assertTrue(next.merged > 0)
+            assertTrue(operations.autoRestore() is DesktopAutoRestore.Uploaded)
             assertEquals(2, puts.get())
         } finally {
             engine.close()

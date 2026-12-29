@@ -235,6 +235,23 @@ internal fun DesktopWebDavSection(controller: DesktopController, ui: DesktopWebD
                     modifier = Modifier.testTag("webdav-auto-status"),
                 )
             }
+            // Only the automatic upload waits for it.
+            ui.problem?.takeIf { settings.autoRestore }?.let { problem ->
+                SettingsRowDivider()
+                SettingsGroupRow {
+                    Text(
+                        when (problem) {
+                            DesktopWebDavProblem.RECORDS_NOT_RESTORED ->
+                                desktopText("webdav.problemRecords", desktopText("webdav.upload"))
+                            DesktopWebDavProblem.NEWEST_DAMAGED ->
+                                desktopText("webdav.problemDamaged", desktopText("webdav.upload"))
+                        },
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("webdav-problem"),
+                    )
+                }
+            }
             ui.error?.let {
                 SettingsRowDivider()
                 SettingsGroupRow {

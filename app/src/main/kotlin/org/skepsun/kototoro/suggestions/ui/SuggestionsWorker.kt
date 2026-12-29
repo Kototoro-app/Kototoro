@@ -154,7 +154,7 @@ class SuggestionsWorker @AssistedInject constructor(
                 PendingIntentCompat.getActivity(
                     applicationContext,
                     0,
-                    AppRouter.suggestionsSettingsIntent(applicationContext),
+                    AppRouter.suggestionsNotificationIntent(applicationContext),
                     0,
                     false,
                 ),

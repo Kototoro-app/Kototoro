@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.ui.settings.SettingsSearchLazyReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +69,8 @@ fun DownloadsSettingsScreen(
     onDownloadRequestDelayChange: (Int) -> Unit,
     onDownloadRetryCountChange: (Int) -> Unit,
     onDownloadRetryDelayChange: (Int) -> Unit,
+    /** The external downloader only ever receives video links, so it goes with them. */
+    showNovelAndVideoOptions: Boolean = !EditionProfile.isPure,
 ) {
     Scaffold(
         snackbarHost = {
@@ -109,34 +112,36 @@ fun DownloadsSettingsScreen(
                             onValueChange = onPreferredDownloadFormatChange,
                         )
                     }
-                    item {
-                        SettingsTextInputPreference(
-                            title = stringResource(R.string.download_video_quality),
-                            iconRes = R.drawable.ic_content_video,
-                            value = state.preferredVideoQuality,
-                            summary = stringResource(R.string.download_video_quality_summary),
-                            placeholder = "1080p, 720p, 480p",
-                            onValueChange = onPreferredVideoQualityChange,
-                        )
-                    }
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.external_download_preferred),
-                            iconRes = R.drawable.ic_open_external,
-                            value = state.externalDownloaderPackage,
-                            options = externalDownloaderOptions,
-                            summary = stringResource(R.string.external_download_preferred_summary),
-                            onValueChange = onExternalDownloaderChange,
-                        )
-                    }
-                    item {
-                        SettingsSwitchPreference(
-                            title = stringResource(R.string.download_novel_images),
-                            iconRes = R.drawable.ic_images,
-                            checked = state.isNovelImagesEnabled,
-                            summary = stringResource(R.string.download_novel_images_summary),
-                            onCheckedChange = onNovelImagesChange,
-                        )
+                    if (showNovelAndVideoOptions) {
+                        item {
+                            SettingsTextInputPreference(
+                                title = stringResource(R.string.download_video_quality),
+                                iconRes = R.drawable.ic_content_video,
+                                value = state.preferredVideoQuality,
+                                summary = stringResource(R.string.download_video_quality_summary),
+                                placeholder = "1080p, 720p, 480p",
+                                onValueChange = onPreferredVideoQualityChange,
+                            )
+                        }
+                        item {
+                            SettingsChoicePreference(
+                                title = stringResource(R.string.external_download_preferred),
+                                iconRes = R.drawable.ic_open_external,
+                                value = state.externalDownloaderPackage,
+                                options = externalDownloaderOptions,
+                                summary = stringResource(R.string.external_download_preferred_summary),
+                                onValueChange = onExternalDownloaderChange,
+                            )
+                        }
+                        item {
+                            SettingsSwitchPreference(
+                                title = stringResource(R.string.download_novel_images),
+                                iconRes = R.drawable.ic_images,
+                                checked = state.isNovelImagesEnabled,
+                                summary = stringResource(R.string.download_novel_images_summary),
+                                onCheckedChange = onNovelImagesChange,
+                            )
+                        }
                     }
                     item {
                         SettingsChoicePreference(

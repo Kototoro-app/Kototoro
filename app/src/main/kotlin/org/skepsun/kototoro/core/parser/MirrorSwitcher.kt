@@ -11,6 +11,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.await
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.ProbeEligibilityGuard
 import javax.inject.Inject
 
 class MirrorSwitcher @Inject constructor(
@@ -40,6 +41,8 @@ class MirrorSwitcher @Inject constructor(
             }
             logd { "Looking for mirrors for ${source}..." }
             findRedirect(repository)?.let { mirror ->
+                // Whatever answers in the end, this operation has been to an address that is not the source's own.
+                if (mirror !in availableMirrors) ProbeEligibilityGuard.revoke()
                 repository.domain = mirror
                 runCatchingCancellable {
                     loader()?.takeIfValid()

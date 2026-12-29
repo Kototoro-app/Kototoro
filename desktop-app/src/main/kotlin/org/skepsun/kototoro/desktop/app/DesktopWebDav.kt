@@ -37,8 +37,9 @@ internal data class DesktopWebDavSettings(
     /** Android's `backup_periodic_count`: how many local copies the trim keeps. */
     val localCount: Int = 10,
     /**
-     * Android's `backup_periodic_webdav_auto_restore`: on the first start of each day, merge the newest remote backup
-     * once and push the merged snapshot back. Off by default, like Android.
+     * Android's `backup_periodic_webdav_auto_restore`: on the first start of each day and before every timed upload,
+     * merge the remote backups this library does not have yet and push the merged snapshot back. Off by default, like
+     * Android.
      */
     val autoRestore: Boolean = false,
     /**
@@ -55,6 +56,8 @@ internal data class DesktopWebDavSettings(
      * directory when "keep a local copy" is on. A half-filled form with the local copy off stays quiet.
      */
     val autoBackupEnabled: Boolean get() = intervalHours > 0 && (configured || keepLocalCopy)
+
+    val intervalMillis: Long get() = intervalHours * 60L * 60 * 1000
 
     fun toPreferences(): Map<String, SourcePreferenceValue?> = mapOf(
         KEY_SERVER to SourcePreferenceValue.Text(serverUrl),
@@ -173,13 +176,21 @@ internal class DesktopWebDavClient(private val client: WebDavBackupClient) {
         client.delete(desktopWebDavEndpoint(settings), name)
 
     /**
-     * Deletes what the shared retention rule retires, and returns the names it removed.
+     * Deletes what the shared retention rule retires, and returns the names it removed. Only backups that [isMerged]
+     * here are deleted, because others may hold data that is nowhere else. [uploadedName] stays as well: other devices
+     * may have uploaded since without having seen it.
      *
      * A failed delete is not fatal: the upload already succeeded, so the caller reports it and the next sync retries.
      */
-    suspend fun trim(settings: DesktopWebDavSettings, namespace: RemoteNamespace = RemoteNamespace.V3): List<String> {
+    suspend fun trim(
+        settings: DesktopWebDavSettings,
+        uploadedName: String,
+        namespace: RemoteNamespace = RemoteNamespace.V3,
+        isMerged: (String) -> Boolean,
+    ): List<String> {
         if (settings.maxCount <= 0) return emptyList()
         val retired = WebDavBackupCatalog.retired(list(settings), settings.maxCount, namespace)
+            .filter { it.name != uploadedName && isMerged(it.name) }
         val removed = mutableListOf<String>()
         for (file in retired) {
             try {

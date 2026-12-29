@@ -329,7 +329,7 @@ class PureBrowseAndChromePolishTest {
         assertTrue(pureSourceOpts.showSourceRowsChoice)
 
         val pureFavorites = resolveTopBarDisplayOptionsCapabilities(FavoritesNavKey, isPureEdition = true)
-        assertFalse(pureFavorites.supportsDisplayModeMenu)
+        assertTrue(pureFavorites.supportsDisplayModeMenu)
         assertTrue(pureFavorites.supportsGridSizeSlider)
         assertTrue(pureFavorites.supportsExtraInfoToggle)
         assertFalse(pureFavorites.supportsBrowseTrackingToggles)
