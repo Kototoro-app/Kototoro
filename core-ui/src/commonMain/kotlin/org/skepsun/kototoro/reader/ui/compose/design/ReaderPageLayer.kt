@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -45,7 +46,10 @@ fun ReaderPageLayer(
     val blur = blurEnabled && isRenderEffectSupported()
     // Material needs a source only for the duration of the menu, including its exit transition.
     val source = glassBackdrop ?: if (blur && (showEdges || !visibility.isIdle)) rememberLayerBackdrop() else null
-    Box(Modifier.fillMaxSize().then(if (source != null) Modifier.layerBackdrop(source) else Modifier)) {
+    // The page records inside a layer of its own. Without it, anything that moves above the page (an options panel, its
+    // scrim) redraws the shared layer and records the unchanged page again, so every blur reading it is filtered again.
+    val record = if (source != null) Modifier.graphicsLayer().layerBackdrop(source) else Modifier
+    Box(Modifier.fillMaxSize().then(record)) {
         content()
     }
     AnimatedVisibility(
