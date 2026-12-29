@@ -1719,7 +1719,7 @@ struct SourceReaderView: View {
                             ChallengeVerifyButton(challenge: challenge, runtime: model.runtime,
                                                   sourceName: model.content.sourceName) { await model.retry() }
                         }
-                        Button("重试") { Task { await model.retry() } }.buttonStyle(.glass)
+                        Button("重试") { Task { await model.retry() } }.buttonStyle(.bordered)
                     }.padding().background(.regularMaterial, in: .rect(cornerRadius: AppShape.card))
                 }
                 if model.loaded && model.pages.isEmpty && model.error == nil {
@@ -2868,7 +2868,7 @@ struct ReaderPageTile: View {
                                               sourceName: model.content.sourceName) { await model.retryPage(at: index) }
                     }
                     Button("重试") { Task { await model.retryPage(at: index) } }
-                        .buttonStyle(.glass).accessibilityIdentifier("reader.pageRetry.\(index)")
+                        .buttonStyle(.bordered).accessibilityIdentifier("reader.pageRetry.\(index)")
                 }.padding()
             } else { ProgressView().tint(.gray) }
         }

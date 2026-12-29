@@ -214,7 +214,7 @@ private struct ContentSpacePanel: View {
                     NavigationLink { CustomSpacesView() } label: {
                         Label("管理自定义空间", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("space.manage")
                 }
                 .padding(16)
@@ -359,7 +359,7 @@ struct SpaceEmptyView: View {
         } description: {
             Text("其他内容空间里还有\(what)。")
         } actions: {
-            Button("显示全部") { kind = "" }.buttonStyle(.glass).accessibilityIdentifier("space.showAll")
+            Button("显示全部") { kind = "" }.buttonStyle(.bordered).accessibilityIdentifier("space.showAll")
         }
     }
 }

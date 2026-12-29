@@ -49,7 +49,7 @@ struct AppLockGate: ViewModifier {
                 Text("Kototoro 已锁定").font(.title3.weight(.semibold))
                 if locked {
                     Button("解锁") { Task { await unlock() } }
-                        .buttonStyle(.glassProminent).controlSize(.large)
+                        .buttonStyle(.borderedProminent).controlSize(.large)
                         .disabled(authenticating)
                         .accessibilityIdentifier("appLock.unlock")
                 }

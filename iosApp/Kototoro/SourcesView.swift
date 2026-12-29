@@ -975,7 +975,7 @@ struct SourceCatalogContent: View {
                 Text("在“仓库与扩展”中添加扩展仓库，或苹果 CMS / TVBox 影视站点。")
             } actions: {
                 Button("添加来源", action: add)
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("sources.addVideo.inline")
             }
             .listRowBackground(Color.clear)
@@ -987,7 +987,7 @@ struct SourceCatalogContent: View {
                                  message: newOnly ? "本版本没有符合当前条件的新来源。" : "切换内容空间，或调整显示菜单中的来源类型。") {
                     if filtersActive || isKindSelected {
                         Button("显示全部") { space = ""; pageKind = ""; hiddenEcosystems = ""; newOnly = false }
-                            .buttonStyle(.glass).accessibilityIdentifier("sources.showAll")
+                            .buttonStyle(.bordered).accessibilityIdentifier("sources.showAll")
                     }
                 }
                 .listRowBackground(Color.clear)

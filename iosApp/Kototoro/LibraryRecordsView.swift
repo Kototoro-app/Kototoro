@@ -296,7 +296,7 @@ struct RecordsPage: View {
                         Text("其他内容类型里还有下载记录。")
                     } actions: {
                         Button("显示全部类型") { pageKind = "" }
-                            .buttonStyle(.glass).accessibilityIdentifier("records.downloads.showAllKinds")
+                            .buttonStyle(.bordered).accessibilityIdentifier("records.downloads.showAllKinds")
                     }
                 }
             } else {

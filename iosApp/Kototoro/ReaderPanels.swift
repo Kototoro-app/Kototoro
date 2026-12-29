@@ -555,12 +555,12 @@ struct ReaderMorePanel: View {
             Button(savedDefault ? "已设为全局默认" : "将当前设置设为全局默认") {
                 settings.saveAsDefault(); savedDefault = true
             }
-            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .buttonStyle(.bordered).frame(maxWidth: .infinity)
             // Drops this work's own settings; the global default is left as it is.
             Button("恢复默认") {
                 settings.resetToDefault(); savedDefault = false
             }
-            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .buttonStyle(.bordered).frame(maxWidth: .infinity)
             .accessibilityIdentifier("reader.settings.resetDefault")
             Text("其他设置自动保存在本作品。").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
         }

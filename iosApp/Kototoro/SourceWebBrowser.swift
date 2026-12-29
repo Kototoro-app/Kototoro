@@ -438,7 +438,7 @@ struct ChallengeVerifyButton: View {
                 ProgressView("正在自动通过验证…").accessibilityIdentifier("source.solving")
             } else {
                 Button("在浏览器中验证", systemImage: "safari") { Task { await open() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("source.verify")
             }
         }

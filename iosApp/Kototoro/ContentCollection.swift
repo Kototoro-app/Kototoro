@@ -153,11 +153,9 @@ private struct ContentDisplayOptions<Extra: View>: View {
                 Spacer()
                 Button("完成", action: done).fontWeight(.semibold).accessibilityIdentifier("list.options.done")
             }
-            GlassEffectContainer(spacing: 8) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(modes) { option in
-                        modeOptionButton(option)
-                    }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(modes) { option in
+                    modeOptionButton(option)
                 }
             }
             .sensoryFeedback(.selection, trigger: mode)
@@ -199,9 +197,9 @@ private struct ContentDisplayOptions<Extra: View>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("list.options.mode.\(option.rawValue)")
         if selected {
-            button.buttonStyle(.glassProminent)
+            button.buttonStyle(.borderedProminent)
         } else {
-            button.buttonStyle(.glass)
+            button.buttonStyle(.bordered)
         }
     }
 }
