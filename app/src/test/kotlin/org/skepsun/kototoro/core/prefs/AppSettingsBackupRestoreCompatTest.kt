@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 class AppSettingsBackupRestoreCompatTest {
 
@@ -47,6 +48,13 @@ class AppSettingsBackupRestoreCompatTest {
 	@Test
 	fun `reader menu blur stays visible until explicitly hidden`() {
 		val settings = AppSettings(context)
+		if (EditionProfile.isPure) {
+			// Pure draws no blur: it stays hidden by default and against a restored "show" value.
+			settings.isReaderMenuBlurHidden shouldBe true
+			every { preferences.getBoolean(AppSettings.KEY_READER_HIDE_MENU_BLUR, any()) } returns false
+			AppSettings(context).isReaderMenuBlurHidden shouldBe true
+			return
+		}
 		settings.isReaderMenuBlurHidden shouldBe false
 
 		settings.isReaderMenuBlurHidden = true
