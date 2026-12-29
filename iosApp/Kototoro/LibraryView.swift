@@ -411,7 +411,17 @@ struct LibraryView: View {
     private func show(_ category: Int32?) {
         guard category != selectedCategory else { return }
         select(category)
-        scrollPosition.scrollTo(edge: .top)
+        // Not animated: the page's height changes with the works, and an animated scroll cut short by that stopped a
+        // little below the top, with the first works under the pinned row.
+        var jump = Transaction()
+        jump.disablesAnimations = true
+        withTransaction(jump) { scrollPosition.scrollTo(edge: .top) }
+        Task { @MainActor in
+            // Once more when the new works are laid out and the title is back to its size, unless the reader scrolls.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard selectedCategory == category, !scrollPosition.isPositionedByUser else { return }
+            withTransaction(jump) { scrollPosition.scrollTo(edge: .top) }
+        }
     }
 
     private var showsCategories: Bool { library.schemaVersion != nil && fixedCategory == nil }
