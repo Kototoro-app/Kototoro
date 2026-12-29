@@ -439,53 +439,32 @@ struct GlobalSearchView: View {
 
     /// Where the works were found, as one row of chips: "All" groups everything, any other chip shows that place alone.
     private func scopeBar(runtime: IosSources) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    scopeChip(.all, title: String(localized: "全部"), count: totalFound, identifier: "search.scope.all") {
-                        EmptyView()
-                    }
-                    if !libraryMatches.isEmpty {
-                        scopeChip(.library, title: String(localized: "作品库"), count: libraryMatches.count,
-                                  identifier: "search.scope.library") { Image(systemName: "books.vertical") }
-                    }
-                    if !historyMatches.isEmpty {
-                        scopeChip(.history, title: String(localized: "历史"), count: historyMatches.count,
-                                  identifier: "search.scope.history") { Image(systemName: "clock") }
-                    }
-                    ForEach(model.arrived) { row in
-                        scopeChip(.source(row.source.name), title: row.source.title, count: found(row).count,
-                                  identifier: "search.scope.\(row.source.name)") {
-                            SourceIcon(runtime: runtime, source: row.source, size: 20)
-                        }
-                    }
+        // Not `.searchScopes`: the sources' chips arrive while searching, with icons and counts.
+        FilterBar {
+            scopeChip(.all, title: String(localized: "全部"), count: totalFound, identifier: "search.scope.all") {
+                EmptyView()
+            }
+            if !libraryMatches.isEmpty {
+                scopeChip(.library, title: String(localized: "作品库"), count: libraryMatches.count,
+                          identifier: "search.scope.library") { Image(systemName: "books.vertical") }
+            }
+            if !historyMatches.isEmpty {
+                scopeChip(.history, title: String(localized: "历史"), count: historyMatches.count,
+                          identifier: "search.scope.history") { Image(systemName: "clock") }
+            }
+            ForEach(model.arrived) { row in
+                scopeChip(.source(row.source.name), title: row.source.title, count: found(row).count,
+                          identifier: "search.scope.\(row.source.name)") {
+                    SourceIcon(runtime: runtime, source: row.source, size: 20)
                 }
-                .padding(.horizontal, AppSpacing.page)
-                .padding(.vertical, 2)
             }
         }
-        .scrollClipDisabled()
     }
 
-    @ViewBuilder
     private func scopeChip(_ value: Scope, title: String, count: Int, identifier: String,
                            @ViewBuilder icon: () -> some View) -> some View {
-        let button = Button { scope = value } label: {
-            HStack(spacing: 6) {
-                icon()
-                Text(title).lineLimit(1)
-                Text("\(count)").monospacedDigit().opacity(0.7)
-            }
-            .font(.subheadline.weight(.medium))
-        }
-        .accessibilityIdentifier(identifier)
-        .accessibilityAddTraits(scope == value ? .isSelected : [])
-        // Not `.searchScopes`: the sources' chips arrive while searching, with icons and counts.
-        Group {
-            if scope == value { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.glass) }
-        }
-        .contentShape(.hoverEffect, .capsule)
-        .hoverEffect(.highlight)
+        FilterChip(title, count: count, selected: scope == value, action: { scope = value }, icon: icon)
+            .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder

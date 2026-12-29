@@ -156,18 +156,14 @@ struct RecordsPage: View {
                             .padding(.horizontal)
                     }
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(TimelineFilter.allCases, id: \.self) { filter in
-                                filterChip(filter)
-                            }
+                FilterBar {
+                    ForEach(TimelineFilter.allCases, id: \.self) { filter in
+                        FilterChip(filter.title, selected: timelineFilter == filter) {
+                            withAnimation(.snappy) { timelineFilter = filter }
                         }
-                        .padding(.horizontal)
-                        .padding(.vertical, 2)
+                        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
                     }
                 }
-                .scrollClipDisabled()
                 // VoiceOver hears the chips as one group of record types, each marked when selected.
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("记录类型")
@@ -268,21 +264,6 @@ struct RecordsPage: View {
         .onChange(of: timelineFilter) { _, _ in selectedDay = nil }
         .sensoryFeedback(.selection, trigger: timelineFilter)
         .sensoryFeedback(.selection, trigger: range)
-    }
-
-    @ViewBuilder
-    private func filterChip(_ filter: TimelineFilter) -> some View {
-        let selected = timelineFilter == filter
-        let button = Button { withAnimation(.snappy) { timelineFilter = filter } } label: {
-            Text(filter.title).lineLimit(1)
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
-        if selected {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button.buttonStyle(.glass)
-        }
     }
 
     /// A page this filter leads to, shown above its timeline.
