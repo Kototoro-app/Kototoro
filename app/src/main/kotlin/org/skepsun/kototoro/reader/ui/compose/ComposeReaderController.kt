@@ -200,6 +200,7 @@ internal class ComposeReaderController(
                 infoBarEmbedded = infoBarEmbedded,
                 readerMode = readerMode,
                 isDoublePage = isDoublePage,
+                isAutomaticReaderMode = viewModel.isReaderModeAutomatic.collectAsState().value,
                 chapterPanelTabId = chaptersTabId,
                 chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
                     chaptersPanelContent(selectedTabId, panelState, onSelectionStateChange, dragModifier)

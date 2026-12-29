@@ -1,18 +1,21 @@
 package org.skepsun.kototoro.reader.domain
 
 import android.graphics.BitmapFactory
-import android.util.Size
+import android.util.Base64
 import androidx.core.net.toFile
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.network.imageproxy.ImageProxyInterceptor
-import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.util.ext.ensureSuccess
 import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
@@ -20,99 +23,99 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.core.ReaderModeDetection
-import org.skepsun.kototoro.reader.ui.ReaderState
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.zip.ZipFile
 import javax.inject.Inject
-import android.util.Base64
-import java.io.ByteArrayInputStream
 
+/** Tells webtoons from paged works by the size of one page. Reads only: storing the result is up to the caller. */
 class DetectReaderModeUseCase @Inject constructor(
-    private val dataRepository: ContentDataRepository,
     private val settings: AppSettings,
     private val mangaRepositoryFactory: ContentRepository.Factory,
     @ContentHttpClient private val okHttpClient: OkHttpClient,
     private val imageProxyInterceptor: ImageProxyInterceptor,
 ) {
 
-    suspend operator fun invoke(manga: Content, state: ReaderState?): ReaderMode {
-        dataRepository.getReaderMode(manga.id)?.let { return it }
-        val defaultMode = settings.defaultReaderMode
-        if (!settings.isReaderModeDetectionEnabled || defaultMode == ReaderMode.WEBTOON) {
-            return defaultMode
-        }
-        val chapter = state?.let { manga.findChapterById(it.chapterId) }
-            ?: manga.chapters?.firstOrNull()
-            ?: error("There are no chapters in this manga")
-        val repo = mangaRepositoryFactory.create(manga.source)
-        val pages = repo.getPages(chapter)
-        return runCatchingCancellable {
-            val isWebtoon = guessContentIsWebtoon(repo, pages)
-            if (isWebtoon) ReaderMode.WEBTOON else defaultMode
-        }.onSuccess {
-            dataRepository.saveReaderMode(manga, it)
-        }.onFailure {
-            it.printStackTraceDebug()
-        }.getOrDefault(defaultMode)
-    }
-
     /**
-     * Automatic determine type of manga by page size
-     * @return ReaderMode.WEBTOON if page is wide
+     * @param chapterId the chapter to look at, or null for the first one
+     * @param loadedPages pages of that chapter when the reader already has them; otherwise the source is asked
      */
-    private suspend fun guessContentIsWebtoon(repository: ContentRepository, pages: List<ContentPage>): Boolean {
-        if (pages.isEmpty()) return false
-        val page = pages.getOrNull(ReaderModeDetection.probePageIndex(pages.size)) ?: return false
-        val url = runCatching { repository.getPageUrl(page) }.getOrNull() ?: return false
-        val uri = url.toUri()
-
-        val size = runCatching {
-            when {
-                url.startsWith("data:", ignoreCase = true) -> {
-                    val base64 = url.substringAfter("base64,", "")
-                    val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrDefault(ByteArray(0))
-                    if (bytes.isEmpty()) return@runCatching null
-                    ByteArrayInputStream(bytes).use { getBitmapSize(it) }
-                }
-                uri.isZipUri() -> runInterruptible(Dispatchers.IO) {
-                    ZipFile(uri.schemeSpecificPart).use { zip ->
-                        val entry = zip.getEntry(uri.fragment)
-                        zip.getInputStream(entry).use {
-                            getBitmapSize(it)
-                        }
-                    }
-                }
-
-                uri.isFileUri() -> runInterruptible(Dispatchers.IO) {
-                    uri.toFile().inputStream().use {
-                        getBitmapSize(it)
-                    }
-                }
-
-                else -> {
-                    val request = PageLoader.createPageRequest(url, page)
-                    imageProxyInterceptor.interceptPageRequest(request, okHttpClient).use {
-                        runInterruptible(Dispatchers.IO) {
-                            getBitmapSize(it.body?.byteStream())
-                        }
-                    }
-                }
+    suspend operator fun invoke(
+        manga: Content,
+        chapterId: Long?,
+        loadedPages: List<ContentPage> = emptyList(),
+    ): Verdict = withContext(Dispatchers.Default) {
+        runCatchingCancellable {
+            val pages = loadedPages.ifEmpty {
+                val chapter = chapterId?.let(manga::findChapterById)
+                    ?: manga.chapters?.firstOrNull()
+                    ?: error("There are no chapters in this manga")
+                mangaRepositoryFactory.create(manga.source).getPages(chapter)
             }
-        }.getOrNull() ?: return false
-        return ReaderModeDetection.isWebtoonPage(size.width, size.height)
+            val page = pages.getOrNull(ReaderModeDetection.probePageIndex(pages.size))
+                ?: return@runCatchingCancellable Verdict.UNKNOWN
+            val size = readPageSize(page)
+            if (ReaderModeDetection.isWebtoonPage(size.width, size.height)) Verdict.WEBTOON else Verdict.PAGED
+        }.getOrElse { e ->
+            // A cancelled request may surface as an IOException; that is not a failed detection.
+            currentCoroutineContext().ensureActive()
+            e.printStackTraceDebug()
+            Verdict.UNKNOWN
+        }
     }
 
-    companion object {
-
-        private fun getBitmapSize(input: InputStream?): Size {
-            val options = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            BitmapFactory.decodeStream(input, null, options)?.recycle()
-            val imageHeight: Int = options.outHeight
-            val imageWidth: Int = options.outWidth
-            check(imageHeight > 0 && imageWidth > 0)
-            return Size(imageWidth, imageHeight)
+    private suspend fun readPageSize(page: ContentPage): PageSize {
+        val pageUri = page.url.toUri()
+        val url = if (pageUri.isZipUri() || pageUri.isFileUri()) {
+            page.url
+        } else {
+            mangaRepositoryFactory.create(page.source).getPageUrl(page)
         }
+        val uri = url.toUri()
+        return when {
+            url.startsWith("data:", ignoreCase = true) -> {
+                val bytes = Base64.decode(url.substringAfter("base64,", ""), Base64.DEFAULT)
+                getBitmapSize(ByteArrayInputStream(bytes))
+            }
+
+            uri.isZipUri() -> runInterruptible(Dispatchers.IO) {
+                ZipFile(uri.schemeSpecificPart).use { zip ->
+                    val entry = requireNotNull(zip.getEntry(uri.fragment)) { "Page is missing from the archive" }
+                    zip.getInputStream(entry).use(::getBitmapSize)
+                }
+            }
+
+            uri.isFileUri() -> runInterruptible(Dispatchers.IO) {
+                uri.toFile().inputStream().use(::getBitmapSize)
+            }
+
+            else -> {
+                val request = PageLoader.createPageRequest(url, page)
+                imageProxyInterceptor.interceptPageRequest(request, okHttpClient).ensureSuccess().use {
+                    runInterruptible(Dispatchers.IO) {
+                        getBitmapSize(it.body.byteStream())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun getBitmapSize(input: InputStream): PageSize {
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeStream(input, null, options)?.recycle()
+        check(options.outHeight > 0 && options.outWidth > 0) { "Cannot read the page size" }
+        return PageSize(options.outWidth, options.outHeight)
+    }
+
+    private class PageSize(val width: Int, val height: Int)
+
+    enum class Verdict {
+        WEBTOON,
+        PAGED,
+
+        /** The page could not be read, so nothing is known about the work. */
+        UNKNOWN,
     }
 }

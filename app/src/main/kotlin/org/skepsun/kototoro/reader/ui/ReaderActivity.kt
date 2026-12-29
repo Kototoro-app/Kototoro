@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.local.data.LocalPdfPages
 import org.skepsun.kototoro.core.prefs.isLight
 import android.app.assist.AssistContent
@@ -376,7 +377,10 @@ class ReaderActivity :
                     onOptions = {
                         if (!composeReaderController.closeOptions()) openMenu()
                     },
-                    onOptionsLongClick = router::openReaderSettings,
+                    onOptionsLongClick = {
+                        // Pure has no reader settings page; its reading options are the menu itself.
+                        if (EditionProfile.isPure) openMenu() else router.openReaderSettings()
+                    },
                     onSliderValueChangeStarted = {
                         val origin = composeReaderController.getCurrentState()?.takeIf { it.page >= 0 }
                             ?: viewModel.getCurrentState()
@@ -429,6 +433,10 @@ class ReaderActivity :
                         composeReaderController.updateAutoScroll { copy(pauseOnUi = it) }
                     },
                 ),
+                onAutoReaderMode = {
+                    viewModel.saveCurrentState(composeReaderController.getCurrentState())
+                    viewModel.detectModeAgain()
+                },
                 options = ComposeReaderOptionsCallbacks(
                     onModeChanged = { mode ->
                         composeReaderController.updateOptions {
@@ -1139,6 +1147,12 @@ class ReaderActivity :
         }
         if (composeReaderController.readerMode != mode) {
             composeReaderController.updateConfiguration(mode, isDoubleReaderMode)
+        }
+        if (composeReaderController.isOptionsVisible) {
+            // A detected mode did not come from the open panel, so the panel has to be told.
+            composeReaderController.updateOptions {
+                if (this.mode == mode) this else copy(mode = mode, cropPages = settings.isPagesCropEnabled(mode))
+            }
         }
         // The controls are only shown for a moment at first, unless they were open before a rotation.
         val keepControls = areControlsRestored

@@ -16,7 +16,7 @@
 | Color System | Android XML theme attrs + optional dynamic color | **MaterialKolor HCT Monet (`SPEC_2025`) + AMOLED Pure Black + Cover-Adaptive Tinting** |
 | Navigation IA | Customizable tabs + Spaces | **4 fixed tabs** `[浏览 / 作品库 / 记录 / 设置]` + detached circular Search FAB |
 | Continue Reading | Standard floating/pinned bar | **MD3E 1.5 `SplitButton` Continue Reading bar** |
-| Settings | Multi-level categorized settings tree | **Single-page 14-item flat settings** |
+| Settings | Multi-level categorized settings tree | **Single-page 21-item flat settings** |
 | Reader Chrome | Full multi-drawer manga/novel/video toolbars | **4-control dark manga reader** |
 | Excluded Subsystems | All enabled | No Novel, No Video, No Spaces, No AI Translation/OCR, No Nostr Community, No Discord RPC |
 
@@ -81,7 +81,7 @@ Details headers and featured cards can tint their gradient backdrop from the man
   1. **浏览 (Browse)** — Enabled JAR / Mihon sources, source catalog, and local folder entry.
   2. **作品库 (Library)** — Favorites and downloaded/local manga with Connected Button Group category/filter controls.
   3. **记录 (History)** — Reading timeline and recent chapters.
-  4. **设置 (Settings)** — Single-page 14-item flat settings screen.
+  4. **设置 (Settings)** — Single-page 21-item flat settings screen.
 - **Detached Circular Search FAB**: Placed beside the floating/docked navigation bar (`useFourTabWithDetachedSearch = true`) for instant global manga search without cluttering top app bars or consuming a 5th tab slot.
 - **No Spaces**: `hideSpaces = true` removes multi-workspace switching and media-type tabs (Novel/Video).
 
@@ -97,24 +97,46 @@ Details headers and featured cards can tint their gradient backdrop from the man
 - **Connected Button Groups** (`useConnectedButtonGroups = true`): Used for tightly scoped mutually exclusive switches (e.g., Library view/filter toggles, Reading mode selector, Sort direction).
 - **Expressive Material Shapes** (`useExpressiveMaterialShapes = true`): Concentric rounded cards, pill badges, and distinct shape contrast between containers and interactive pills per `docs/design/material3-expressive.md`.
 
-### 3.4 Single-Page 14-Item Settings
+### 3.4 Single-Page 21-Item Settings
 
-Pure replaces the multi-level settings hierarchy with a single scrollable page containing **14 high-signal items** grouped cleanly into tonal surface cards:
+Pure replaces the multi-level settings hierarchy with a single scrollable page (`PureSettingsTabScreen.kt`) of **21 items** in five tonal groups:
 
-1. **Theme Mode** (System / Light / Dark)
-2. **AMOLED Pure Black** (Toggle)
-3. **Color Palette** (Wallpaper Dynamic + 5 `PureSeedPalette` seeds)
-4. **Cover-Adaptive Tinting** (Toggle)
-5. **Default Reading Mode** (Paged LTR / Paged RTL / Webtoon)
-6. **Keep Screen On** (Toggle)
-7. **Volume Key Navigation** (Toggle)
-8. **Image Preloading / Cache Policy** (Compact choice)
-9. **Sources & Extensions** (JAR + Mihon extension & repo manager)
-10. **Local Manga Directories** (CBZ / ZIP / PDF / folder picker)
-11. **Download Location & Queue** (Storage directory + active downloads)
-12. **Library Update Check** (Manual / Periodic interval)
-13. **Backup & Restore** (Local backup export/import + Mihon backup import)
-14. **About Kototoro Pure** (Version, licenses, crash logs)
+**Sources & extensions**
+1. **Extensions & repositories** (opens extension management: JAR + Mihon)
+2. **Show adult manga (18+)** (Toggle)
+
+**Appearance & language**
+3. **Theme mode** (System / Light / Dark)
+4. **Color palette** (5 `PureSeedPalette` seeds + wallpaper dynamic where supported)
+5. **AMOLED pure black** (Toggle)
+6. **Cover-adaptive tinting** (Toggle)
+7. **Language** (Choice)
+
+**Reading & downloads**
+8. **Default reading mode** (Paged RTL / Paged LTR / Webtoon). It applies to manga without a recorded mode; both a choice made by hand and a detected mode are recorded and outlast a change of the default. The paged choices keep webtoon detection on; Webtoon skips detection, so all those manga open as webtoons. A stored mode that only the full app offers shows as LTR and is not rewritten until the user picks one.
+9. **Double page** on landscape and unfolded screens (Toggle)
+10. **Keep screen on** (Toggle, on by default)
+11. **Volume button page turns** (Toggle, off by default)
+12. **Background chapter checks** (Toggle)
+13. **Wi-Fi only downloads** (Toggle)
+14. **Download directory & options** (sub-page)
+
+**Data & tracking**
+15. **Local backup & restore** (sub-page)
+16. **Cloud sync** (sub-page)
+17. **Tracking accounts** (sub-page)
+18. **Clear cache** (sub-page)
+
+**Privacy & about**
+19. **App lock** (Toggle)
+20. **Screenshot policy** (Choice)
+21. **About Kototoro Pure** (sub-page)
+
+`PureSettingsRow` defines the title, group and search target of these rows for both the page and the settings search. A row edited here is found as this page: tapping the result closes the search, scrolls to the row and highlights it. A row that opens a sub-page is found as that sub-page and only opens it, without looking for a row there (`SettingsItem.locatesRow`).
+
+Two more pages are reachable without a row here (`PureSettingsPolicy`): **Extension settings**, from extension management, holds the JAR priority order and the install behavior of the two supported types; **Proxy** opens from a proxy error or the settings search. Every other settings destination redirects to this page, so an entry that leads to one must be hidden or retargeted in Pure.
+
+Sub-pages shared with the full app leave out rows that only serve novels, video, AI or unsupported extension types; `PureSettingsPolicy.hiddenSearchKeys` keeps the settings search in step. Stored values of hidden rows are not touched.
 
 Excluded from Pure settings: Interface style switcher (locked to MD3E), Liquid Glass/backdrop controls, Novel/TTS settings, Video/Danmaku/Subtitle settings, AI Translation/OCR models, Nostr Community, Discord RPC, Spaces customization.
 
@@ -124,10 +146,12 @@ The Pure manga reader (`simplifiedFourControlReader = true`) stays on a distract
 
 1. **Top Navigation & Chapter Title** (Back + current chapter title + quick chapter list sheet)
 2. **Page Scrubber** (Expressive bottom slider with page counter `current / total`)
-3. **Reading Mode Quick Toggle** (Connected switch: RTL / LTR / Webtoon)
+3. **Reading Mode Quick Toggle** (Connected switch: Auto / Webtoon / RTL / LTR)
 4. **Compact Reader Sheet** (Brightness/dimming, screen orientation lock, landscape/foldable double-page & cover-page/split-page toggles, crop toggle)
 
 Landscape and foldable double-page reading preferences (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain **unlocked, user-editable, and backup-restorable** in Pure (`BackupSettingsFilter.kt`). AI translation overlays, OCR buttons, community comment drawers, and video/novel controls are completely absent.
+
+**Auto reading mode.** Detection measures one page of the chapter and has three outcomes: webtoon, paged (the default direction) or unknown. An unknown result uses the default mode for this session, stores nothing and is tried again next time. The `preferences.mode_origin` column records whether the stored mode was detected (1) or chosen by hand (2), and the sheet highlights *Auto* or the chosen mode from it. A mode stored before v97 has no origin and shows as the actual mode. Tapping *Auto* detects again from the current chapter, whatever is stored; the reader stays usable meanwhile, keeps its mode when detection fails, and a mode chosen by hand in the meantime wins (`ReaderModeSession`). With Webtoon as the default mode, *Auto* skips detection, opens the title as Webtoon and clears its stored mode, so it is detected normally once the default is paged again; the sheet says so under *Auto*.
 
 ### 3.6 Zero-Onboarding Empty State
 
@@ -176,7 +200,11 @@ Following [CMP Shared UI Guidelines](../architecture/shared-ui-guidelines.md):
 
 Pure enforces read-through preference locks in `AppSettings.kt` (verified by `AppSettingsPureLockTest.kt`) so legacy or restored Standard preferences cannot drift Pure's UX:
 
-- **Immersive Compact Grid (`ListMode.COMPACT_GRID`)**: Locked across `listMode`, `browseListMode`, `historyListMode`, `favoritesListMode`, `suggestionsListMode`, `updatedListMode`, and `listModeOf(section)` so every Pure manga grid uses cover-overlaid compact cards.
+- **Selectable List Layouts (`ListModePolicy`)**: Not locked. Each page offers `LIST`, `DETAILED_LIST`, `GRID` and `COMPACT_GRID`, starts as `COMPACT_GRID`, and stores its layout and grid size under its own `ListDisplaySection`. The movie-poster layouts are not offered; a stored `MOVIE_GRID` is read as `GRID` and `COMPACT_MOVIE_GRID` as `COMPACT_GRID`. `core/prefs/ListModePolicy.kt` is the only place that holds the choices, defaults and this mapping (verified by `ListModePolicyTest`).
+  - The grid-size slider is shown only while a grid layout is selected.
+  - The browse home is made of horizontal rails and offers no layout choice; the tracking-site category lists opened from it do (section `BROWSE`).
+  - Records shows a single display-options button instead of the ⋮ menu, whose other entries do nothing there. Its timeline is the page's `DETAILED_LIST` and stays until another layout is picked. Segments map to the `HISTORY`, `UPDATED` and `LOCAL` sections; All and Bookmarks share `FEED`.
+  - Pure has no general layout: `listMode` ignores a stored value, so pages without a choice keep `COMPACT_GRID`. `BackupSettingsFilter.kt` restores the per-page layouts, sizes and extra card info, the source health banner and the browse row count from Pure's own backups. A new setting that Pure can edit has to be added there.
 - **Details Half-Screen Panorama & Compact Summary Cards**: `isPanoramaCoverEnabled`, `isDetailsPanoramaLimitedToInfoCardMidpoint`, and `isDetailsSummaryCardsEnabled` are locked to `true` in Pure so manga details keep the half-screen cover-tinted panorama header and tight summary info cards below the cover (still with zero Liquid Glass / `:backdrop` blur).
 - **Unlocked User Preferences**: Theme mode, AMOLED pure black, `PureSeedPalette`, cover-adaptive tinting, and landscape/foldable double-page reader settings (`isReaderDoubleOnLandscape`, `isReaderDoubleOnFoldable`, `isReaderDoubleCoverPage`, `isReaderSplitPagesEnabled`) remain fully editable and included in `BackupSettingsFilter.kt`.
 

@@ -873,11 +873,17 @@ class SettingsActivity :
 
     private fun navigateToPreference(item: SettingsItem) {
         settingsSearchDestination = item.destination
-        settingsSearchTarget = SettingsSearchTarget(item.key, ++settingsSearchRequestId, item.title.toString())
-        keepSearchForDestination = item.destination
-        returnToSearchResults = true
-        val args = buildBundle(1) {
-            putString(ARG_PREF_KEY, item.key)
+        // Also drops the target of the previous result when this one only opens a page.
+        val target = item.searchTarget(++settingsSearchRequestId)
+        settingsSearchTarget = target
+        // A row of the root page shows where the results are, so the search has to close.
+        val isOnRootPage = item.destination == SettingsDestination.Root
+        keepSearchForDestination = item.destination.takeUnless { isOnRootPage }
+        returnToSearchResults = !isOnRootPage
+        val args = target?.let {
+            buildBundle(1) {
+                putString(ARG_PREF_KEY, it.key)
+            }
         }
         openDestination(item.destination, args, true)
     }
@@ -1645,6 +1651,7 @@ class SettingsActivity :
         val searchQuery by viewModel.queryText.collectAsStateWithLifecycle()
         val isSearchActive by viewModel.isSearchActive.collectAsStateWithLifecycle()
         val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(0, 0) }
+        val pureListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState(0, 0) }
         SettingsTopBarScaffold(
             title = getString(R.string.settings),
             onNavigateUp = ::handleComposeNavigateUp,
@@ -1662,21 +1669,33 @@ class SettingsActivity :
             },
             actions = {
                 SettingsSearchTopBarAction(
-                    onStartSearch = viewModel::startSearch,
+                    onStartSearch = {
+                        // Leaving the search without picking a result must not reveal the previous one.
+                        settingsSearchTarget = null
+                        viewModel.startSearch()
+                    },
                 )
             },
         ) { innerPadding ->
             if (EditionProfile.isPure && !isSearchActive) {
-                PureSettingsTabContentInternal(
-                    contentPadding = innerPadding,
-                    appRouter = router,
-                    settings = kototoroAppSettings,
-                    listState = listState,
-                    onOpenDestination = { destination ->
-                        openDestination(destination, null, true)
+                CompositionLocalProvider(
+                    LocalSettingsSearchTarget provides settingsSearchTarget.takeIf {
+                        settingsSearchDestination == SettingsDestination.Root
                     },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                ) {
+                    PureSettingsTabContentInternal(
+                        contentPadding = innerPadding,
+                        appRouter = router,
+                        settings = kototoroAppSettings,
+                        listState = pureListState,
+                        onOpenDestination = { destination ->
+                            // Coming back must not scroll to the searched row again.
+                            settingsSearchTarget = null
+                            openDestination(destination, null, true)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
                 SettingsRootScreen(
                     sections = if (EditionProfile.isPure) {
@@ -1991,7 +2010,7 @@ class SettingsActivity :
             )
             return
         }
-        if (isMasterDetails) {
+        if (isMasterDetails && !PureSettingsPolicy.returnsToCaller(currentDestination)) {
             onLeavingComposeDestination(currentDestination)
             openComposeDestination(
                 destination = SettingsDestination.Root,

@@ -16,6 +16,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.TriStateOption
@@ -31,6 +32,7 @@ import org.skepsun.kototoro.settings.compose.ExtensionInstallBehaviorItem
 import org.skepsun.kototoro.settings.compose.SourcesSettingsScreen
 import org.skepsun.kototoro.settings.compose.SourcesSettingsUiState
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
+import org.skepsun.kototoro.settings.sources.unified.UnifiedAddRepoDeepLinkParser
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourceKind
 import javax.inject.Inject
 
@@ -110,7 +112,7 @@ fun SourcesSettingsRoute(
             stringResource(R.string.extension_install_and_enable),
         ),
     )
-    val extensionInstallBehaviors = extensionInstallBehaviorTypes.map { kind ->
+    val extensionInstallBehaviors = extensionInstallBehaviorTypes().map { kind ->
         ExtensionInstallBehaviorItem(
             type = kind.name,
             title = stringResource(kind.installBehaviorTitleResId()),
@@ -224,7 +226,7 @@ fun SourcesSettingsRoute(
         onExtensionInstallPolicyChange = settings::setExtensionInstallPolicy,
         onBatchSetExtensionInstallPolicy = { policy ->
             settings.setAllExtensionInstallPolicies(
-                types = extensionInstallBehaviorTypes.map { it.name },
+                types = extensionInstallBehaviorTypes().map { it.name },
                 policy = policy,
             )
         },
@@ -232,7 +234,14 @@ fun SourcesSettingsRoute(
     )
 }
 
-private val extensionInstallBehaviorTypes = listOf(
+/** The extension types whose install behavior can be set, one by one or as a batch. */
+internal fun extensionInstallBehaviorTypes(
+    isPure: Boolean = EditionProfile.isPure,
+): List<UnifiedSourceKind> = allExtensionInstallBehaviorTypes.filter {
+    UnifiedAddRepoDeepLinkParser.isKindAllowed(it, isPure)
+}
+
+private val allExtensionInstallBehaviorTypes = listOf(
     UnifiedSourceKind.LEGADO,
     UnifiedSourceKind.LNREADER,
     UnifiedSourceKind.TVBOX,

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.community.data.CommunityOutboxEntity
 import org.skepsun.kototoro.community.data.CommunityRatingEntity
@@ -48,6 +49,7 @@ class SharedMigrationTest {
             val prefs = db.getPreferencesDao().find(MANGA_ID)
             assertEquals(2, prefs?.mode)
             assertFalse(prefs!!.isChaptersReversed)
+            assertEquals(null, prefs.modeOrigin)
 
             db.getPreferencesDao().upsert(prefs.copy(isChaptersReversed = true))
             assertTrue(db.getPreferencesDao().find(MANGA_ID)!!.isChaptersReversed)
@@ -171,6 +173,51 @@ class SharedMigrationTest {
             assertEquals(null, dao.findAllByTargetId(11, 1001L).single().rawProgress)
             dao.upsert(comic.copy(rawProgress = "0"))
             assertEquals("0", dao.findAllByTargetId(11, 1001L).single().rawProgress)
+        } finally { db.close() }
+    }
+
+    @Test
+    @Timeout(60)
+    fun `version 96 reading modes stay as they are with an unknown origin`(@TempDir dir: File) = runBlocking {
+        val path = File(dir, "library96.db").absolutePath
+        val schema = Json.parseToJsonElement(File(SCHEMA_DIR, "96.json").readText()).jsonObject.getValue("database").jsonObject
+        BundledSQLiteDriver().open(path).use { connection ->
+            for (entity in schema.getValue("entities").jsonArray) {
+                val table = entity.jsonObject.getValue("tableName").jsonPrimitive.content
+                connection.execSQL(entity.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                entity.jsonObject["indices"]?.jsonArray?.forEach { index ->
+                    connection.execSQL(index.jsonObject.getValue("createSql").jsonPrimitive.content.replace("\${TABLE_NAME}", table))
+                }
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { connection.execSQL(it.jsonPrimitive.content) }
+            for ((id, mode) in listOf(1 to 2, 2 to -1)) {
+                connection.execSQL(
+                    "INSERT INTO manga (manga_id, title, url, public_url, rating, nsfw, cover_url, source) " +
+                        "VALUES ($id, 't', 'u$id', 'p$id', 0, 0, 'c', 's')",
+                )
+                connection.execSQL(
+                    "INSERT INTO preferences (manga_id, mode, cf_brightness, cf_contrast, cf_invert, cf_grayscale, " +
+                        "cf_book, title_override, chapters_reversed) VALUES ($id, $mode, 0.5, 0, 0, 1, 0, 'Mine', 1)",
+                )
+            }
+            connection.execSQL("PRAGMA user_version = 96")
+        }
+        val db = Room.databaseBuilder<MangaDatabase>(name = path).setDriver(BundledSQLiteDriver())
+            .addMigrations(*sharedDatabaseMigrations()).setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val dao = db.getPreferencesDao()
+            val webtoon = dao.find(1)!!
+            assertEquals(2, webtoon.mode)
+            assertEquals(null, webtoon.modeOrigin)
+            assertEquals(0.5f, webtoon.cfBrightness)
+            assertTrue(webtoon.cfGrayscale)
+            assertEquals("Mine", webtoon.titleOverride)
+            assertTrue(webtoon.isChaptersReversed)
+            // A row that only holds a filter or an override still has no mode.
+            assertEquals(-1, dao.find(2)!!.mode)
+            assertEquals(null, dao.find(2)!!.modeOrigin)
+            dao.upsert(webtoon.copy(modeOrigin = 2))
+            assertEquals(webtoon.copy(modeOrigin = 2), dao.find(1))
         } finally { db.close() }
     }
 

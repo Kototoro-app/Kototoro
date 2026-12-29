@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.core.prefs
 
+import org.skepsun.kototoro.list.ui.ListDisplaySection
+import org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles
+
 /** Keys that never leave the device in a backup; restore keeps their local values instead of wiping them. */
 object BackupSettingsFilter {
 
@@ -21,7 +24,13 @@ object BackupSettingsFilter {
      * Allowlist of user-editable preferences that Kototoro Pure permits on backup restore.
      * Locked appearance, glass, navigation, spaces, AI/OCR, super-resolution, community,
      * video/novel, proxy/DoH, and tap-grid keys are intentionally excluded so restoring a
-     * Standard backup cannot poison Pure's locked configuration.
+     * Standard backup cannot poison Pure's locked configuration; a restore leaves their local values
+     * alone, see [AppSettings.upsertAll]. A movie-poster layout that comes
+     * along is mapped when it is read, see [ListModePolicy.normalize].
+     *
+     * [AppSettings.KEY_CHAPTERS_CLEAR_AUTO] is editable in Pure but stays with the device: it deletes
+     * downloaded read chapters on start, so a backup of another device (the automatic restore asks
+     * nothing) could remove downloads that were kept here on purpose.
      */
     private val PURE_RESTORABLE_KEYS = setOf(
         // Appearance (editable in Pure)
@@ -30,6 +39,14 @@ object BackupSettingsFilter {
         KEY_PURE_SEED_COLOR,
         KEY_PURE_COVER_ADAPTIVE_TINT,
         AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
+        // Display options of each page: layout, grid size and extra card info
+        AppSettings.KEY_GRID_SIZE,
+        *ListDisplaySection.entries.map(AppSettings::listModeKeyOf).toTypedArray(),
+        *ListDisplaySection.entries.map(AppSettings::gridSizeKeyOf).toTypedArray(),
+        AppSettings.KEY_SHOW_EXTRA_INFO_ON_CARDS,
+        *ListDisplaySection.entries.map(AppSettings::extraInfoKeyOf).toTypedArray(),
+        AppSettings.KEY_SOURCE_HEALTH_BANNER,
+        AppSettings.KEY_EXPLORE_SOURCE_ROWS,
         // Locale & language filters
         AppSettings.KEY_APP_LOCALE,
         AppSettings.KEY_CONTENT_LANGUAGES,
@@ -72,6 +89,9 @@ object BackupSettingsFilter {
         AppSettings.KEY_DOWNLOADS_FORMAT,
         AppSettings.KEY_DOWNLOADS_THREADS,
         AppSettings.KEY_DOWNLOADS_MAX_ACTIVE_SERIES,
+        AppSettings.KEY_DOWNLOADS_REQUEST_DELAY,
+        AppSettings.KEY_DOWNLOADS_RETRY_COUNT,
+        AppSettings.KEY_DOWNLOADS_RETRY_DELAY,
         AppSettings.KEY_LOCAL_STORAGE,
         AppSettings.KEY_LOCAL_STORAGE_URI,
         AppSettings.KEY_LOCAL_MANGA_DIRS,
@@ -98,6 +118,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_ENABLED_TRACKING_SOURCES,
         AppSettings.KEY_HIDDEN_TRACKING_SOURCES,
         AppSettings.KEY_PREFERRED_TRACKING_SITE,
+        AndroidTrackerTitles.KEY_TITLE_LANGUAGE,
         AppSettings.KEY_NOTIFICATIONS_SOUND,
         AppSettings.KEY_NOTIFICATIONS_VIBRATE,
         AppSettings.KEY_NOTIFICATIONS_LIGHT,
@@ -127,6 +148,15 @@ object BackupSettingsFilter {
         AppSettings.KEY_HIDE_READ_CHAPTERS,
         AppSettings.KEY_KEEP_READ_CHAPTERS_DIMMED,
         AppSettings.KEY_MERGE_REPEATED_CHAPTERS,
+        AppSettings.KEY_GRID_VIEW_CHAPTERS,
+        AppSettings.KEY_CHAPTER_DOWNLOAD_BUTTON,
+        AppSettings.KEY_CHAPTER_THUMBNAILS,
+        // Details page: grid sizes, page thumbnails and the tab opened last
+        AppSettings.KEY_GRID_SIZE_CHAPTERS,
+        AppSettings.KEY_GRID_SIZE_PAGES,
+        AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO,
+        AppSettings.KEY_PAGE_THUMBNAILS_FIT_PREVIEW,
+        AppSettings.KEY_DETAILS_LAST_TAB,
         AppSettings.KEY_SOURCES_ORDER,
         AppSettings.KEY_SOURCES_ENABLED_ALL,
         AppSettings.KEY_EXTENSION_INSTALL_POLICIES,
@@ -137,6 +167,8 @@ object BackupSettingsFilter {
         AppSettings.KEY_BACKUP_PERIODICAL_TRIM,
         AppSettings.KEY_BACKUP_PERIODICAL_COUNT,
         AppSettings.KEY_BACKUP_PERIODICAL_OUTPUT,
+        // App updates
+        AppSettings.KEY_UPDATES_UNSTABLE,
     )
 
     fun isBackupableKey(key: String): Boolean =

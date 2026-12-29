@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.pure
 
 import android.content.Context
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -34,6 +35,8 @@ class PureSettingsPolicyTest {
         SettingsDestination.DataCleanupSettings,
         SettingsDestination.AboutSettings,
         SettingsDestination.ChangelogSettings,
+        SettingsDestination.ExtensionSettings,
+        SettingsDestination.ProxySettings,
     )
 
     private val blockedInstances: List<SettingsDestination> = listOf(
@@ -58,7 +61,6 @@ class PureSettingsPolicyTest {
         SettingsDestination.ReaderSettings,
         SettingsDestination.ReplaceRulesSettings,
         SettingsDestination.SourcesSettings,
-        SettingsDestination.ExtensionSettings,
         SettingsDestination.SuggestionsSettings,
         SettingsDestination.TranslationSettings,
         SettingsDestination.TranslationApiSettings,
@@ -68,7 +70,6 @@ class PureSettingsPolicyTest {
         SettingsDestination.NotificationSettings,
         SettingsDestination.ServicesSettings,
         SettingsDestination.DiscordSettings,
-        SettingsDestination.ProxySettings,
         SettingsDestination.NavConfigSettings,
     )
 
@@ -113,8 +114,16 @@ class PureSettingsPolicyTest {
             SettingsItem("app_version", "About", emptyList(), SettingsDestination.AboutSettings),
         )
 
+        // A reachable page whose row is hidden in Pure.
+        val hiddenRow = SettingsItem(
+            "downloads_video_quality", "Video quality", listOf("Downloads"), SettingsDestination.DownloadsSettings,
+        )
+        PureSettingsPolicy.filterSearchItems(listOf(hiddenRow), isPure = true) shouldBe emptyList()
+        PureSettingsPolicy.filterSearchItems(listOf(hiddenRow), isPure = false) shouldBe listOf(hiddenRow)
+
         val pureFiltered = PureSettingsPolicy.filterSearchItems(sampleItems, isPure = true)
         pureFiltered.map { it.key } shouldContainExactlyInAnyOrder listOf(
+            "proxy",
             "extensions_manage",
             "backup",
             "sync_settings",
@@ -148,8 +157,30 @@ class PureSettingsPolicyTest {
         items.none { it.destination == SettingsDestination.SpacesSettings } shouldBe true
         items.none { it.destination == SettingsDestination.AISettings } shouldBe true
         items.none { it.destination == SettingsDestination.PlaybackSettings } shouldBe true
-        items.none { it.destination == SettingsDestination.ProxySettings } shouldBe true
+        items.none { it.destination == SettingsDestination.SourcesSettings } shouldBe true
+        items.none { it.key in PureSettingsPolicy.hiddenSearchKeys } shouldBe true
+        val keys = items.map { it.key }
+        keys shouldContainAll listOf("jar_priority_order", "extension_install_behavior", "proxy_address")
         items.none { it.destination == SettingsDestination.DiscordSettings } shouldBe true
+    }
+
+    @Test
+    fun `hidden search keys name rows the search really lists`() {
+        assumeTrue(!EditionProfile.isPure)
+        val context = mockk<Context> {
+            every { getString(any()) } answers { "string-${firstArg<Int>()}" }
+        }
+        val keys = SettingsSearchHelper(context).inflatePreferences().map { it.key }
+        keys shouldContainAll PureSettingsPolicy.hiddenSearchKeys
+    }
+
+    @Test
+    fun `only extension settings in pure return to the page that opened them`() {
+        (allowedInstances + blockedInstances).forEach { destination ->
+            PureSettingsPolicy.returnsToCaller(destination, isPure = true) shouldBe
+                (destination == SettingsDestination.ExtensionSettings)
+            PureSettingsPolicy.returnsToCaller(destination, isPure = false) shouldBe false
+        }
     }
 
     @Test

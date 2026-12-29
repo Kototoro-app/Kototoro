@@ -14,6 +14,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,11 +23,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ListModePolicy
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.discover.ui.compose.DiscoverScreen
 import org.skepsun.kototoro.list.ui.compose.ContentCardUiPrefs
+import org.skepsun.kototoro.list.ui.compose.KototoroContentListScreen
 import org.skepsun.kototoro.list.ui.compose.rememberContentCardUiPrefs
 import org.skepsun.kototoro.list.ui.model.ContentListModel
 import org.skepsun.kototoro.list.ui.model.ListModel
@@ -58,9 +62,8 @@ fun DiscoverCategoryScreen(
         modifier = modifier.background(MaterialTheme.colorScheme.surface),
     ) {
         val context = LocalContext.current
-        val cardUiPrefs = rememberContentCardUiPrefs(
-            remember(context.applicationContext) { AppSettings(context.applicationContext) },
-        )
+        val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
+        val cardUiPrefs = rememberContentCardUiPrefs(settings)
         if (isDateDriven) {
             DiscoverCategoryCalendarBar(
                 selectedCalendarDateMillis = selectedCalendarDateMillis,
@@ -68,6 +71,33 @@ fun DiscoverCategoryScreen(
                 onTodayClick = onTodayClick,
                 onDayClick = onDayClick,
             )
+        }
+        val displaySection = ListModePolicy.current.discoverCategorySection
+        if (displaySection != null) {
+            val listMode by settings.observeAsState(
+                *AppSettings.listModeKeysOf(displaySection).toTypedArray(),
+            ) { listModeOf(displaySection) }
+            val gridSize by settings.observeAsState(
+                *AppSettings.gridSizeKeysOf(displaySection).toTypedArray(),
+            ) { gridSizeOf(displaySection) }
+            KototoroContentListScreen(
+                items = items,
+                listMode = listMode,
+                isRefreshing = isRefreshing,
+                sharedTransitionEnabled = false,
+                onRefresh = onRefresh,
+                onLoadMore = onLoadMore,
+                gridScale = gridSize / 100f,
+                displaySection = displaySection,
+                selectedItemsIds = emptySet(),
+                onItemClick = { onItemClick(it, null, null) },
+                onItemLongClick = {},
+                onClearSelection = {},
+                onSelectionAction = {},
+                onRetry = onRefresh,
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
         }
         DiscoverScreen(
             items = items,

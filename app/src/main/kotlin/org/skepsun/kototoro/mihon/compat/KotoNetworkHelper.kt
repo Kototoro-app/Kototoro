@@ -195,6 +195,8 @@ class KotoNetworkHelper(
 
     private fun isCompatibleInterceptor(interceptor: okhttp3.Interceptor): Boolean {
         return interceptor !== BrotliInterceptor &&
+            // By type as well: R8 renames the host class in the Pure edition.
+            interceptor !is org.skepsun.kototoro.core.network.GZipInterceptor &&
             interceptor.javaClass.simpleName != "GZipInterceptor" &&
             interceptor.javaClass.simpleName != "IgnoreGzipInterceptor" &&
             interceptor !is KototoroCloudFlareInterceptor
