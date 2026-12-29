@@ -25,11 +25,14 @@
 		C7A000000000000000000003 /* ReaderStripZoomSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */; };
 		C7C000000000000000000001 /* ReaderChapterPull.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000004 /* ReaderChapterPull.swift */; };
 		CA4F10000000000000000001 /* ReviewViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F10000000000000000004 /* ReviewViewport.swift */; };
+		CA4F30000000000000000001 /* TranslatedPageImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F30000000000000000004 /* TranslatedPageImages.swift */; };
 		CA4F20000000000000000001 /* ReaderNameReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F20000000000000000004 /* ReaderNameReview.swift */; };
 		C7C000000000000000000002 /* ReaderChapterPull.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000004 /* ReaderChapterPull.swift */; };
 		CA4F10000000000000000002 /* ReviewViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F10000000000000000004 /* ReviewViewport.swift */; };
+		CA4F30000000000000000002 /* TranslatedPageImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F30000000000000000004 /* TranslatedPageImages.swift */; };
 		C7C000000000000000000003 /* ReaderChapterPullTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C000000000000000000005 /* ReaderChapterPullTests.swift */; };
 		CA4F10000000000000000003 /* ReviewViewportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F10000000000000000005 /* ReviewViewportTests.swift */; };
+		CA4F30000000000000000003 /* TranslatedPageImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA4F30000000000000000005 /* TranslatedPageImagesTests.swift */; };
 		BE0000000000000000000001 /* GoogleDriveAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000011 /* GoogleDriveAuth.swift */; };
 		BE0000000000000000000002 /* GoogleDriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000012 /* GoogleDriveSync.swift */; };
 		BE0000000000000000000003 /* GoogleDriveSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0000000000000000000013 /* GoogleDriveSyncTests.swift */; };
@@ -259,9 +262,11 @@
 		C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStripZoomSessionTests.swift; sourceTree = "<group>"; };
 		C7C000000000000000000004 /* ReaderChapterPull.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChapterPull.swift; sourceTree = "<group>"; };
 		CA4F10000000000000000004 /* ReviewViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewViewport.swift; sourceTree = "<group>"; };
+		CA4F30000000000000000004 /* TranslatedPageImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatedPageImages.swift; sourceTree = "<group>"; };
 		CA4F20000000000000000004 /* ReaderNameReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderNameReview.swift; sourceTree = "<group>"; };
 		C7C000000000000000000005 /* ReaderChapterPullTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChapterPullTests.swift; sourceTree = "<group>"; };
 		CA4F10000000000000000005 /* ReviewViewportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewViewportTests.swift; sourceTree = "<group>"; };
+		CA4F30000000000000000005 /* TranslatedPageImagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatedPageImagesTests.swift; sourceTree = "<group>"; };
 		BE0000000000000000000011 /* GoogleDriveAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveAuth.swift; sourceTree = "<group>"; };
 		BE0000000000000000000012 /* GoogleDriveSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveSync.swift; sourceTree = "<group>"; };
 		BE0000000000000000000013 /* GoogleDriveSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveSyncTests.swift; sourceTree = "<group>"; };
@@ -526,6 +531,7 @@
 				C7A000000000000000000004 /* ReaderStripZoomSession.swift */,
 				C7C000000000000000000004 /* ReaderChapterPull.swift */,
 				CA4F10000000000000000004 /* ReviewViewport.swift */,
+				CA4F30000000000000000004 /* TranslatedPageImages.swift */,
 				CA4F20000000000000000004 /* ReaderNameReview.swift */,
 				F30000000000000000000002 /* ReaderDownloadsView.swift */,
 				F10000000000000000000007 /* RepositoryLink.swift */,
@@ -644,6 +650,7 @@
 				C7A000000000000000000005 /* ReaderStripZoomSessionTests.swift */,
 				C7C000000000000000000005 /* ReaderChapterPullTests.swift */,
 				CA4F10000000000000000005 /* ReviewViewportTests.swift */,
+				CA4F30000000000000000005 /* TranslatedPageImagesTests.swift */,
 				C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */,
 				D00000000000000000000014 /* VideoSourceTests.swift */,
 				E00000000000000000000014 /* ExtensionEcosystemTests.swift */,
@@ -883,6 +890,7 @@
 				C7A000000000000000000001 /* ReaderStripZoomSession.swift in Sources */,
 				C7C000000000000000000001 /* ReaderChapterPull.swift in Sources */,
 				CA4F10000000000000000001 /* ReviewViewport.swift in Sources */,
+				CA4F30000000000000000001 /* TranslatedPageImages.swift in Sources */,
 				CA4F20000000000000000001 /* ReaderNameReview.swift in Sources */,
 				F20000000000000000000002 /* ReaderDownloadsView.swift in Sources */,
 				F80000000000000000000001 /* BackupView.swift in Sources */,
@@ -1041,8 +1049,10 @@
 				C7A000000000000000000003 /* ReaderStripZoomSessionTests.swift in Sources */,
 				C7C000000000000000000002 /* ReaderChapterPull.swift in Sources */,
 				CA4F10000000000000000002 /* ReviewViewport.swift in Sources */,
+				CA4F30000000000000000002 /* TranslatedPageImages.swift in Sources */,
 				C7C000000000000000000003 /* ReaderChapterPullTests.swift in Sources */,
 				CA4F10000000000000000003 /* ReviewViewportTests.swift in Sources */,
+				CA4F30000000000000000003 /* TranslatedPageImagesTests.swift in Sources */,
 				C7B000000000000000000002 /* WidgetSnapshotStore.swift in Sources */,
 				C7B000000000000000000003 /* WidgetSnapshotStoreTests.swift in Sources */,
 				D00000000000000000000004 /* VideoSourceTests.swift in Sources */,

@@ -1,3 +1,4 @@
+import Combine
 import KototoroShared
 import NaturalLanguage
 import SwiftUI
@@ -214,6 +215,8 @@ enum PageTranslationRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = false
+        // The pages have eight bits for each color; on a wide-color screen the renderer may otherwise take twice that.
+        format.preferredRange = .standard
         var lettering: [Int: CGRect] = [:]
         var prepared: [(index: Int, translation: String,
                         geometry: IosPageLayoutGeometry, fontSize: CGFloat, box: CGRect)] = []
@@ -388,8 +391,11 @@ final class ReaderPageTranslator: ObservableObject {
     @Published private(set) var enabled = false
     @Published var configuration: TranslationSession.Configuration?
     @Published private(set) var status = NovelTranslationStatus.idle
-    private(set) var rendered: [String: UIImage] = [:]
-    /// Each translated page's text, read by VoiceOver in place of the original lettering.
+    /// The translated copies of the pages the reader has decoded.
+    var rendered: [String: UIImage] { images.rendered }
+    private var images = TranslatedPageImages()
+    /// Each translated page's text, read by VoiceOver in place of the original lettering. A page that comes back is
+    /// drawn from it again.
     private(set) var texts: [String: [String]] = [:]
     /// Called when a page's translated copy is ready.
     var onRendered: (() -> Void)?
@@ -397,7 +403,6 @@ final class ReaderPageTranslator: ObservableObject {
     var glossary: (store: IosGlossary, content: IosSourceContent, addsNames: Bool)?
     private var addedNames = false
 
-    private var sources: [String: UIImage] = [:]
     private var order: [String] = []
     private var recognized: [String: [PageTextBlock]] = [:]
     private struct ReviewRender {
@@ -406,6 +411,8 @@ final class ReaderPageTranslator: ObservableObject {
         let lettering: [Int: CGRect]
     }
     private var reviewRenders: [String: ReviewRender] = [:]
+    /// The languages of the pages whose names can be reviewed, for when they are drawn again.
+    private var reviewSources: [String: Locale.Language] = [:]
     weak var nameReview: ReaderNameReview?
     private var finished: Set<String> = []
     private var recognizing = false
@@ -419,7 +426,16 @@ final class ReaderPageTranslator: ObservableObject {
     private var aiToken = 0
     /// Bumped when the options change, so recognition and translation started before are dropped.
     private var generation = 0
+    private var memoryWarning: AnyCancellable?
     private static let fixture = ProcessInfo.processInfo.environment["KOTOTORO_TRANSLATION_FIXTURE"] == "1"
+
+    init() {
+        memoryWarning = NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)
+            .sink { [weak self] _ in
+                // Turned off, the copies only wait to be shown again, and can be drawn again just as well.
+                MainActor.assumeIsolated { if let self, !self.enabled { self.keepImages(for: []) } }
+            }
+    }
 
     func toggle() {
         nameReview?.invalidate()
@@ -467,6 +483,27 @@ final class ReaderPageTranslator: ObservableObject {
         }
     }
 
+    /// The pages the reader still has decoded: the images of all others go. Their texts stay, so a translated page that
+    /// comes back needs no model, and one that was still waiting waits again when it does.
+    func keepImages(for keys: Set<String>) {
+        guard images.keep(only: keys) else { return }
+        if let review = nameReview, let key = review.key, !keys.contains(key) { review.invalidate() }
+        reviewRenders = reviewRenders.filter { keys.contains($0.key) }
+        // Called while the reader plans its window; publish after that update.
+        Task { @MainActor in self.updateStatus() }
+    }
+
+    /// Drops everything about the pages, which will look different (cropped, or no longer).
+    func forgetPages() {
+        nameReview?.invalidate()
+        aiTask?.cancel(); aiTask = nil
+        generation += 1
+        recognizing = false
+        images = TranslatedPageImages(); texts = [:]; recognized = [:]
+        reviewRenders = [:]; reviewSources = [:]
+        order = []; finished = []
+    }
+
     /// Whether the pages are translated by a language model, so that a changed glossary is worth translating again.
     var followsGlossary: Bool { enabled && ModelTranslation.isActive }
 
@@ -488,25 +525,65 @@ final class ReaderPageTranslator: ObservableObject {
 
     /// Asks for page [key] (its loaded [image]) to be translated; repeated requests are ignored.
     func enqueue(key: String, image: UIImage) {
-        guard enabled, sources[key] == nil, rendered[key] == nil else { return }
-        sources[key] = image
-        order.append(key)
+        guard enabled, images.rendered[key] == nil, images.sources[key] !== image else { return }
+        let isWaiting = images.sources[key] != nil
+        images.add(image, for: key)
+        guard !isWaiting else { return }
+        if finished.contains(key) {
+            restore(key, image: image)
+            return
+        }
+        if !order.contains(key) { order.append(key) }
         // Called while the reader builds its page state; publish after that update.
-        Task { @MainActor in self.updateStatus(); self.recognizeNext() }
+        Task { @MainActor in
+            self.updateStatus()
+            self.recognizeNext()
+            // It left before its translation, but after it was read.
+            guard let blocks = self.recognized[key], !blocks.isEmpty, !Self.fixture else { return }
+            if ModelTranslation.isActive {
+                self.startAI()
+            } else {
+                self.startSession(sample: blocks.map(\.text))
+                self.wake?.yield()
+            }
+        }
+    }
+
+    /// Draws a page that was translated before from its texts.
+    private func restore(_ key: String, image: UIImage) {
+        guard let blocks = recognized[key], let texts = texts[key], blocks.count == texts.count else { return }
+        let generation = generation
+        let reviewSource = reviewSources[key]
+        Task {
+            let page = await Task.detached(priority: .userInitiated) {
+                PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
+                                               trackLettering: reviewSource != nil)
+            }.value
+            guard generation == self.generation, finished.contains(key) else { return }
+            finish(key, image: page, texts: texts, reviewSource: reviewSource)
+        }
     }
 
     private func updateStatus() {
-        let total = order.count
+        // Pages that left before their turn are not waited for.
+        let waiting = order.filter { images.sources[$0] != nil && !finished.contains($0) }.count
         let done = finished.count
         if case .failed = status { return }
-        status = done < total ? .translating(done: done, total: total) : .idle
+        status = waiting > 0 ? .translating(done: done, total: done + waiting) : .idle
+    }
+
+    /// The first page that has been read and waits for its translation.
+    private var nextToTranslate: String? {
+        order.first { images.sources[$0] != nil && recognized[$0]?.isEmpty == false && !finished.contains($0) }
     }
 
     /// Recognizes queued pages one at a time; recognition needs no session.
     private func recognizeNext() {
         guard enabled, !recognizing,
-              let key = order.first(where: { recognized[$0] == nil && !finished.contains($0) }),
-              let image = sources[key] else { return }
+              let key = order.first(where: {
+                  images.sources[$0] != nil && recognized[$0] == nil && !finished.contains($0)
+              }),
+              let image = images.sources[key] else { return }
         recognizing = true
         let generation = generation
         let options = options
@@ -535,7 +612,7 @@ final class ReaderPageTranslator: ObservableObject {
     /// the loop again.
     private func startAI() {
         if case .failed = status { return }
-        guard aiTask == nil, let translator = ModelTranslation.current else { return }
+        guard enabled, aiTask == nil, nextToTranslate != nil, let translator = ModelTranslation.current else { return }
         aiToken += 1
         let token = aiToken
         let generation = generation
@@ -549,9 +626,8 @@ final class ReaderPageTranslator: ObservableObject {
 
     private func runAI(_ translator: ModelTranslator, generation: Int, token: Int) async {
         defer { if token == aiToken { aiTask = nil } }
-        while enabled, generation == self.generation, !Task.isCancelled,
-              let key = order.first(where: { recognized[$0]?.isEmpty == false && !finished.contains($0) }),
-              let image = sources[key], let blocks = recognized[key] {
+        while enabled, generation == self.generation, !Task.isCancelled, let key = nextToTranslate,
+              let image = images.sources[key], let blocks = recognized[key] {
             do {
                 let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
                 if let source, NovelTranslationSettings.matches(source, target) {
@@ -618,13 +694,19 @@ final class ReaderPageTranslator: ObservableObject {
         reviewRenders[key] = nil
         finished.insert(key)
         if let image {
+            self.texts[key] = texts
+            reviewSources[key] = reviewSource
+            // The reader has moved on: the page is drawn again if it comes back.
+            guard images.show(image.image, for: key) else { updateStatus(); return }
             if let reviewSource, recognized[key]?.count == texts.count {
                 reviewRenders[key] = ReviewRender(source: reviewSource.minimalIdentifier, lettering: image.lettering)
             }
-            rendered[key] = image.image; self.texts[key] = texts; onRendered?()
-        } else if rendered[key] != nil {
+            onRendered?()
+        } else {
             // Redone with new options and nothing is recognized now: show the original.
-            rendered[key] = nil; self.texts[key] = nil; onRendered?()
+            self.texts[key] = nil
+            reviewSources[key] = nil
+            if images.hide(key) { onRendered?() }
         }
         updateStatus()
     }
@@ -638,7 +720,7 @@ final class ReaderPageTranslator: ObservableObject {
         let currentTarget = NovelTranslationSettings.target(
             UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
         guard enabled, reviewModelReady, options == .current, target == currentTarget,
-              sources[key] != nil, finished.contains(key), rendered[key] === image,
+              images.sources[key] != nil, finished.contains(key), images.rendered[key] === image,
               let render = reviewRenders[key], let blocks = recognized[key], let texts = texts[key],
               blocks.count == texts.count else { return nil }
         // There is no per-bubble manual editing on iOS. Only the machine renderer issues a ReviewRender.
@@ -659,8 +741,8 @@ final class ReaderPageTranslator: ObservableObject {
         do {
             try await session.prepareTranslation()
             for await _ in stream {
-                while enabled, let key = order.first(where: { recognized[$0]?.isEmpty == false && !finished.contains($0) }),
-                      let image = sources[key], let blocks = recognized[key] {
+                while enabled, let key = nextToTranslate,
+                      let image = images.sources[key], let blocks = recognized[key] {
                     let generation = generation
                     let requests = blocks.enumerated().map {
                         TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
