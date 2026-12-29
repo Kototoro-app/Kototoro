@@ -159,6 +159,8 @@ struct BrowseHomeView: View {
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
+    /// Where each lead's text starts; the artwork is veiled from there.
+    @State private var heroTextTops: [String: CGFloat] = [:]
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
     /// Bumped by every change to the loaded works (rails, trends, releases, personal picks), so the values derived
@@ -763,6 +765,7 @@ struct BrowseHomeView: View {
                 .accessibilityIdentifier("browse.hero.pages")
             }
         }
+        .heroSpace()
         .background(alignment: .top) { heroArtwork(current) }
     }
 
@@ -885,6 +888,7 @@ struct BrowseHomeView: View {
                         .accessibilityIdentifier(isCurrent ? "browse.hero.position" : "browse.hero.position.\(index)")
                 }
             }
+            .onHeroTextTop { heroTextTops[item.key] = $0 }
             if let date = releaseDateLabel(item) {
                 Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
                     .font(.caption.weight(.medium))
@@ -964,7 +968,7 @@ struct BrowseHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight)
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight, textTop: heroTextTops[item.key])
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
