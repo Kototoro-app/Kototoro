@@ -24,6 +24,7 @@ import org.skepsun.kototoro.core.library.sourcescore.SourceScoreSwitches
 import org.skepsun.kototoro.core.model.SourceNsfwOverrides
 import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.network.CloudFlareInterceptor
+import org.skepsun.kototoro.core.network.CurlLoggingInterceptor
 import org.skepsun.kototoro.core.network.GZipInterceptor
 import org.skepsun.kototoro.core.network.RateLimitInterceptor
 import org.skepsun.kototoro.core.network.createKtorOkHttpClient
@@ -33,6 +34,18 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 object SourceProbeRuntime {
     @Volatile
     var recorder: ProbeRecorder? = null
+
+    @Volatile
+    private var uploadInvalidator: (() -> Unit)? = null
+
+    fun registerUploadInvalidator(invalidator: () -> Unit) {
+        uploadInvalidator = invalidator
+    }
+
+    /** Unified invalidation entry for history/statistics clears: new authorization generation and no cached batch. */
+    fun invalidateUploadAuthorization() {
+        uploadInvalidator?.invoke()
+    }
 }
 
 @Module
@@ -65,9 +78,7 @@ object SourceScoreModule {
     @Singleton
     fun provideSourceScoreStateStore(settings: AppSettings): SourceScoreStateStore = object : SourceScoreStateStore {
         override fun read(): String? = settings.sourceScoreSyncState
-        override fun write(value: String?) {
-            settings.sourceScoreSyncState = value
-        }
+        override fun write(value: String?): Boolean = settings.updateSourceScoreSyncState(value)
     }
 
     @Provides
@@ -82,17 +93,31 @@ object SourceScoreModule {
         } else {
             null
         }
+        return SourceScoreApi(
+            createKtorOkHttpClient(createSourceScoreOkHttpClient(baseClient)),
+            override ?: DEFAULT_BASE_URL,
+        )
+    }
+
+    /** The score client: no cookie store, no shared HTTP cache, and no debug body/curl logging. */
+    internal fun createSourceScoreOkHttpClient(baseClient: OkHttpClient): OkHttpClient {
         val builder = baseClient.newBuilder()
+            .cache(null)
             .cookieJar(CookieJar.NO_COOKIES)
             .retryOnConnectionFailure(false)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
-        builder.interceptors().removeAll {
-            it is CloudFlareInterceptor || it is GZipInterceptor || it is RateLimitInterceptor
+        val shouldRemove = { interceptor: okhttp3.Interceptor ->
+            interceptor is CloudFlareInterceptor ||
+                interceptor is GZipInterceptor ||
+                interceptor is RateLimitInterceptor ||
+                interceptor is CurlLoggingInterceptor
         }
-        return SourceScoreApi(createKtorOkHttpClient(builder.build()), override ?: DEFAULT_BASE_URL)
+        builder.interceptors().removeAll(shouldRemove)
+        builder.networkInterceptors().removeAll(shouldRemove)
+        return builder.build()
     }
 
     @Provides
@@ -112,17 +137,41 @@ object SourceScoreModule {
         api: SourceScoreApi,
         stateStore: SourceScoreStateStore,
         settings: AppSettings,
-    ): SourceScoreService = SourceScoreService(
-        probes = db.getSourceProbeDao(),
-        scores = db.getSourceScoreDao(),
-        api = api,
-        stateStore = stateStore,
-        switches = {
-            SourceScoreSwitches(
-                download = settings.isSourceScoreDownloadEnabled,
-                adult = settings.isSourceScoreAdultEnabled,
-                region = settings.sourceScoreRegion,
-            )
-        },
-    )
+        keyStore: SourceScoreKeyStore,
+    ): SourceScoreService {
+        val service = SourceScoreService(
+            probes = db.getSourceProbeDao(),
+            scores = db.getSourceScoreDao(),
+            api = api,
+            stateStore = stateStore,
+            switches = {
+                SourceScoreSwitches(
+                    download = settings.isSourceScoreDownloadEnabled,
+                    adult = settings.isSourceScoreAdultEnabled,
+                    region = settings.sourceScoreRegion,
+                    upload = settings.isSourceScoreUploadEnabled,
+                )
+            },
+            uploadStateStore = object : SourceScoreStateStore {
+                override fun read(): String? = settings.sourceScoreUploadState
+                override fun write(value: String?): Boolean = settings.updateSourceScoreUploadState(value)
+                override fun writeUpload(enabled: Boolean, since: Long, state: String?): Boolean =
+                    settings.updateSourceScoreUpload(enabled, since, state)
+            },
+            uploadSinceDay = { settings.sourceScoreUploadSince },
+            uploadKeyStore = keyStore,
+            currentAdultSource = { source -> source in SourceNsfwOverrides.current.nsfw },
+        )
+        SourceProbeRuntime.registerUploadInvalidator(service::invalidateUploadAuthorization)
+        // NSFW override changes alter effective adult flags in batches: refresh the snapshot, then invalidate the
+        // cached batch and any prepared authorization before the next upload step.
+        val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        observerScope.launch {
+            settings.observe(AppSettings.KEY_SOURCE_NSFW_OVERRIDES, AppSettings.KEY_SOURCE_SFW_OVERRIDES).collect {
+                SourceNsfwOverrides.update(settings.sourceNsfwOverrides, settings.sourceSfwOverrides)
+                service.invalidateUploadAuthorization()
+            }
+        }
+        return service
+    }
 }

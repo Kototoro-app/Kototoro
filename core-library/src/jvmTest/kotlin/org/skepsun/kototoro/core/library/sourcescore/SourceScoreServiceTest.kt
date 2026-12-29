@@ -41,7 +41,10 @@ class SourceScoreServiceTest {
     private val store = object : SourceScoreStateStore {
         var value: String? = null
         override fun read() = value
-        override fun write(value: String?) { this.value = value }
+        override fun write(value: String?): Boolean {
+            this.value = value
+            return true
+        }
     }
     private var now = 1_798_416_000_000L
     private var switches = SourceScoreSwitches(download = true, region = SourceScoreRegion.CN)

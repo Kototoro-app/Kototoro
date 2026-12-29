@@ -18,6 +18,9 @@ enum class SourceScoreRegion {
     OTHER,
     ;
 
+    /** The wire region for an upload body: [GLOBAL] is only ever asked for, never reported. */
+    fun forUpload(): SourceScoreRegion = if (this == GLOBAL) OTHER else this
+
     companion object {
 
         fun of(name: String?): SourceScoreRegion? = entries.firstOrNull { it.name == name }

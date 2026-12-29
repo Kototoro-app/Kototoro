@@ -17,6 +17,8 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.SearchV2Helper
+import org.skepsun.kototoro.sourcescore.SourceScoreFeature
+import org.skepsun.kototoro.sourcescore.SourceScoreRanker
 import org.skepsun.kototoro.sourcescore.isSameLanguage
 import java.util.Locale
 import javax.inject.Inject
@@ -27,6 +29,7 @@ class AlternativesUseCase @Inject constructor(
     private val sourcesRepository: ContentSourcesRepository,
     private val searchHelperFactory: SearchV2Helper.Factory,
     private val mangaRepositoryFactory: ContentRepository.Factory,
+    private val sourceScoreRanker: SourceScoreRanker,
 ) {
 
     suspend operator fun invoke(manga: Content, throughDisabledSources: Boolean, pinnedOnly: Boolean = false): Flow<Content> {
@@ -67,11 +70,33 @@ class AlternativesUseCase @Inject constructor(
         }
     }
 
-    private suspend fun getSources(ref: ContentSource, disabled: Boolean): List<ContentSource> = if (disabled) {
-        sourcesRepository.getDisabledSources()
-    } else {
-        sourcesRepository.getEnabledSources()
-    }.let { sourcesRepository.rankSources(it.toList()) }.sortedByDescending { it.priority(ref) }
+    internal suspend fun getSources(ref: ContentSource, disabled: Boolean): List<ContentSource> {
+        val sources = (if (disabled) {
+            sourcesRepository.getDisabledSources()
+        } else {
+            sourcesRepository.getEnabledSources()
+        }).toList()
+        // The language/content-type priority is always the primary order, warm or cold; Pure never reads scores.
+        val board = if (SourceScoreFeature.isAvailable) {
+            runCatchingCancellable { sourceScoreRanker.boardIfReady() }.getOrNull()
+        } else {
+            null
+        }
+        return sources.groupBy { it.priority(ref) }.entries
+            .sortedByDescending { it.key }
+            .flatMap { (_, group) ->
+                if (board == null) group else rankGroup(group, board)
+            }
+    }
+
+    private fun rankGroup(group: List<ContentSource>, board: org.skepsun.kototoro.sourcescore.domain.SourceScoreBoard): List<ContentSource> {
+        val ranks = group.associateWith { sourceScoreRanker.rankOf(it, board) }
+        return if (ranks.values.none { it.samples > 0.0 }) {
+            group
+        } else {
+            group.sortedByDescending { ranks.getValue(it).rank }
+        }
+    }
 
     private fun ContentSource.priority(ref: ContentSource): Int {
         var res = 0

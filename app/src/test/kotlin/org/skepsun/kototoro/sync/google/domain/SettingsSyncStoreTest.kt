@@ -113,9 +113,18 @@ class SettingsSyncStoreTest {
 
     @Test
     fun `source score switches and their state stay on the device that set them`() {
-        val keys = listOf("source_score_download", "source_score_adult", "source_score_region", "source_score_sync_state")
+        val keys = listOf(
+            "source_score_download",
+            "source_score_adult",
+            "source_score_region",
+            "source_score_sync_state",
+            "source_score_upload",
+            "source_score_upload_since",
+            "source_score_upload_state",
+        )
         app.edit {
             putBoolean(keys[0], true).putBoolean(keys[1], true).putString(keys[2], "CN").putString(keys[3], "{}")
+            putBoolean(keys[4], true).putLong(keys[5], 20_000L).putString(keys[6], "{}")
             putString("theme", "dark")
         }
         val uploaded = store.buildLocal().getValue("app")
@@ -129,6 +138,9 @@ class SettingsSyncStoreTest {
         assertTrue(app.getBoolean(keys[1], false))
         assertEquals("CN", app.getString(keys[2], null))
         assertEquals("{}", app.getString(keys[3], null))
+        assertTrue(app.getBoolean(keys[4], false))
+        assertEquals(20_000L, app.getLong(keys[5], 0L))
+        assertEquals("{}", app.getString(keys[6], null))
         for (key in keys) {
             assertFalse(BackupSettingsFilter.isBackupableKey(key), key)
             assertFalse(BackupSettingsFilter.isRestorableKey(key, isPure = false), key)

@@ -1,8 +1,13 @@
 package org.skepsun.kototoro.sourcescore
 
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +43,33 @@ class SourceScoreRanker @Inject constructor(
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
+    /** Background refreshes started by [boardIfReady] never block a page's first frame. */
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val backgroundRefreshing = AtomicBoolean(false)
+
     suspend fun board(): SourceScoreBoard = cached ?: lock.withLock { cached ?: load() }
+
+    /**
+     * The cached board without ever touching the database. Cold starts get null and keep the reader's own stable
+     * order while a refresh runs in the background; the next visit sees the board.
+     */
+    fun boardIfReady(): SourceScoreBoard? {
+        val board = cached
+        if (board == null) {
+            if (backgroundRefreshing.compareAndSet(false, true)) {
+                backgroundScope.launch {
+                    try {
+                        refresh()
+                    } catch (_: Exception) {
+                        // A later page visit or the worker tries again.
+                    } finally {
+                        backgroundRefreshing.set(false)
+                    }
+                }
+            }
+        }
+        return board
+    }
 
     /** Recomputes the board for a page visit, manual refresh or a newly downloaded snapshot. */
     suspend fun refresh(): SourceScoreBoard = lock.withLock { load() }

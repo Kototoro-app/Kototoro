@@ -435,7 +435,7 @@ class SearchViewModelTest {
             api = mockk(),
             stateStore = object : SourceScoreStateStore {
                 override fun read(): String? = null
-                override fun write(value: String?) = Unit
+                override fun write(value: String?): Boolean = true
             },
             switches = { SourceScoreSwitches() },
         ),

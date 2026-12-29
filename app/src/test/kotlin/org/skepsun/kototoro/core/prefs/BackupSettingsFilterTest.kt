@@ -30,6 +30,9 @@ class BackupSettingsFilterTest {
             AppSettings.KEY_SOURCE_SCORE_ADULT,
             AppSettings.KEY_SOURCE_SCORE_REGION,
             AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE,
         )
         keys.forEach { key ->
             assertFalse(BackupSettingsFilter.isBackupableKey(key), "Expected '$key' not to leave the device")

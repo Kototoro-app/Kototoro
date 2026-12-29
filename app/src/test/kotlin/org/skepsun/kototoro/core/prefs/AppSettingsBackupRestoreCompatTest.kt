@@ -126,6 +126,9 @@ class AppSettingsBackupRestoreCompatTest {
 				AppSettings.KEY_SOURCE_SCORE_ADULT to false,
 				AppSettings.KEY_SOURCE_SCORE_REGION to "NA",
 				AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "backup",
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD to true,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE to 123L,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE to "backup-upload",
 				AppSettings.KEY_THEME to "DARK",
 			),
 		)
@@ -134,6 +137,9 @@ class AppSettingsBackupRestoreCompatTest {
 		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_ADULT, any()) }
 		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_REGION, any()) }
 		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, any()) }
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_UPLOAD, any()) }
+		verify(exactly = 0) { editor.putLong(AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE, any()) }
 		local.keys.forEach { key ->
 			verify(exactly = 0) { editor.remove(key) }
 		}

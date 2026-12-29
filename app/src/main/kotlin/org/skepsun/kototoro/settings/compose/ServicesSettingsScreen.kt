@@ -46,6 +46,8 @@ fun ServicesSettingsScreen(
     onSourceScoreAdultChange: (Boolean) -> Unit = {},
     onSourceScoreRegionChange: (String) -> Unit = {},
     onSourceScoreClearStatsClick: () -> Unit = {},
+    onSourceScoreUploadChange: (Boolean) -> Unit = {},
+    onSourceScoreUploadPreviewClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -92,6 +94,8 @@ fun ServicesSettingsScreen(
             onSourceScoreAdultChange = onSourceScoreAdultChange,
             onSourceScoreRegionChange = onSourceScoreRegionChange,
             onSourceScoreClearStatsClick = onSourceScoreClearStatsClick,
+            onSourceScoreUploadChange = onSourceScoreUploadChange,
+            onSourceScoreUploadPreviewClick = onSourceScoreUploadPreviewClick,
         )
     }
 }

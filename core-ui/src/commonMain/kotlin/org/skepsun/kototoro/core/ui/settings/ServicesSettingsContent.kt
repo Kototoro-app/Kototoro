@@ -55,6 +55,10 @@ data class SourceScoreServicesState(
     val regionOptions: List<SourceScoreRegionOption> = emptyList(),
     val status: String? = null,
     val canClearLocalStats: Boolean = true,
+    /** `source_score_upload`: voluntarily upload anonymous daily availability counts. */
+    val uploadEnabled: Boolean = false,
+    /** Upload/withdrawal summary shown under the upload switch when there is something to say. */
+    val uploadStatus: String? = null,
 )
 
 data class CommunityServicesState(
@@ -108,6 +112,8 @@ fun ServicesSettingsContent(
     onSourceScoreAdultChange: (Boolean) -> Unit = {},
     onSourceScoreRegionChange: (String) -> Unit = {},
     onSourceScoreClearStatsClick: () -> Unit = {},
+    onSourceScoreUploadChange: (Boolean) -> Unit = {},
+    onSourceScoreUploadPreviewClick: () -> Unit = {},
 ) {
     @Composable
     fun onOff(value: Boolean): String = if (value) uiString("enabled") else uiString("disabled")
@@ -228,6 +234,47 @@ fun ServicesSettingsContent(
                         )
                     }
                 }
+                SettingsRowDivider()
+                SettingsSwitchRow(
+                    uiString("source_score_upload"),
+                    uiString("source_score_upload_summary"),
+                    sourceScore.uploadEnabled,
+                    enabled,
+                    onSourceScoreUploadChange,
+                    testTag = "services-source-score-upload",
+                )
+                if (sourceScore.uploadStatus != null) {
+                    SettingsRowDivider()
+                    SettingsGroupRow {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .testTag("services-source-score-upload-status")
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = uiString("source_score_upload_status"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = sourceScore.uploadStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                SettingsRowDivider()
+                SettingsValueRow(
+                    uiString("source_score_upload_view_pending"),
+                    null,
+                    null,
+                    enabled,
+                    onSourceScoreUploadPreviewClick,
+                    testTag = "services-source-score-upload-preview",
+                )
                 SettingsRowDivider()
                 SettingsValueRow(
                     uiString("source_score_clear_stats"),
