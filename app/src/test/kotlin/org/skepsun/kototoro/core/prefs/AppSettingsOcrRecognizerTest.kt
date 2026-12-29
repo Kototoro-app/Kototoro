@@ -96,6 +96,18 @@ class AppSettingsOcrRecognizerTest {
     }
 
     @Test
+    fun `a selected Hayai ZH is replaced by its successor`() {
+        val settings = AppSettings(context)
+        ReaderOcrLanguageGroup.entries.forEach {
+            stored[AppSettings.readerTranslationRecModelKey(it)] = "hayai_ocr_v27_zh_int4"
+        }
+        listOf("zh", "en", "ko").forEach { settings.readerTranslationRecModelId(it) shouldBe "AUTO" }
+        settings.readerTranslationRecModelId("ja") shouldBe "hayai_ocr_v27_cjk_int4"
+        settings.readerTranslationRecModelId(null) shouldBe "hayai_ocr_v27_cjk_int4"
+        settings.readerTranslationRecModelId("th") shouldBe "AUTO"
+    }
+
+    @Test
     fun `the recognizer older versions shared applies to the languages it can read`() {
         val settings = AppSettings(context)
         stored[AppSettings.KEY_READER_TRANSLATION_PADDLE_OFFICIAL_MODEL_ID] = "charspot_base_q8_fast"

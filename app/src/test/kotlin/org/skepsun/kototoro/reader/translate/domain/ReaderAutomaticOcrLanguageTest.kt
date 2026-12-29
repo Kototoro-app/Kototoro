@@ -74,15 +74,20 @@ class ReaderAutomaticOcrLanguageTest {
 	}
 
 	@Test
-	fun `Chinese, English and Korean select Hayai but keep an installed PP OCR until it is installed`() {
+	fun `Chinese, English and Korean select Hayai but keep an installed former model until it is installed`() {
 		mapOf(
 			"en-US" to "latin_ppocrv5_mobile_rec_onnx",
 			"ko" to "korean_ppocrv5_mobile_rec_onnx",
 			"zh-Hant" to "ppocrv6_medium_rec_onnx",
 		).forEach { (language, former) ->
-			assertEquals("hayai_ocr_v27_zh_int4", resolveAutomaticReaderRecognizerModelId(language))
-			assertEquals("hayai_ocr_v27_zh_int4", resolveAutomaticReaderRecognizerModelId(language) { false })
+			assertEquals("hayai_ocr_v27_cjk_int4", resolveAutomaticReaderRecognizerModelId(language))
+			assertEquals("hayai_ocr_v27_cjk_int4", resolveAutomaticReaderRecognizerModelId(language) { false })
 			assertEquals(former, resolveAutomaticReaderRecognizerModelId(language) { it == former })
+
+			val installed = mutableSetOf(former, "hayai_ocr_v27_zh_int4")
+			assertEquals("hayai_ocr_v27_zh_int4", resolveAutomaticReaderRecognizerModelId(language, installed::contains))
+			installed += "hayai_ocr_v27_cjk_int4"
+			assertEquals("hayai_ocr_v27_cjk_int4", resolveAutomaticReaderRecognizerModelId(language, installed::contains))
 		}
 		assertEquals("ppocrv6_medium_rec_onnx", resolveAutomaticReaderRecognizerModelId("ru"))
 		assertEquals("latin_ppocrv5_mobile_rec_onnx", resolveAutomaticReaderRecognizerModelId("fr"))
@@ -92,6 +97,7 @@ class ReaderAutomaticOcrLanguageTest {
 	fun `only pages read as whole blocks are detected with RT-DETR`() {
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_v2_small_fast"))
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("charspot_base_q8_fast"))
+		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("hayai_ocr_v27_cjk_int4"))
 		assertEquals("comic_text_rtdetr_v4s_int8", resolveAutomaticReaderDetectorModelId("hayai_ocr_v27_zh_int4"))
 		listOf("mangaocr_2025_onnx", "ppocrv6_medium_rec_onnx", "korean_ppocrv5_mobile_rec_onnx").forEach { recognizer ->
 			assertEquals("manga_default_det_20241225_onnx", resolveAutomaticReaderDetectorModelId(recognizer))
@@ -172,7 +178,7 @@ class ReaderAutomaticOcrLanguageTest {
 
 	@Test
 	fun `only line recognizers need the lines inside RT-DETR blocks`() {
-		listOf("charspot_v2_small_fast", "hayai_ocr_v27_zh_int4", "mangaocr_2025_onnx").forEach {
+		listOf("charspot_v2_small_fast", "hayai_ocr_v27_cjk_int4", "mangaocr_2025_onnx").forEach {
 			assertFalse(needsLinesInsideBlocks(it, "comic_text_rtdetr_v4s_int8"))
 		}
 		listOf("ppocrv6_medium_rec_onnx", "manga_48px_ctc_onnx").forEach {

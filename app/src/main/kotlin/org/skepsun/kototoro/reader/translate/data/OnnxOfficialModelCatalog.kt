@@ -31,7 +31,7 @@ data class OnnxModelFile(
 )
 
 object OnnxOfficialModelCatalog {
-    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/muscgab/manga-ocr-charspot-v2-small, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
+    const val source = "https://github.com/niedev/OnnxModelsEnhancer/releases, https://github.com/niedev/RTranslator/releases, https://www.modelscope.cn/models/PaddlePaddle/PP-OCRv6_medium_rec_onnx, https://www.modelscope.cn/models/hgmzhn/manga-translator-ui, https://huggingface.co/Skepsun/manga-translator-ui-onnx, https://huggingface.co/justinchuby/Hy-MT2-1.8B-ONNX, https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu, https://huggingface.co/ilaylow/PP_OCRv5_mobile_onnx, https://huggingface.co/l0wgear/manga-ocr-2025-onnx, https://huggingface.co/genshiai-daichi/baberu-ocr, https://huggingface.co/muscgab/manga-ocr-charspot, https://huggingface.co/muscgab/manga-ocr-charspot-v2-small, https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx, https://huggingface.co/perennialtech/hayai-ocr-v2.7-supernova-cjk-onnx, https://huggingface.co/collections/PaddlePaddle/pp-ocrv6"
 
     val models = listOf(
         OnnxOfficialModel(
@@ -615,6 +615,35 @@ object OnnxOfficialModelCatalog {
             description = "CharSpot character-spotting OCR for whole Japanese manga text blocks (8-bit, ARM64-optimized).",
         ),
         OnnxOfficialModel(
+            id = "hayai_ocr_v27_cjk_int4",
+            title = "Hayai OCR v2.7 CJK (INT4)",
+            version = "cjk-5d593a85-int4",
+            category = OnnxModelCategory.OCR_RECOGNIZER,
+            files = listOf(
+                OnnxModelFile(
+                    fileName = "hayai_prefill_int4.onnx",
+                    downloadUrl = HAYAI_CJK_BASE_URL + "hayai_prefill_int4.onnx",
+                    sha256 = "86e863a99a70ca8360a1e20864d361bfb7ba0c1e6c758c8f16b9c2fdc45e2d81",
+                ),
+                OnnxModelFile(
+                    fileName = "hayai_decode_int4.onnx",
+                    downloadUrl = HAYAI_CJK_BASE_URL + "hayai_decode_int4.onnx",
+                    sha256 = "682bc8ff4783ee23f74f3c4406c03b62dcd073dd8fbe2c1a26cbf9b1e1b0e91d",
+                ),
+                OnnxModelFile(
+                    fileName = "pos_embedding.npy",
+                    downloadUrl = HAYAI_CJK_BASE_URL + "pos_embedding.npy",
+                    sha256 = "870ccee504752934e0d41b2204ed358156e0c27ce18f10fe89fec4d865b48262",
+                ),
+                OnnxModelFile(
+                    fileName = "tokenizer.json",
+                    downloadUrl = HAYAI_CJK_BASE_URL + "tokenizer.json",
+                    sha256 = "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13",
+                ),
+            ),
+            description = "Hayai OCR for whole English, Korean, Japanese and Chinese comic text blocks (INT4, 127 MB).",
+        ),
+        OnnxOfficialModel(
             id = "hayai_ocr_v27_zh_int4",
             title = "Hayai OCR v2.7 ZH (INT4)",
             version = "zh-19eb33e5-int4",
@@ -706,6 +735,10 @@ object OnnxOfficialModelCatalog {
     private const val HY_MT3_BASE_URL =
         "https://huggingface.co/skywood/realtrans-hy-mt3-1.8b-onnx-cpu/resolve/" +
             "e8a4aa5bf32d07302f624e46dfa04ead6474a7ba/int4/"
+
+    private const val HAYAI_CJK_BASE_URL =
+        "https://huggingface.co/perennialtech/hayai-ocr-v2.7-supernova-cjk-onnx/resolve/" +
+            "5d593a85446556e7d4ccde7bc53263083ffa3a12/"
 
     private const val HAYAI_BASE_URL =
         "https://huggingface.co/Skepsun/hayai-ocr-v2.7-supernova-zh-onnx/resolve/" +

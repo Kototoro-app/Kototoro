@@ -28,6 +28,7 @@ private val MODELSCOPE_COPY_IDS = setOf(
     "manga_default_det_20241225_onnx",
     "charspot_v2_small_fast",
     "charspot_base_q8_fast",
+    "hayai_ocr_v27_cjk_int4",
     "hayai_ocr_v27_zh_int4",
     "manga_48px_ctc_onnx",
     "realcugan_ncnn_2x_conservative",

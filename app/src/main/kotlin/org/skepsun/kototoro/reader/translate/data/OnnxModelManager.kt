@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -80,6 +81,18 @@ class OnnxModelManager @Inject constructor(
     suspend fun ensureModelReady(
         model: OnnxOfficialModel,
         onProgress: ((DownloadProgress) -> Unit)? = null,
+    ): String {
+        // An installed model stays usable while another one is being downloaded.
+        val installed = withContext(Dispatchers.IO) {
+            val dir = getModelDir(model.id)
+            dir.takeIf { isInstalledVersion(File(it, INSTALLED_MARKER), model, it) }
+        }
+        return installed?.absolutePath ?: installModel(model, onProgress)
+    }
+
+    private suspend fun installModel(
+        model: OnnxOfficialModel,
+        onProgress: ((DownloadProgress) -> Unit)?,
     ): String = mutex.withLock {
         val modelId = model.id
         val modelDir = getModelDir(modelId)
