@@ -124,7 +124,14 @@ class LibraryBackup(
         output.endSection()
     }
 
-    suspend fun restore(archive: LibraryBackupInput): Int = database.useWriterConnection { connection ->
+    /**
+     * Merges [archive] into the library, all of it or nothing. [keepsLocal] is for one that is not the latest word: what
+     * has no time of its own that would tell which side is newer (bookmarks, source states, repositories) is only added.
+     */
+    suspend fun restore(
+        archive: LibraryBackupInput,
+        keepsLocal: Boolean = false,
+    ): Int = database.useWriterConnection { connection ->
         connection.immediateTransaction {
             var restored = 0
             val anchors = hashSetOf<Long>()
@@ -225,6 +232,7 @@ class LibraryBackup(
                     val remappedPageId = if (raw.pageId == raw.chapterId) remappedChapterId else raw.pageId
                     val remote = raw.copy(pageId = remappedPageId, chapterId = remappedChapterId)
                     val local = database.getBookmarksDao().find(remote.mangaId, remote.pageId)
+                    if (local != null && keepsLocal) continue
                     val remoteIsLegacy = MihonModelRules.isLegacyChapterIdShape(remote.chapterId)
                     val localIsLegacy = local != null && MihonModelRules.isLegacyChapterIdShape(local.chapterId)
                     val isRekeyedLegacyMatch = local != null &&
@@ -280,7 +288,9 @@ class LibraryBackup(
                 if (anchor in anchors) statistic(it.toStatsEntity().copy(mangaId = anchor))
             }
             archive.rows(BackupSection.SOURCES, SourceBackup.serializer()) {
-                database.getSourcesDao().upsert(it.toEntity()); restored++
+                if (keepsLocal) database.getSourcesDao().insertIfAbsent(listOf(it.toEntity()))
+                else database.getSourcesDao().upsert(it.toEntity())
+                restored++
             }
             archive.rows(BackupSection.SOURCE_ORIGINS, SourceOriginBackup.serializer()) {
                 require(it.sourceKey.isNotBlank()) { localizeError("备份来源分组无效") }
@@ -290,7 +300,10 @@ class LibraryBackup(
             }
             archive.rows(BackupSection.EXTENSION_REPOS, ExtensionRepoBackup.serializer()) {
                 require(it.baseUrl.isNotBlank()) { localizeError("备份扩展仓库地址无效") }
-                database.getExternalExtensionRepoDao().upsert(it.toEntity()); restored++
+                val repo = it.toEntity()
+                val dao = database.getExternalExtensionRepoDao()
+                if (!keepsLocal || dao.get(repo.type, repo.baseUrl) == null) dao.upsert(repo)
+                restored++
             }
             // Rows of works the archive does not carry are skipped rather than failing the whole merge.
             archive.rows(BackupSection.TRACKS, TrackBackup.serializer()) {

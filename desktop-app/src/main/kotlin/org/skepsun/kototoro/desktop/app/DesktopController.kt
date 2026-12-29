@@ -111,6 +111,7 @@ private const val NEXT_CHAPTER_PAGES = 2
 private const val DETAILS_CACHE_TTL_MILLIS = 10L * 60 * 1000
 /** After a failed automatic upload, how long the timer waits before it tries the same server again. */
 private const val AUTO_BACKUP_RETRY_MILLIS = 10L * 60 * 1000
+private const val AUTO_BACKUP_PAUSED_MILLIS = 60L * 60 * 1000
 /** The total image budget lives in the settings store Android keeps for Windows-only storage choices. */
 private const val IMAGE_BUDGET = "image_budget_mb"
 /** A sweep lists and stats the whole image directory, so the periodic loop runs it at most this often. */
@@ -604,7 +605,7 @@ class DesktopController(
     private val mutableDownloadSelection = MutableStateFlow<Set<String>>(emptySet())
     internal val downloadSelection = mutableDownloadSelection.asStateFlow()
     private val backups = DesktopLibraryBackup(session.storage.database,
-        DesktopExtensionBackupBridge(session, ::onExtensionsRestored, ::applySourceOrder))
+        DesktopExtensionBackupBridge(session, ::onExtensionsRestored, ::applySourceOrder, installLock))
     /** What the last restore did to the installed extensions, for the message after it. */
     @Volatile private var extensionRestore: ExtensionRestoreSummary? = null
     private val mutableBackupPreview = MutableStateFlow<DesktopBackupArchive?>(null)
@@ -3915,7 +3916,12 @@ class DesktopController(
         require(mutableBackupPreview.value === preview) { desktopText("backups.expired") }
         mutableBackupPreview.value = null
         extensionRestore = null
-        val processed = preview.use { backups.restore(it) }
+        val wasPaused = webDavUi.value.problem != null
+        val processed = preview.use { webDav.restore(it) }
+        if (wasPaused && webDavUi.value.problem == null) {
+            startAutoBackup()
+            startAutoRestore()
+        }
         val extensions = extensionRestore
         mutableState.update { it.copy(items = emptyList(), content = null,
             message = desktopText("backups.merged", processed) + (extensions?.takeIf { it.installed > 0 || it.failed.isNotEmpty() }
@@ -4026,22 +4032,24 @@ class DesktopController(
         autoRestoreJob?.cancel()
         if (googleDriveUi.value.enabled) return
         autoRestoreJob = scope.launch {
-            when (val result = webDav.autoRestore()) {
-                is DesktopAutoRestore.Restored -> {
-                    // The merge wrote rows straight into the library, so the same reload the manual restore uses.
-                    mutableState.update {
-                        it.copy(
-                            items = emptyList(),
-                            content = null,
-                            message = desktopText("webdav.autoRestoredAndUploaded", result.name, result.merged),
-                        )
-                    }
+            onWebDavMerged(webDav.autoRestore())
+        }
+    }
+
+    /** The merge wrote rows straight into the library, maybe while the user is reading: only the lists are reloaded. */
+    private suspend fun onWebDavMerged(result: DesktopAutoRestore) {
+        when (result) {
+            is DesktopAutoRestore.Restored -> {
+                refreshAfterDriveSync()
+                mutableState.update {
+                    it.copy(message = desktopText("webdav.autoMergedAndUploaded", result.names.size, result.merged))
                 }
-                // A failed check already left its message in `webDavUi.error`, where the page shows it.
-                DesktopAutoRestore.Failed, DesktopAutoRestore.Disabled,
-                DesktopAutoRestore.NotDue, DesktopAutoRestore.Nothing,
-                -> Unit
             }
+            // The reason is on the backups page already. Some backups may have been merged before it stopped.
+            DesktopAutoRestore.Failed, DesktopAutoRestore.Paused -> refreshAfterDriveSync()
+            is DesktopAutoRestore.Uploaded, DesktopAutoRestore.Disabled,
+            DesktopAutoRestore.NotDue, DesktopAutoRestore.Nothing,
+            -> Unit
         }
     }
 
@@ -4059,9 +4067,16 @@ class DesktopController(
                     delay(delayMillis)
                     continue
                 }
-                if (webDav.autoBackup() == DesktopAutoBackup.Failed) {
+                when (val result = webDav.autoBackup()) {
                     // A dead server must not turn the timer into a retry loop against it.
-                    delay(AUTO_BACKUP_RETRY_MILLIS)
+                    DesktopAutoBackup.Failed -> delay(AUTO_BACKUP_RETRY_MILLIS)
+                    // Older backups may have been merged. Every look downloads the one that is in the way again.
+                    DesktopAutoBackup.Paused -> {
+                        refreshAfterDriveSync()
+                        delay(AUTO_BACKUP_PAUSED_MILLIS)
+                    }
+                    is DesktopAutoBackup.Merged -> onWebDavMerged(result.result)
+                    else -> Unit
                 }
             }
         }
@@ -4117,12 +4132,7 @@ class DesktopController(
     /** The remote file is downloaded, then previewed through the same archive/merge flow a local file uses. */
     internal fun webDavRestore(file: WebDavBackupFile) = action {
         if (googleDriveUi.value.enabled) return@action
-        val path = webDav.download(file)
-        val preview = try {
-            backups.preview(path)
-        } finally {
-            Files.deleteIfExists(path)
-        }
+        val preview = webDav.preview(file)
         val previous = mutableBackupPreview.value
         mutableBackupPreview.value = preview
         previous?.close()

@@ -31,8 +31,11 @@ interface DesktopExtensionBackup {
     /** The section's JSON array, or null when nothing is installed and the section is left out. */
     suspend fun export(): String?
 
-    /** Installs what [groups] name and this host is missing; failures are the implementation's to report. */
-    suspend fun restore(groups: List<JsonObject>)
+    /**
+     * Installs what [groups] name and this host is missing; failures are the implementation's to report. With
+     * [keepsLocal] the switches and the order of what is here already stay as they are.
+     */
+    suspend fun restore(groups: List<JsonObject>, keepsLocal: Boolean)
 }
 
 /** Library transport over shared backup DTOs and the existing v84 tables; merge never clears local tables. */
@@ -69,13 +72,14 @@ class DesktopLibraryBackup(database: MangaDatabase, private val extensions: Desk
         } finally { Files.deleteIfExists(temporary) }
     }
 
-    suspend fun restore(archive: DesktopBackupArchive): Int = withContext(Dispatchers.IO) {
-        val restored = shared.restore(archive)
+    /** [keepsLocal]: see [LibraryBackup.restore]. */
+    suspend fun restore(archive: DesktopBackupArchive, keepsLocal: Boolean = false): Int = withContext(Dispatchers.IO) {
+        val restored = shared.restore(archive, keepsLocal)
         if (extensions != null) {
             val groups = mutableListOf<JsonObject>()
             archive.rows(BackupSection.EXTENSION_GROUPS, JsonObject.serializer()) { groups += it }
             // The library is already merged; a package that cannot be installed must not undo or fail that.
-            if (groups.isNotEmpty()) extensions.restore(groups)
+            if (groups.isNotEmpty()) extensions.restore(groups, keepsLocal)
         }
         restored
     }
