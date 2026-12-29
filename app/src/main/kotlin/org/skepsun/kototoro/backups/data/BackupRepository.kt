@@ -1310,8 +1310,11 @@ class BackupRepository @Inject constructor(
         mode: RestoreMode,
         olderBackups: OlderBackupsMerge?,
     ) {
-        val local = if (mode == RestoreMode.MERGE) getHistoryDao().find(history.mangaId) else null
-        if (local != null) {
+        val local = if (mode == RestoreMode.MERGE) getHistoryDao().findIncludingDeleted(history.mangaId) else null
+        if (local != null && local.deletedAt != 0L) {
+            // Only a later reading undoes a deletion. Old app versions did not give the deleted row a new updatedAt.
+            if (history.updatedAt <= maxOf(local.updatedAt, local.deletedAt)) return
+        } else if (local != null) {
             val winsTie = (olderBackups == null || history.mangaId in olderBackups.history) &&
                 !(
                     MihonModelRules.isLegacyChapterIdShape(history.chapterId) &&

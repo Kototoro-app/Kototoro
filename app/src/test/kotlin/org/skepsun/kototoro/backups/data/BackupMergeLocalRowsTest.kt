@@ -77,7 +77,8 @@ class BackupMergeLocalRowsTest {
         }
     }
     private val historyDao = mockk<HistoryDao>(relaxed = true) {
-        coEvery { find(any()) } answers { history[firstArg()] }
+        coEvery { find(any()) } answers { history[firstArg()]?.takeIf { it.deletedAt == 0L } }
+        coEvery { findIncludingDeleted(any()) } answers { history[firstArg()] }
         coEvery { upsertSync(any()) } answers {
             firstArg<HistoryEntity>().let { history[it.mangaId] = it }
             true
@@ -277,6 +278,58 @@ class BackupMergeLocalRowsTest {
             assertEquals("Local tag", tags.getValue(3L).title)
             assertEquals(true, favourites.getValue(MISSING to 1L).isPinned)
         }
+    }
+
+    @Test
+    fun `history deleted here stays deleted unless it was read later elsewhere`() = runTest {
+        assertOnlyLaterReadingRestores(history.getValue(WORK).copy(updatedAt = 20L, deletedAt = 20L))
+    }
+
+    /** App versions before 1.3.14 left the time of the last reading, which their backups have as well. */
+    @Test
+    fun `history deleted by an old app version stays deleted too`() = runTest {
+        assertOnlyLaterReadingRestores(history.getValue(WORK).copy(updatedAt = 10L, deletedAt = 20L))
+    }
+
+    @Test
+    fun `a deletion in an old format only removes history that was not read since`() = runTest {
+        val read = history.getValue(WORK)
+        for (isOlder in listOf(false, true)) {
+            history[WORK] = read
+            mergeOldFormat(updatedAt = 9L, deletedAt = 9L, older = OlderBackupsMerge().takeIf { isOlder })
+            assertEquals(read, history[WORK])
+            mergeOldFormat(updatedAt = 11L, deletedAt = 11L, older = OlderBackupsMerge().takeIf { isOlder })
+            assertEquals(11L, history.getValue(WORK).deletedAt)
+        }
+    }
+
+    @Test
+    fun `replacing the library brings back history that was deleted here`() = runTest {
+        history[WORK] = history.getValue(WORK).copy(updatedAt = 20L, deletedAt = 20L)
+        merge(read(work(WORK, ""), 3, 10L), mode = RestoreMode.SNAPSHOT_REPLACE)
+        assertEquals(0L, history.getValue(WORK).deletedAt)
+    }
+
+    private suspend fun assertOnlyLaterReadingRestores(deleted: HistoryEntity) {
+        for (isOlder in listOf(false, true)) for (isOldFormat in listOf(false, true)) {
+            for (time in listOf(9L, 10L, 15L, 20L, 21L)) {
+                history[WORK] = deleted
+                val older = OlderBackupsMerge().takeIf { isOlder }
+                if (isOldFormat) mergeOldFormat(time, older) else merge(read(work(WORK, ""), 3, time), older = older)
+                val expected = if (time > 20L) deleted.copy(updatedAt = time, deletedAt = 0L, page = 3) else deleted
+                assertEquals(expected, history.getValue(WORK).copy(chaptersCount = deleted.chaptersCount))
+            }
+        }
+    }
+
+    private suspend fun mergeOldFormat(updatedAt: Long, older: OlderBackupsMerge?, deletedAt: Long = 0L) {
+        val result = restore(
+            older,
+            BackupSection.WORK_HISTORY to """[{"entity_id":1,"anchor_manga_id":$WORK,"created_at":1,
+                "updated_at":$updatedAt,"chapter_id":5,"page":3,"scroll":0.0,"percent":0.5,
+                "deleted_at":$deletedAt,"chapters":1}]""",
+        )
+        assertEquals(emptyList<Throwable>(), result.failures)
     }
 
     private suspend fun mergeTracked(work: ContentBackup, older: OlderBackupsMerge) {
