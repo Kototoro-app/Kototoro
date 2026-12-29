@@ -438,58 +438,61 @@ class AppRouter(
 
     fun openReader(intent: ReaderIntent, anchor: View? = null) {
         val activityIntent = intent.intent
-        // Intercept video sources when ReaderIntent carries a Content extra and route accordingly
-        runCatching {
-            val parcelable = activityIntent.getParcelableExtraCompat<ParcelableContent>(KEY_MANGA)
-            val manga = parcelable?.manga ?: run {
-                val contentIntent = ContentIntent(activityIntent)
-                val mangaId = contentIntent.mangaId
-                if (mangaId != ContentIntent.ID_NONE) {
-                    kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                        contentDataRepository.findDisplayContentById(mangaId, withChapters = false)
-                            ?: contentDataRepository.findContentById(mangaId, withChapters = false)
-                    }
-                } else null
-            }
-            if (manga != null) {
-                // 瀵硅棰戝唴瀹瑰拰EPUB鍐呭锛氫紶?ReaderState锛屼紭鍏堜娇鐢ㄥ巻鍙茶褰曚腑鐨勭姸?
-                val source = manga.source.unwrap()
-                val history = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
+        // Pure is manga-only: avoid main-thread blocking DB lookup for novel/video routing.
+        if (!EditionProfile.isPure) {
+            // Intercept video sources when ReaderIntent carries a Content extra and route accordingly
+            runCatching {
+                val parcelable = activityIntent.getParcelableExtraCompat<ParcelableContent>(KEY_MANGA)
+                val manga = parcelable?.manga ?: run {
+                    val contentIntent = ContentIntent(activityIntent)
+                    val mangaId = contentIntent.mangaId
+                    if (mangaId != ContentIntent.ID_NONE) {
+                        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                            contentDataRepository.findDisplayContentById(mangaId, withChapters = false)
+                                ?: contentDataRepository.findContentById(mangaId, withChapters = false)
+                        }
+                    } else null
+                }
+                if (manga != null) {
+                    // 瀵硅棰戝唴瀹瑰拰EPUB鍐呭锛氫紶?ReaderState锛屼紭鍏堜娇鐢ㄥ巻鍙茶褰曚腑鐨勭姸?
+                    val source = manga.source.unwrap()
+                    val history = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
 
-                val contentType = when {
-                    manga.looksLikeLocalVideoContent() -> ContentType.VIDEO
-                    manga.looksLikeLocalNovelContent() -> ContentType.NOVEL
-                    else -> getContentType(source)
-                }
+                    val contentType = when {
+                        manga.looksLikeLocalVideoContent() -> ContentType.VIDEO
+                        manga.looksLikeLocalNovelContent() -> ContentType.NOVEL
+                        else -> getContentType(source)
+                    }
 
-                if (!EditionProfile.isPure && (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL)) {
-                    val state = if (history != null) {
-                        // 浣跨敤鍘嗗彶璁板綍涓殑鐘舵€侊紙鍖呭惈姝ｇ‘鐨勭珷鑺侷D?
-                        history
-                    } else {
-                        // 鍚﹀垯浣跨敤Intent涓惡甯︾殑鐘舵?
-                        activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
+                    if (contentType == ContentType.NOVEL || contentType == ContentType.HENTAI_NOVEL) {
+                        val state = if (history != null) {
+                            // 浣跨敤鍘嗗彶璁板綍涓殑鐘舵€侊紙鍖呭惈姝ｇ‘鐨勭珷鑺侷D?
+                            history
+                        } else {
+                            // 鍚﹀垯浣跨敤Intent涓惡甯︾殑鐘舵?
+                            activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
+                        }
+                        val novelIntent = Intent(contextOrNull() ?: return, NovelReaderActivity::class.java)
+                            .putExtra(KEY_MANGA, ParcelableContent(manga))
+                            .putExtra(KEY_ID, manga.id)
+                        // 浼犻€扲eaderState
+                        if (state != null) {
+                            novelIntent.putExtra(ReaderIntent.EXTRA_STATE, state)
+                        }
+                        startActivity(
+                            prepareImmersiveIntent(novelIntent),
+                            anchor?.let { scaleUpActivityOptionsOf(it) },
+                        )
+                        return
                     }
-                    val novelIntent = Intent(contextOrNull() ?: return, NovelReaderActivity::class.java)
-                        .putExtra(KEY_MANGA, ParcelableContent(manga))
-                        .putExtra(KEY_ID, manga.id)
-                    // 浼犻€扲eaderState
-                    if (state != null) {
-                        novelIntent.putExtra(ReaderIntent.EXTRA_STATE, state)
+                    if (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO) {
+                        val state = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
+                        openVideoContent(manga, anchor, state)
+                        return
                     }
-                    startActivity(
-                        prepareImmersiveIntent(novelIntent),
-                        anchor?.let { scaleUpActivityOptionsOf(it) },
-                    )
-                    return
                 }
-                if (!EditionProfile.isPure && (contentType == ContentType.VIDEO || contentType == ContentType.HENTAI_VIDEO)) {
-                    val state = activityIntent.getParcelableExtraCompat<ReaderState>(ReaderIntent.EXTRA_STATE)
-                    openVideoContent(manga, anchor, state)
-                    return
-                }
-            }
-        }.getOrElse { /* ignore and fallback to reader */ }
+            }.getOrElse { /* ignore and fallback to reader */ }
+        }
         if (settings.isReaderMultiTaskEnabled && activityIntent.data != null) {
             activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
         }

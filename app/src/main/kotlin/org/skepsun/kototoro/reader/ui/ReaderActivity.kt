@@ -1974,14 +1974,14 @@ class ReaderActivity :
 
     private fun dispatchNavigateUp() {
         if (intent.getBooleanExtra(AppRouter.EXTRA_HAS_IN_APP_CALLER, false)) {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
             return
         }
         val upIntent = parentActivityIntent
         if (upIntent != null) {
             if (!navigateUpTo(upIntent)) startActivity(upIntent)
         } else {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
         }
     }
 
@@ -2009,7 +2009,7 @@ class ReaderActivity :
 
     private fun dismissIncognitoModeDialog() {
         pendingIncognitoDialog = null
-        finishAfterTransition()
+        if (EditionProfile.isPure) finish() else finishAfterTransition()
     }
 
     private fun consumeIncognitoMode(isIncognito: Boolean) {

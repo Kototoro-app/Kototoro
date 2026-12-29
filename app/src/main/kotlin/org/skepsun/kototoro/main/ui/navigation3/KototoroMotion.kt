@@ -106,6 +106,11 @@ internal object KototoroMotionCatalog {
     fun glassDetails(motion: GlassDetailsMotion): KototoroMotionPreset =
         if (motion.reduced) reducedReveal else stagedReveal
 
+    val instant: KototoroMotionPreset = preset(
+        enter = { EnterTransition.None togetherWith ExitTransition.None },
+        pop = { EnterTransition.None togetherWith ExitTransition.None },
+    )
+
     private val stagedReveal = preset(enter = ::stationary, pop = ::stationary)
     private val reducedReveal = preset(
         enter = { EnterTransition.None togetherWith ExitTransition.None },

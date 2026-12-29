@@ -300,7 +300,11 @@ fun DetailsScreen(
     }
     val activeColorScheme = rememberAnimatedDetailsColorScheme(
         target = targetColorScheme,
-        animate = editionPolicy.useCoverAdaptiveAccent && !reducedVisualEffects,
+        animate = resolveDetailsColorSchemeAnimationEnabled(
+            useCoverAdaptiveAccent = editionPolicy.useCoverAdaptiveAccent,
+            isPureEdition = editionPolicy.isPureEdition,
+            reducedVisualEffects = reducedVisualEffects,
+        ),
     )
     val contentBlock: @Composable () -> Unit = {
         DetailsScreenContent(
@@ -318,6 +322,7 @@ fun DetailsScreen(
             onActionClick = onActionClick,
             isTemporaryReadOnly = isTemporaryReadOnly,
             precomputedDominantCoverColor = dominantCoverColor,
+            precomputedCoverUrl = rootCoverUrl,
             isCoverAdaptiveTintEnabled = isCoverAdaptiveTintEnabled,
         )
     }
@@ -354,6 +359,7 @@ private fun DetailsScreenContent(
     onActionClick: (DetailsAction) -> Unit = {},
     isTemporaryReadOnly: Boolean = false,
     precomputedDominantCoverColor: Color? = null,
+    precomputedCoverUrl: String? = null,
     isCoverAdaptiveTintEnabled: Boolean = true,
 ) {
     val detailsScreenState = rememberDetailsScreenState()
@@ -1186,10 +1192,15 @@ private fun DetailsScreenContent(
     )
     val routeTransition = LocalNavAnimatedVisibilityScope.current?.transition
     val baseDetailsSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
-    val dominantCoverColor = precomputedDominantCoverColor ?: rememberCoverDominantColor(
-        content = content,
-        coverUrl = currentPanoramaCoverUrl ?: normalizedFallbackCoverUrl,
-    )
+    val desiredDominantCoverUrl = currentPanoramaCoverUrl ?: normalizedFallbackCoverUrl
+    val dominantCoverColor = if (desiredDominantCoverUrl == precomputedCoverUrl) {
+        precomputedDominantCoverColor
+    } else {
+        precomputedDominantCoverColor ?: rememberCoverDominantColor(
+            content = content,
+            coverUrl = desiredDominantCoverUrl,
+        )
+    }
     val isDetailsDark = MaterialTheme.colorScheme.isDarkTheme()
     val isAmoledTheme = LocalAmoledTheme.current
     val targetDetailsBackgroundColor = remember(
@@ -1220,11 +1231,16 @@ private fun DetailsScreenContent(
         increasedContrast = reducedVisualEffects,
         strength = 0.65f,
     )
-    val detailsBackgroundColor by animateColorAsState(
-        targetValue = targetDetailsBackgroundColor,
-        animationSpec = tween(durationMillis = 350),
-        label = "detailsDominantBackgroundColor",
-    )
+    val detailsBackgroundColor = if (editionPolicy.isPureEdition) {
+        targetDetailsBackgroundColor
+    } else {
+        val animated by animateColorAsState(
+            targetValue = targetDetailsBackgroundColor,
+            animationSpec = tween(durationMillis = 350),
+            label = "detailsDominantBackgroundColor",
+        )
+        animated
+    }
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
     // The captured Box already paints the animated page color beneath the panorama.
     val detailsBackgroundBackdrop = if (!editionPolicy.disableLiquidGlassBackdrop && isIosStyle) {
@@ -1359,7 +1375,8 @@ private fun DetailsScreenContent(
                 .then(routeLiquidGlassSourceModifier)
                 .graphicsLayer {
                     // The wide panes and shared cover already have their own layers on both legs.
-                    compositingStrategy = if (reveal == null && !isWideAdaptiveLayout && routeTransition != null &&
+                    compositingStrategy = if (!editionPolicy.isPureEdition &&
+                        reveal == null && !isWideAdaptiveLayout && routeTransition != null &&
                         (routeTransition.currentState != routeTransition.targetState || routeTransition.isRunning)
                     ) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 },
@@ -1457,7 +1474,11 @@ private fun DetailsScreenContent(
                                 },
                                 fadeToBackground = true,
                                 cacheMovingArtwork = isIosStyle && !isWideAdaptiveLayout,
-                                downsampleBlur = isWideAdaptiveLayout || isIosStyle,
+                                downsampleBlur = resolvePanoramaDownsampleBlur(
+                                    isWideAdaptiveLayout = isWideAdaptiveLayout,
+                                    isIosStyle = isIosStyle,
+                                    isPureEdition = editionPolicy.isPureEdition,
+                                ),
                                 maxHeightPx = panoramaMaxHeightPx,
                                 scrollLinkedTranslationYPx = panoramaScrollLinkedTranslationPx,
                                 modifier = Modifier,

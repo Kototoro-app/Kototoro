@@ -641,7 +641,7 @@ internal fun DetailsHeader(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateContentSize()
+                                .then(if (isPureEdition) Modifier else Modifier.animateContentSize())
                                 .tvFocusable(
                                     shape = RoundedCornerShape(8.dp),
                                     enabled = canExpandTitle,
@@ -788,7 +788,7 @@ internal fun DetailsHeader(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateContentSize()
+                            .then(if (isPureEdition) Modifier else Modifier.animateContentSize())
                             .then(
                                 if (canExpandTitle && !isTitleExpanded) {
                                     Modifier

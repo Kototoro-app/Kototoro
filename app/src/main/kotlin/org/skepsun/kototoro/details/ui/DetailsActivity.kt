@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.os.AppShortcutManager
@@ -84,7 +85,7 @@ class DetailsActivity :
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     isEnabled = false
-                    finishAfterTransition()
+                    if (EditionProfile.isPure) finish() else finishAfterTransition()
                 }
             },
         )
@@ -241,7 +242,7 @@ class DetailsActivity :
     private fun onContentRemoved(manga: Content) {
         lifecycleScope.launch {
             snackbarHostState.showSnackbar(getString(R.string._s_deleted_from_local_storage, manga.title))
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
         }
     }
 
