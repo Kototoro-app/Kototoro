@@ -31,6 +31,10 @@ object DesktopAppProbe {
                 DesktopDriveExtensionsProbe.run(args)
                 return
             }
+            if (args[0].startsWith("webdav-sync-")) {
+                DesktopWebDavSyncProbe.run(args)
+                return
+            }
             if (args[0] == "updates") {
                 DesktopUpdatesProbe.run(args)
                 return

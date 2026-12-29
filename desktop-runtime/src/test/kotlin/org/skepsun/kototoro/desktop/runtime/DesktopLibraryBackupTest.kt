@@ -417,7 +417,7 @@ class DesktopLibraryBackupTest {
         )
         val host = object : DesktopExtensionBackup {
             override suspend fun export(): String? = null
-            override suspend fun restore(groups: List<JsonObject>) {
+            override suspend fun restore(groups: List<JsonObject>, keepsLocal: Boolean) {
                 val plan = DesktopExtensionGroups.decode(groups)
                 settings = settings.appliedOrder(plan.enabledOrder, setOf("MIHON_1", "MIHON_9", "MIHON_2"))
             }
@@ -428,6 +428,120 @@ class DesktopLibraryBackupTest {
         }
         assertEquals(listOf("MIHON_9", "MIHON_1"), settings.order)
         assertEquals(DesktopSourceSort.LANGUAGE, settings.sort)
+    }
+
+    @Test
+    fun `a backup that is not the latest word only adds bookmarks sources and repositories`() = runBlocking<Unit> {
+        fun bookmark(page: Long, percent: Float) = """{"manga_id":7,"page_id":$page,"chapter_id":3,"page":2,"scroll":0,
+            |"image_url":"","created_at":10,"percent":$percent}""".trimMargin()
+        fun repo(url: String, name: String) = """{"type":"MIHON","base_url":"$url","name":"$name","short_name":null,
+            |"website":"","signing_key_fingerprint":"$url","created_at":1,"updated_at":1,
+            |"last_success_at":0,"last_error":null,"version":null}""".trimMargin()
+        fun archive(percent: Float, name: String, enabled: Boolean, order: String, vararg extra: Long) = zip(
+            "index" to index,
+            "categories" to categories,
+            "bookmarks" to """[{"manga":${manga(7)},"tags":[],"bookmarks":[
+                |${(longArrayOf(1) + extra).joinToString { bookmark(it, percent) }}]}]""".trimMargin(),
+            "sources" to (longArrayOf(1) + extra).joinToString(",", "[", "]") {
+                """{"source":"S$it","sort_key":1,"used_at":1,"added_in":1,"enabled":$enabled}"""
+            },
+            "extension_repos" to (longArrayOf(1) + extra).joinToString(",", "[", "]") { repo("https://r$it.invalid", name) },
+            "extension_groups" to """[{"schema":2,"id":"a","name":"a","createdAt":9,"repos":[],"packages":[],
+                |"sourceStates":[],"enabledSources":["$order"],"enabledSortStart":1,"enabledSortGaps":[],
+                |"enabledUnsorted":[],"jarPriority":["$order"]}]""".trimMargin(),
+        )
+        val newer = archive(0.8f, "newer", true, "NEW")
+        val older = archive(0.2f, "older", false, "OLD", 2)
+        for (keepsLocal in listOf(true, false)) {
+            val host = ExtensionHost()
+            DesktopRuntime.open(directory.resolve("latest-$keepsLocal")).use { runtime ->
+                val backups = DesktopLibraryBackup(runtime.database, host)
+                backups.preview(newer).use { backups.restore(it) }
+                backups.preview(older).use { backups.restore(it, keepsLocal) }
+
+                val database = runtime.database
+                val bookmarks = database.getBookmarksDao().findByMangaId(7).associate { it.pageId to it.percent }
+                assertEquals(mapOf(1L to if (keepsLocal) 0.8f else 0.2f, 2L to 0.2f), bookmarks)
+                assertEquals(
+                    mapOf("https://r1.invalid" to if (keepsLocal) "newer" else "older", "https://r2.invalid" to "older"),
+                    database.getExternalExtensionRepoDao().getAll().associate { it.baseUrl to it.name },
+                )
+                assertEquals(keepsLocal, database.getSourcesDao().find("S1")?.isEnabled)
+                assertNotNull(database.getSourcesDao().find("S2"))
+                assertEquals(listOf(if (keepsLocal) "NEW" else "OLD"), host.order)
+                assertEquals(listOf(if (keepsLocal) "NEW" else "OLD"), host.priority)
+            }
+        }
+    }
+
+    @Test
+    fun `a backup that is not the latest word keeps the works tags pins and positions that are here`() = runBlocking<Unit> {
+        fun work(id: Long, title: String, tag: String) = manga(id).replace("Android 内容", title).dropLast(1) +
+            ""","tags":[{"id":1,"title":"$tag","key":"shared","source":"s"},{"id":${id + 100},"title":"x","key":"k$id","source":"s"}]}"""
+        fun archive(title: String, tag: String, id: Long, pinned: Boolean, page: Int, updated: Long = 20) = zip(
+            "index" to index,
+            "categories" to categories,
+            "projections" to "[${work(id, title, tag)}]",
+            "favourites" to """[{"manga_id":$id,"category_id":1,"created_at":10,"updated_at":$updated,"pinned":$pinned,
+                |"manga":${work(id, title, tag)}}]""".trimMargin(),
+            "history" to history(id, updated).replace(manga(id), work(id, title, tag)).replace("\"page\":2", "\"page\":$page"),
+            "bookmarks" to """[{"manga":${work(id, title, tag)},"bookmarks":[{"manga_id":$id,"page_id":$id,"chapter_id":3,
+                |"page":2,"scroll":0,"image_url":"","created_at":10,"percent":0.5}]}]""".trimMargin(),
+        )
+        val here = archive("here", "here", 7, true, 5)
+        // The same work under another id, which must still end up on the one that is here.
+        val older = archive("older", "older", 8, false, 1)
+        for (keepsLocal in listOf(true, false)) {
+            DesktopRuntime.open(directory.resolve("works-$keepsLocal")).use { runtime ->
+                val database = runtime.database
+                val backups = DesktopLibraryBackup(database)
+                backups.preview(here).use { backups.restore(it) }
+                backups.preview(older).use { backups.restore(it, keepsLocal) }
+
+                val expected = if (keepsLocal) "here" else "older"
+                val work = requireNotNull(database.getMangaDao().find(7))
+                assertNull(database.getMangaDao().find(8))
+                val shared = database.getTagsDao().findByIds(listOf(1)).single().title
+                val pinned = database.getFavouritesDao().findAllActiveEntries().single().isPinned
+                val page = database.getHistoryDao().findIncludingDeleted(7)?.page
+                assertAll(
+                    { assertEquals(expected, work.manga.title) },
+                    { assertEquals(setOf(1L, if (keepsLocal) 107L else 108L), work.tags.map { it.id }.toSet()) },
+                    { assertEquals(expected, shared) },
+                    { assertEquals(keepsLocal, pinned) },
+                    { assertEquals(if (keepsLocal) 5 else 1, page) },
+                )
+                assertEquals(setOf(7L, 8L), database.getBookmarksDao().findByMangaId(7).map { it.pageId }.toSet())
+            }
+        }
+        DesktopRuntime.open(directory.resolve("works-missing")).use { runtime ->
+            val database = runtime.database
+            val backups = DesktopLibraryBackup(database)
+            backups.preview(older).use { backups.restore(it, keepsLocal = true) }
+            assertEquals(setOf("older", "x"), database.getMangaDao().find(8)?.tags?.map { it.title }?.toSet())
+            // Later changes still arrive from a backup that is not the newest.
+            backups.preview(archive("later", "later", 8, true, 9, updated = 30)).use { backups.restore(it, keepsLocal = true) }
+            assertEquals("older", database.getMangaDao().find(8)?.manga?.title)
+            assertTrue(database.getFavouritesDao().findAllActiveEntries().single().isPinned)
+            assertEquals(9, database.getHistoryDao().findIncludingDeleted(8)?.page)
+            // What cannot belong to the work that is here is refused as always.
+            val collision = zip("index" to index, "projections" to "[${manga(8, "OTHER_SOURCE")}]")
+            backups.preview(collision).use {
+                assertThrows(IllegalArgumentException::class.java) { runBlocking { backups.restore(it, keepsLocal = true) } }
+            }
+        }
+    }
+
+    @Test
+    fun `a new database forgets which backups were merged into the old one`() = runBlocking<Unit> {
+        val root = directory.resolve("replaced")
+        val state = DesktopRuntime.open(root).use { runtime ->
+            Files.writeString(runtime.paths.webDavSyncState, "{}")
+            runtime.paths.webDavSyncState
+        }
+        DesktopRuntime.open(root).use { assertTrue(Files.exists(state)) }
+        Files.delete(root.resolve("kototoro.db"))
+        DesktopRuntime.open(root).use { assertFalse(Files.exists(state)) }
     }
 
     private fun manga(id: Long, name: String = source.name) =
@@ -478,12 +592,12 @@ class DesktopLibraryBackupTest {
             ),
         )
 
-        override suspend fun restore(groups: List<JsonObject>) {
+        override suspend fun restore(groups: List<JsonObject>, keepsLocal: Boolean) {
             val plan = DesktopExtensionGroups.decode(groups)
             for (pkg in plan.packages) packages.putIfAbsent(pkg.pkg, pkg)
             disabled += plan.disabledSources
-            if (plan.enabledOrder.isNotEmpty()) order = plan.enabledOrder.filterNot { it in disabled }
-            if (plan.jarPriority.isNotEmpty()) priority = plan.jarPriority
+            if (!keepsLocal && plan.enabledOrder.isNotEmpty()) order = plan.enabledOrder.filterNot { it in disabled }
+            if (!keepsLocal && plan.jarPriority.isNotEmpty()) priority = plan.jarPriority
             restored = true
         }
     }
