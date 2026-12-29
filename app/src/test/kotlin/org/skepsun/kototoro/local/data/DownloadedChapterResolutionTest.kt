@@ -282,6 +282,69 @@ class DownloadedChapterResolutionTest {
         assertEquals(listOf("file:///tmp/0_Ch_28.cbz"), merged.map { it.url })
     }
 
+    @Test
+    fun `of two chapters with the same number only the downloaded one is replaced`() {
+        val source = ContentSource("TEST_MANGA")
+        // Two groups released chapter 5; the numbers and titles of both are the same.
+        val remote = listOf(1L, 2L, 3L).map {
+            val number = if (it < 3L) 5 else 6
+            sampleChapter(it, source)
+                .copy(title = "Chapter $number", number = number.toFloat(), scanlator = "Group $it")
+        }
+        val manga = sampleContent(42L, "Sample Manga", source, remote)
+        for (index in remote.indices) {
+            // The index of a download also lists the chapters that were not downloaded.
+            val downloaded = remote.toMutableList()
+            downloaded[index] = remote[index].copy(url = "file:///books/5.cbz", source = LocalMangaSource)
+            val local = LocalContent(manga.copy(chapters = downloaded), tempDir, Uri.fromFile(tempDir))
+
+            assertEquals(downloaded, ContentDetails(manga).withLocalContent(local).allChapters)
+        }
+    }
+
+    @Test
+    fun `a download with the old ID of a chapter is not taken by another one with the same number`() {
+        val source = object : ParserContentSource {
+            override val name = "MIHON_6903152116398407246"
+            override val locale = "all"
+            override val contentType = ContentType.MANGA
+        }
+        val seriesUrl = "https://komga.example/api/v1/series/1"
+        val rules = org.skepsun.kototoro.core.source.MihonModelRules
+        val remote = listOf("a", "b").map { book ->
+            val url = "https://komga.example/api/v1/books/$book"
+            val id = rules.chapterId(url, source.name, seriesUrl)
+            ContentChapter(id, "Chapter 5", 5f, 0, url, book, 0L, null, source)
+        }
+        val manga = sampleContent(42L, "Sample Manga", source, remote).copy(url = seriesUrl)
+        val download = remote[1].copy(
+            id = rules.legacyChapterId(remote[1].url, source.name, seriesUrl),
+            url = "file:///books/5.cbz",
+            source = LocalMangaSource,
+        )
+        val local = LocalContent(manga.copy(chapters = listOf(download)), tempDir, Uri.fromFile(tempDir))
+
+        val merged = ContentDetails(manga).withLocalContent(local).allChapters
+
+        assertEquals(listOf(remote[0], download.copy(id = remote[1].id)), merged)
+    }
+
+    @Test
+    fun `a download under an ID the source no longer lists still replaces the chapter with its number`() {
+        val source = ContentSource("TEST_MANGA")
+        val remote = (1L..2L).map { sampleChapter(it, source) }
+        val manga = sampleContent(42L, "Sample Manga", source, remote)
+        val downloads = listOf(
+            sampleChapter(20L, source).copy(title = "Other title", number = 2f, url = "file:///books/2.cbz"),
+            sampleChapter(30L, source).copy(url = "file:///books/30.cbz"),
+        )
+        val local = LocalContent(manga.copy(chapters = downloads), tempDir, Uri.fromFile(tempDir))
+
+        val merged = ContentDetails(manga).withLocalContent(local).allChapters
+
+        assertEquals(listOf(remote[0]) + downloads, merged)
+    }
+
     private fun writeArchive(file: File, entries: Map<String, String>) {
         ZipOutputStream(file.outputStream()).use { zip ->
             for ((path, value) in entries) {

@@ -126,57 +126,36 @@ data class ContentDetails(
             "ContentDetails",
             "mergeChapters: remoteCount=${chapters.size}, localCount=${localChapters.size}, remoteBranches=${chapters.groupBy { it.branch }.mapValues { it.value.size }}, localBranches=${localChapters.groupBy { it.branch }.mapValues { it.value.size }}",
         )
-        val localMap = localChapters.asSequence()
+        val downloads = localChapters.asSequence()
             .filter { it.url.isLocalChapterUrl() }
             .associateByTo(LinkedHashMap(), ContentChapter::id)
-        val remainingLocalChapters = localMap.values.toMutableList()
-        val result = ArrayList<ContentChapter>(chapters.size)
-
-        for (chapter in chapters) {
-            var local = localMap.remove(chapter.id)
-            var matchedByLegacyId = false
-            if (local != null) {
-                remainingLocalChapters.remove(local)
-            } else {
-                val legacyIds = if (localMap.isEmpty()) {
-                    emptySet()
-                } else {
-                    MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)
-                }
-                val legacyMatch = legacyIds.firstNotNullOfOrNull { legacyId -> localMap.remove(legacyId) }
-                if (legacyMatch != null) {
-                    local = legacyMatch
-                    matchedByLegacyId = true
-                    remainingLocalChapters.remove(legacyMatch)
-                } else {
-                    // Fallback: match by number and title
-                    val match = remainingLocalChapters.find {
-                        it.number == chapter.number && it.title == chapter.title
-                    } ?: remainingLocalChapters.find {
-                        it.number == chapter.number && chapter.number > 0f
-                    } ?: remainingLocalChapters.find {
-                        it.title == chapter.title && !it.title.isNullOrBlank()
-                    }
-
-                    if (match != null) {
-                        local = match
-                        remainingLocalChapters.remove(match)
-                        localMap.remove(match.id)
-                    }
-                }
-            }
-            result += if (local != null) {
-                if (matchedByLegacyId) {
-                    local.copy(id = chapter.id, branch = chapter.branch)
-                } else {
-                    local.copy(branch = chapter.branch)
-                }
-            } else {
-                chapter
+        // Every download goes to the chapter with its ID first. Only then are the rest matched by number and title, so
+        // that of two chapters with the same number, one cannot take the download of the other.
+        val matches = arrayOfNulls<ContentChapter>(chapters.size)
+        chapters.forEachIndexed { i, chapter ->
+            matches[i] = downloads.remove(chapter.id)?.copy(branch = chapter.branch)
+        }
+        chapters.forEachIndexed { i, chapter ->
+            if (matches[i] == null && downloads.isNotEmpty()) {
+                matches[i] = MihonModelRules.legacyChapterIds(chapter.url, chapter.source.name, manga.url)
+                    .firstNotNullOfOrNull(downloads::remove)
+                    ?.copy(id = chapter.id, branch = chapter.branch)
             }
         }
-
-        result.addAll(remainingLocalChapters)
+        chapters.forEachIndexed { i, chapter ->
+            if (matches[i] == null && downloads.isNotEmpty()) {
+                val match = downloads.values.find {
+                    it.number == chapter.number && it.title == chapter.title
+                } ?: downloads.values.find {
+                    it.number == chapter.number && chapter.number > 0f
+                } ?: downloads.values.find {
+                    it.title == chapter.title && !it.title.isNullOrBlank()
+                }
+                matches[i] = match?.let { downloads.remove(it.id) }?.copy(branch = chapter.branch)
+            }
+        }
+        val result = chapters.mapIndexedTo(ArrayList(chapters.size)) { i, chapter -> matches[i] ?: chapter }
+        result.addAll(downloads.values)
         val visibleIds = result.mapTo(HashSet(), ContentChapter::id)
         localChapters.filterTo(result) { !it.url.isLocalChapterUrl() && visibleIds.add(it.id) }
         if (BuildConfig.DEBUG) {
