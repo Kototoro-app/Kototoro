@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.parser.kotatsu
 
 import org.koitharu.kotatsu.parsers.model.MangaSource as KTMangaSource
+import org.skepsun.kototoro.core.extensions.PluginMangaSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.model.ContentSource
 
@@ -10,10 +11,17 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 data class KotatsuParserSource(
     val delegate: KTMangaSource,
 ) : ContentSource {
+    /**
+     * The source object the plugin declares, which is also what its parser holds as `source`.
+     * Models handed to a parser must carry this one: parsers compare it with their own source, and a
+     * [PluginMangaSource] never equals it, so a parser that delegates on a mismatch would recurse forever.
+     */
+    internal val parserSource: KTMangaSource
+        get() = (delegate as? PluginMangaSource)?.originalSource ?: delegate
+
     override val name: String = delegate.name
     val title: String = try {
-        val underlying = if (delegate is org.skepsun.kototoro.core.extensions.PluginMangaSource) delegate.originalSource else delegate
-        underlying.javaClass.getMethod("getTitle").invoke(underlying) as? String
+        parserSource.javaClass.getMethod("getTitle").invoke(parserSource) as? String
     } catch (_: Exception) {
         null
     } ?: delegate.name.lowercase().replaceFirstChar { it.uppercase() }

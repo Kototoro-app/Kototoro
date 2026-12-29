@@ -242,13 +242,13 @@ internal fun Content.toKotatsu(source: KotatsuParserSource): KTManga = KTManga(
     rating = rating,
     contentRating = contentRating?.toKotatsu(),
     coverUrl = coverUrl,
-    tags = tags.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.delegate) },
+    tags = tags.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.parserSource) },
     state = state?.toKotatsu(),
     authors = authors,
     largeCoverUrl = largeCoverUrl,
     description = description,
     chapters = chapters?.map { it.toKotatsu(source) },
-    source = source.delegate,
+    source = source.parserSource,
 )
 
 internal fun ContentChapter.toKotatsu(source: KotatsuParserSource): KTMangaChapter = KTMangaChapter(
@@ -260,20 +260,20 @@ internal fun ContentChapter.toKotatsu(source: KotatsuParserSource): KTMangaChapt
     scanlator = scanlator,
     uploadDate = uploadDate,
     branch = branch,
-    source = source.delegate,
+    source = source.parserSource,
 )
 
 internal fun ContentPage.toKotatsu(source: KotatsuParserSource): KTMangaPage = KTMangaPage(
     id = id,
     url = url,
     preview = preview,
-    source = source.delegate,
+    source = source.parserSource,
 )
 
 internal fun ContentListFilter.toKotatsu(source: KotatsuParserSource): KTContentListFilter = KTContentListFilter(
     query = query,
-    tags = tags.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.delegate) },
-    tagsExclude = tagsExclude.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.delegate) },
+    tags = tags.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.parserSource) },
+    tagsExclude = tagsExclude.mapTo(mutableSetOf()) { org.koitharu.kotatsu.parsers.model.MangaTag(it.title, it.key, source.parserSource) },
     locale = locale,
     originalLocale = originalLocale,
     states = states.mapTo(mutableSetOf<org.koitharu.kotatsu.parsers.model.MangaState>()) { it.toKotatsu() },
