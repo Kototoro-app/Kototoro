@@ -36,6 +36,7 @@ import org.skepsun.kototoro.reader.ui.scaling.ReaderUpsamplingMode
 
 data class ReaderSettings(
     val zoomMode: ZoomMode,
+    val isReaderPanBeforePageTurnEnabled: Boolean = true,
     val background: ReaderBackground,
     val colorFilter: ReaderColorFilter?,
     val isReaderOptimizationEnabled: Boolean,
@@ -95,6 +96,7 @@ data class ReaderSettings(
 
     private constructor(settings: AppSettings, colorFilterOverride: ReaderColorFilter?) : this(
         zoomMode = settings.zoomMode,
+        isReaderPanBeforePageTurnEnabled = settings.isReaderPanBeforePageTurnEnabled,
         background = settings.readerBackground,
         colorFilter = colorFilterOverride?.takeUnless { it.isEmpty } ?: settings.readerColorFilter,
         isReaderOptimizationEnabled = settings.isReaderOptimizationEnabled,
@@ -330,6 +332,7 @@ data class ReaderSettings(
 
         private val settingsKeys = scatterSetOf(
             AppSettings.KEY_ZOOM_MODE,
+            AppSettings.KEY_READER_PAN_BEFORE_TURN,
             AppSettings.KEY_READER_BACKGROUND,
             AppSettings.KEY_32BIT_COLOR,
             AppSettings.KEY_READER_OPTIMIZE,

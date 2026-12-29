@@ -449,4 +449,136 @@ class ComposeScenePagedInteractionTest {
         )
         assertEquals(android.graphics.Color.BLACK, blackConfigured)
     }
+
+    @Test
+    fun `resolvePagedReleaseVelocity preserves fast flick velocity and zeroes held-still drags`() {
+        // Fast lift 8ms after last move -> preserves full positive velocity
+        assertEquals(
+            4500f,
+            resolvePagedReleaseVelocity(rawVelocity = 4500f, releaseTimeMs = 108L, lastMoveTimeMs = 100L),
+            0.01f,
+        )
+        // Finger held motionless for 80ms before lift -> suppresses fling velocity
+        assertEquals(
+            0f,
+            resolvePagedReleaseVelocity(rawVelocity = 4500f, releaseTimeMs = 180L, lastMoveTimeMs = 100L),
+            0.01f,
+        )
+        // Non-finite velocity is sanitized to 0
+        assertEquals(
+            0f,
+            resolvePagedReleaseVelocity(rawVelocity = Float.NaN, releaseTimeMs = 105L, lastMoveTimeMs = 100L),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun `didTapMovePastSlop catches single-frame fast swipes on release`() {
+        val start = androidx.compose.ui.geometry.Offset(100f, 500f)
+        assertTrue(
+            didTapMovePastSlop(
+                start = start,
+                current = androidx.compose.ui.geometry.Offset(220f, 505f),
+                touchSlop = 24f,
+            ),
+        )
+        assertEquals(
+            false,
+            didTapMovePastSlop(
+                start = start,
+                current = androidx.compose.ui.geometry.Offset(110f, 510f),
+                touchSlop = 24f,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveTelephotoPanRanges uses top-left viewport coordinates and avoids RTL lockup or LTR skip`() {
+        // Telephoto tx.offset is top-left of scaled content in viewport space: [-(scaled - vp), 0].
+        // Wide spread 2000x1600 in 1000x1600 viewport -> valid tx.offset.x is -1000f..0f.
+        val (rtlRangeX, rtlRangeY) = resolveTelephotoPanRanges(
+            scaledWidth = 2000f,
+            scaledHeight = 1600f,
+            viewportWidth = 1000f,
+            viewportHeight = 1600f,
+            currentOffsetX = -500f,
+            currentOffsetY = 0f,
+        )
+        assertEquals(-1000f, rtlRangeX.start, 0.01f)
+        assertEquals(0f, rtlRangeX.endInclusive, 0.01f)
+        assertEquals(0f, rtlRangeY.start, 0.01f)
+        assertEquals(0f, rtlRangeY.endInclusive, 0.01f)
+
+        // RTL forward from centered (-500) pans to left edge (0f), then next forward returns null (turns page!).
+        val rtlStep1 = org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+            delta = 1,
+            readingDirection = SceneReadingDirection.RIGHT_TO_LEFT,
+            currentOffsetX = -500f,
+            currentOffsetY = 0f,
+            panRangeX = rtlRangeX,
+            panRangeY = rtlRangeY,
+            viewportWidth = 1000f,
+            viewportHeight = 1600f,
+        )
+        assertEquals(org.skepsun.kototoro.reader.core.PagedPanStepTarget(0f, 0f), rtlStep1)
+        assertEquals(
+            null,
+            org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+                delta = 1,
+                readingDirection = SceneReadingDirection.RIGHT_TO_LEFT,
+                currentOffsetX = 0f,
+                currentOffsetY = 0f,
+                panRangeX = rtlRangeX,
+                panRangeY = rtlRangeY,
+                viewportWidth = 1000f,
+                viewportHeight = 1600f,
+            ),
+        )
+
+        // LTR forward from centered (-500) pans to right edge (-1000f) instead of skipping!
+        val ltrStep1 = org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+            delta = 1,
+            readingDirection = SceneReadingDirection.LEFT_TO_RIGHT,
+            currentOffsetX = -500f,
+            currentOffsetY = 0f,
+            panRangeX = rtlRangeX,
+            panRangeY = rtlRangeY,
+            viewportWidth = 1000f,
+            viewportHeight = 1600f,
+        )
+        assertEquals(org.skepsun.kototoro.reader.core.PagedPanStepTarget(-1000f, 0f), ltrStep1)
+
+        // Fit-to-width tall page 1000x3200 in 1000x1600 viewport -> valid tx.offset.y is -1600f..0f.
+        val (_, tallRangeY) = resolveTelephotoPanRanges(
+            scaledWidth = 1000f,
+            scaledHeight = 3200f,
+            viewportWidth = 1000f,
+            viewportHeight = 1600f,
+            currentOffsetX = 0f,
+            currentOffsetY = -800f,
+        )
+        assertEquals(-1600f, tallRangeY.start, 0.01f)
+        assertEquals(0f, tallRangeY.endInclusive, 0.01f)
+    }
+
+    @Test
+    fun `PagedPanTurnHost identity-checked unregister does not clobber newer active page handler`() {
+        var active: ((Int) -> Boolean)? = null
+        val host = PagedPanTurnHost(
+            readingDirection = SceneReadingDirection.RIGHT_TO_LEFT,
+            register = { handler ->
+                active = handler
+                { if (active === handler) active = null }
+            },
+        )
+        val unregisterPage2 = host.register { true }
+        // Simulate backward turn: Page 1 registers BEFORE departing Page 2's onDispose runs.
+        val unregisterPage1 = host.register { false }
+        unregisterPage2()
+        // Page 1's handler must remain intact!
+        assertTrue(active != null)
+        assertEquals(false, active?.invoke(1))
+        unregisterPage1()
+        assertEquals(null, active)
+    }
 }

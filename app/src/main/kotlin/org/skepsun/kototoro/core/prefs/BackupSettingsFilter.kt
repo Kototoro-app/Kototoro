@@ -66,6 +66,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_READER_SPLIT_PAGES,
         AppSettings.KEY_READER_CROP,
         AppSettings.KEY_ZOOM_MODE,
+        AppSettings.KEY_READER_PAN_BEFORE_TURN,
         AppSettings.KEY_READER_FULLSCREEN,
         AppSettings.KEY_READER_ANIMATION,
         AppSettings.KEY_PAGES_PRELOAD,

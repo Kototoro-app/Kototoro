@@ -87,4 +87,32 @@ class PagedDragStateTest {
         drag.dragBy(-400f, 100f, -200f..200f)
         assertEquals(100f, drag.pageOffset)
     }
+
+    @Test
+    fun `opposite-sign fling cancels displacement back to current slot instead of overshooting`() {
+        // Displaced forward (+15% toward next page), then flicked sharply backward: cancels to current slot.
+        assertEquals(
+            2,
+            PagedSnapResolver.resolveTargetSlot(
+                currentSlot = 2,
+                offsetFraction = 0.15f,
+                normalizedVelocity = -2.0f,
+                totalSlots = 5,
+            ),
+        )
+        // Displaced backward (-15% toward previous page), then flicked sharply forward: cancels to current slot.
+        assertEquals(
+            2,
+            PagedSnapResolver.resolveTargetSlot(
+                currentSlot = 2,
+                offsetFraction = -0.15f,
+                normalizedVelocity = 2.0f,
+                totalSlots = 5,
+            ),
+        )
+        // RTL fast left-to-right drag (+150px forward) with corrupted negative velocity still cannot go backward.
+        val rtlDrag = PagedDragState(SceneReadingDirection.RIGHT_TO_LEFT)
+        rtlDrag.dragBy(150f, 0f, 0f..0f)
+        assertEquals(2, rtlDrag.resolveTargetSlot(2, 1200f, -4000f, 5))
+    }
 }

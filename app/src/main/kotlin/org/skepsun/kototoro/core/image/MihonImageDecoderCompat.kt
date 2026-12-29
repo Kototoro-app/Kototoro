@@ -55,6 +55,44 @@ internal object MihonImageDecoderCompat {
         )
     }
 
+    fun probeSize(input: InputStream, uri: String? = null, maxBytes: Long = MAX_PROBE_STREAM_BYTES): Pair<Int, Int>? {
+        val decoder = newInstance(BoundedInputStream(input, maxBytes), uri)
+        return try {
+            val w = decoder.width
+            val h = decoder.height
+            if (w > 0 && h > 0) w to h else null
+        } finally {
+            decoder.recycle()
+        }
+    }
+
+    private const val MAX_PROBE_STREAM_BYTES = 32L * 1024L * 1024L
+
+    private class BoundedInputStream(
+        private val delegate: InputStream,
+        private var remaining: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0L) return -1
+            val b = delegate.read()
+            if (b >= 0) remaining--
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len <= 0) return 0
+            if (remaining <= 0L) return -1
+            val toRead = minOf(len.toLong(), remaining).toInt()
+            val n = delegate.read(b, off, toRead)
+            if (n > 0) remaining -= n.toLong()
+            return n
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+    }
+
     fun decode(input: InputStream, uri: String? = null): Bitmap {
         val decoder = newInstance(input, uri)
         return try {

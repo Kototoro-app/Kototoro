@@ -103,6 +103,16 @@ class ReaderZoomState(
         offsetY = offsetY,
     )
 
+    internal fun panRangeX(): ClosedFloatingPointRange<Float> {
+        val maxOffsetX = ((fittedImageWidth * scale - viewportWidth) / 2f).coerceAtLeast(0f)
+        return -maxOffsetX..maxOffsetX
+    }
+
+    internal fun panRangeY(): ClosedFloatingPointRange<Float> {
+        val maxOffsetY = ((fittedImageHeight * scale - viewportHeight) / 2f).coerceAtLeast(0f)
+        return -maxOffsetY..maxOffsetY
+    }
+
     internal data class Snapshot(
         val scale: Float,
         val offsetX: Float,

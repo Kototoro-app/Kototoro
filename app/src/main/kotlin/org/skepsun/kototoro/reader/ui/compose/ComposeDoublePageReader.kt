@@ -87,6 +87,7 @@ fun ComposeDoublePageReader(
     onPagesChanged: (ReaderPage, ReaderPage) -> Unit,
     requestedPage: Int? = null,
     requestedPageSmooth: Boolean = false,
+    onRegisterPanTurnHandler: ((Int) -> Boolean) -> (() -> Unit) = { {} },
     zoomCommand: ComposeReaderZoomCommand? = null,
     onShowErrorDetails: (Throwable, String?) -> Unit = { _, _ -> },
     onRetryError: (Throwable, retry: () -> Unit) -> Unit = { _, retry -> retry() },
@@ -131,7 +132,11 @@ fun ComposeDoublePageReader(
     val spreadTransforms = remember(displayItems) { mutableStateMapOf<Int, DoublePageTransform>() }
     var spreadZoomJob by remember { mutableStateOf<Job?>(null) }
     var spreadFlingJob by remember { mutableStateOf<Job?>(null) }
+    var spreadPanJob by remember { mutableStateOf<Job?>(null) }
+    var spreadPanTarget by remember { mutableStateOf<Offset?>(null) }
     val spreadGestureScope = rememberCoroutineScope()
+    val currentOnRegisterPanTurnHandler = rememberUpdatedState(onRegisterPanTurnHandler)
+    val currentIsAnimationEnabled = rememberUpdatedState(isAnimationEnabled)
     val context = LocalContext.current
     val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
@@ -147,6 +152,8 @@ fun ComposeDoublePageReader(
         // switching modes cannot compound a previous gesture zoom or keep the pager locked.
         spreadZoomJob?.cancel()
         spreadFlingJob?.cancel()
+        spreadPanJob?.cancel()
+        spreadPanTarget = null
         spreadTransforms.clear()
     }
     val isPagerDragged by pagerState.interactionSource.collectIsDraggedAsState()
@@ -205,6 +212,74 @@ fun ComposeDoublePageReader(
     }
     fun spreadTransform(spreadIndex: Int): DoublePageTransform =
         spreadTransforms[spreadIndex]?.takeIf(DoublePageTransform::isFinite) ?: DoublePageTransform()
+
+    androidx.compose.runtime.DisposableEffect(pagerState, reverseLayout, spreadTransforms) {
+        val readingDirection = if (reverseLayout) {
+            org.skepsun.kototoro.reader.core.SceneReadingDirection.RIGHT_TO_LEFT
+        } else {
+            org.skepsun.kototoro.reader.core.SceneReadingDirection.LEFT_TO_RIGHT
+        }
+        val unregister = currentOnRegisterPanTurnHandler.value { delta ->
+            if (delta == 0 || pagerState.isScrollInProgress) return@value false
+            val viewport = pagerState.layoutInfo.viewportSize
+            if (viewport.width <= 0 || viewport.height <= 0) return@value false
+            val spreadIndex = pagerState.currentPage
+            val current = spreadTransform(spreadIndex)
+            if (current.scale <= 1f) return@value false
+            val maxX = (viewport.width * (current.scale - 1f) / 2f).coerceAtLeast(0f)
+            val maxY = (viewport.height * (current.scale - 1f) / 2f).coerceAtLeast(0f)
+            val base = spreadPanTarget ?: Offset(current.offsetX, current.offsetY)
+            val step = org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+                delta = delta,
+                readingDirection = readingDirection,
+                currentOffsetX = base.x,
+                currentOffsetY = base.y,
+                panRangeX = -maxX..maxX,
+                panRangeY = -maxY..maxY,
+                viewportWidth = viewport.width.toFloat(),
+                viewportHeight = viewport.height.toFloat(),
+            ) ?: return@value false
+            spreadFlingJob?.cancel()
+            spreadPanJob?.cancel()
+            val target = Offset(step.offsetX, step.offsetY)
+            if (currentIsAnimationEnabled.value) {
+                spreadPanTarget = target
+                val startX = current.offsetX
+                val startY = current.offsetY
+                val scale = current.scale
+                spreadPanJob = spreadGestureScope.launch {
+                    try {
+                        animate(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        ) { fraction, _ ->
+                            val bounded = clampSpreadOffset(
+                                scale,
+                                startX + (target.x - startX) * fraction,
+                                startY + (target.y - startY) * fraction,
+                            )
+                            spreadTransforms[spreadIndex] = DoublePageTransform(scale, bounded.x, bounded.y)
+                        }
+                        val bounded = clampSpreadOffset(scale, target.x, target.y)
+                        spreadTransforms[spreadIndex] = DoublePageTransform(scale, bounded.x, bounded.y)
+                    } finally {
+                        if (spreadPanTarget == target) spreadPanTarget = null
+                    }
+                }
+            } else {
+                spreadPanTarget = null
+                val bounded = clampSpreadOffset(current.scale, target.x, target.y)
+                spreadTransforms[spreadIndex] = current.copy(offsetX = bounded.x, offsetY = bounded.y)
+            }
+            true
+        }
+        onDispose {
+            spreadPanJob?.cancel()
+            spreadPanTarget = null
+            unregister()
+        }
+    }
 
     fun applySpreadTransform(
         spreadIndex: Int,

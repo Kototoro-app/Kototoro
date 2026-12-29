@@ -1,11 +1,15 @@
 package org.skepsun.kototoro.reader.ui.compose
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.view.ViewConfiguration
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.generateDecayAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -72,11 +76,13 @@ import org.skepsun.kototoro.reader.core.PagedSlot
 import org.skepsun.kototoro.reader.ui.pager.ReaderAutoBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
@@ -195,6 +201,8 @@ fun ComposeScenePagedReader(
     requestedPage: Int? = null,
     requestedPageSmooth: Boolean = false,
     onPageRequestInterrupted: () -> Unit = {},
+    onRegisterPanTurnHandler: ((Int) -> Boolean) -> (() -> Unit) = { {} },
+    panBeforePageTurnEnabled: Boolean = true,
     zoomCommand: ComposeReaderZoomCommand? = null,
     isZoomEnabled: Boolean = true,
     defaultScale: Float = 1f,
@@ -241,8 +249,22 @@ fun ComposeScenePagedReader(
     }
 
     val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
-    val maxFullDecodePixels = org.skepsun.kototoro.reader.ui.scaling.resolveMaxFullDecodePixels(scalingConfig.downsampling)
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance, maxFullDecodePixels) {
+    val deviceTotalRamBytes = rememberDeviceTotalRamBytes(context)
+    val decodeBudget = remember(scalingConfig.downsampling, deviceTotalRamBytes) {
+        org.skepsun.kototoro.reader.ui.scaling.resolveReaderDecodeBudget(
+            downsamplingMode = scalingConfig.downsampling,
+            deviceTotalRamBytes = deviceTotalRamBytes,
+        )
+    }
+    val adapter = remember(
+        imagePipeline,
+        imageLoader,
+        isCropEnabled,
+        bitmapConfig,
+        isReaderOptimizationEnabled,
+        lodTolerance,
+        decodeBudget,
+    ) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -253,10 +275,13 @@ fun ComposeScenePagedReader(
             bitmapConfig = bitmapConfig,
             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
             decodePlanner = org.skepsun.kototoro.reader.image.DecodePlanner(
+                tilePolicy = org.skepsun.kototoro.reader.image.TilePolicy(
+                    defaultWorkingSetCostBudgetBytes = decodeBudget.workingSetBudgetBytes,
+                ),
                 lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
                     resolutionToleranceFraction = lodTolerance,
                 ),
-                maxFullDecodePixels = maxFullDecodePixels,
+                maxFullDecodePixels = decodeBudget.maxFullDecodePixels,
             ),
             viewportSizeProvider = {
                 IntSize(
@@ -422,13 +447,25 @@ fun ComposeScenePagedReader(
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
     var isZoomGestureActive by remember { mutableStateOf(false) }
     var isZoomAnimating by remember { mutableStateOf(false) }
+    var isCanvasPanning by remember { mutableStateOf(false) }
+    var isCanvasFlinging by remember { mutableStateOf(false) }
+    var isCanvasAnimating by remember { mutableStateOf(false) }
     var canvasFlingJob by remember { mutableStateOf<Job?>(null) }
+    var panAnimationJob by remember { mutableStateOf<Job?>(null) }
+    var panTargetOffset by remember { mutableStateOf<Offset?>(null) }
     // Pointer input is a long-lived coroutine. Keep the jobs behind updated state holders so a
     // gesture that starts after recomposition sees the current animation, not a stale captured job.
     val currentOnPageRequestInterrupted by rememberUpdatedState(onPageRequestInterrupted)
+    val currentOnRegisterPanTurnHandler = rememberUpdatedState(onRegisterPanTurnHandler)
+    val currentPanBeforePageTurnEnabled = rememberUpdatedState(panBeforePageTurnEnabled)
     val currentSnapAnimationJob = rememberUpdatedState(snapAnimationJob)
     val currentZoomAnimationJob = rememberUpdatedState(zoomAnimationJob)
-    val flingDecay = remember { FloatExponentialDecaySpec() }
+    val flingDecay = remember {
+        FloatExponentialDecaySpec(
+            frictionMultiplier = PAGED_CANVAS_FLING_FRICTION,
+            absVelocityThreshold = PAGED_CANVAS_FLING_STOP_VELOCITY_PX_PER_SEC,
+        ).generateDecayAnimationSpec<Float>()
+    }
 
     fun getSlotContentBounds(slotIndex: Int): FloatRect? {
         val currentScene = scene ?: return null
@@ -509,6 +546,8 @@ fun ComposeScenePagedReader(
         snapAnimationJob?.cancel()
         zoomAnimationJob?.cancel()
         canvasFlingJob?.cancel()
+        panAnimationJob?.cancel()
+        panTargetOffset = null
         val currentSlot = (scrollState.offset / primaryExtent.coerceAtLeast(1f)).roundToInt()
             .coerceIn(0, (scene.slotCount - 1).coerceAtLeast(0))
         canvasScale = 1f
@@ -910,6 +949,8 @@ fun ComposeScenePagedReader(
         if (primaryExtent <= 0f || targetSlot < 0 || targetSlot >= currentScene.slotCount) return
         val targetOffset = (targetSlot * primaryExtent).coerceIn(0f, scrollState.maxOffset)
         snapAnimationJob?.cancel()
+        panAnimationJob?.cancel()
+        panTargetOffset = null
         transitionAnchorSlot = (scrollState.offset / primaryExtent).roundToInt()
         saveSlotZoom(zoomedSlotIndex, canvasScale, canvasOffsetX, canvasOffsetY)
         val updateToTargetSlot = {
@@ -952,6 +993,106 @@ fun ComposeScenePagedReader(
         }
     }
 
+    /**
+     * Attempts to pan an overflowing page toward its end (forward) or beginning (backward) before
+     * turning to the adjacent page. Returns true if the page-turn action was consumed by a pan.
+     */
+    fun tryPanBeforePageTurn(
+        delta: Int,
+        currentScene: PagedReaderScene? = scene,
+        pe: Float = primaryExtent,
+    ): Boolean {
+        if (currentScene == null || delta == 0 || pe <= 0f || viewportWidthPx <= 0f || viewportHeightPx <= 0f || currentScene.slotCount <= 0) {
+            return false
+        }
+        if (snapAnimationJob?.isActive == true || scrollState.isDragging || scrollState.isFlinging) {
+            return false
+        }
+        val currentSlot = (scrollState.offset / pe).roundToInt().coerceIn(0, currentScene.slotCount - 1)
+        if (zoomedSlotIndex != currentSlot) {
+            val saved = getSlotZoom(currentSlot)
+            if (saved != null) {
+                val (panX, panY) = getSlotPanRanges(currentSlot, saved.scale)
+                canvasScale = saved.scale
+                canvasOffsetX = saved.offsetX.coerceIn(panX)
+                canvasOffsetY = saved.offsetY.coerceIn(panY)
+            } else {
+                val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
+                canvasScale = 1f
+                canvasOffsetX = initX
+                canvasOffsetY = initY
+            }
+            zoomedSlotIndex = currentSlot
+        }
+        val (panRangeX, panRangeY) = getSlotPanRanges(currentSlot, canvasScale)
+        val base = panTargetOffset ?: Offset(canvasOffsetX, canvasOffsetY)
+        val step = org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+            delta = delta,
+            readingDirection = readingDirection,
+            currentOffsetX = base.x,
+            currentOffsetY = base.y,
+            panRangeX = panRangeX,
+            panRangeY = panRangeY,
+            viewportWidth = viewportWidthPx,
+            viewportHeight = viewportHeightPx,
+        ) ?: return false
+
+        canvasFlingJob?.cancel()
+        panAnimationJob?.cancel()
+        val target = Offset(step.offsetX, step.offsetY)
+        if (shouldAnimate) {
+            panTargetOffset = target
+            val startX = canvasOffsetX
+            val startY = canvasOffsetY
+            panAnimationJob = coroutineScope.launch {
+                val job = currentCoroutineContext().job
+                isCanvasAnimating = true
+                try {
+                    animate(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    ) { fraction, _ ->
+                        canvasOffsetX = startX + (target.x - startX) * fraction
+                        canvasOffsetY = startY + (target.y - startY) * fraction
+                        saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                    }
+                    canvasOffsetX = target.x
+                    canvasOffsetY = target.y
+                    saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                } finally {
+                    if (panAnimationJob === job) {
+                        isCanvasAnimating = false
+                    }
+                    if (panTargetOffset == target) {
+                        panTargetOffset = null
+                    }
+                }
+            }
+        } else {
+            panTargetOffset = null
+            canvasOffsetX = target.x
+            canvasOffsetY = target.y
+            saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+        }
+        return true
+    }
+
+    // Key on the live scene and geometry and pass them explicitly into the handler so Compose
+    // lambda memoization always re-creates the handler once layout produces a non-null scene.
+    DisposableEffect(scene, primaryExtent, scrollState, readingDirection, shouldAnimate, slotZoomMap) {
+        val activeScene = scene
+        val activeExtent = primaryExtent
+        if (activeScene == null || activeExtent <= 0f) {
+            onDispose { }
+        } else {
+            val unregister = currentOnRegisterPanTurnHandler.value { delta ->
+                tryPanBeforePageTurn(delta = delta, currentScene = activeScene, pe = activeExtent)
+            }
+            onDispose { unregister() }
+        }
+    }
+
     // The controller clears a completed request. After a swipe, the same index is a new request.
     LaunchedEffect(requestedPage, scene) {
         if (requestedPage != null && scene != null && primaryExtent > 0f) {
@@ -975,8 +1116,12 @@ fun ComposeScenePagedReader(
         zoomedSlotIndex = currentSlot
         val targetScale = (canvasScale * command.factor).coerceIn(1f, 5f)
         zoomAnimationJob?.cancel()
+        panAnimationJob?.cancel()
+        canvasFlingJob?.cancel()
+        panTargetOffset = null
         if (shouldAnimate) {
             zoomAnimationJob = coroutineScope.launch {
+                val job = currentCoroutineContext().job
                 isZoomAnimating = true
                 try {
                     animate(
@@ -989,11 +1134,17 @@ fun ComposeScenePagedReader(
                             val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
                             canvasOffsetX = initX
                             canvasOffsetY = initY
+                        } else {
+                            val (panX, panY) = getSlotPanRanges(currentSlot, value)
+                            canvasOffsetX = canvasOffsetX.coerceIn(panX)
+                            canvasOffsetY = canvasOffsetY.coerceIn(panY)
                         }
                         saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
                     }
                 } finally {
-                    isZoomAnimating = false
+                    if (zoomAnimationJob === job) {
+                        isZoomAnimating = false
+                    }
                 }
             }
         } else {
@@ -1002,6 +1153,10 @@ fun ComposeScenePagedReader(
                 val (initX, initY) = resolveSlotInitialOffsets(currentSlot)
                 canvasOffsetX = initX
                 canvasOffsetY = initY
+            } else {
+                val (panX, panY) = getSlotPanRanges(currentSlot, targetScale)
+                canvasOffsetX = canvasOffsetX.coerceIn(panX)
+                canvasOffsetY = canvasOffsetY.coerceIn(panY)
             }
             saveSlotZoom(currentSlot, canvasScale, canvasOffsetX, canvasOffsetY)
         }
@@ -1065,6 +1220,8 @@ fun ComposeScenePagedReader(
                         return@awaitEachGesture
                     }
                     canvasFlingJob?.cancel()
+                    panAnimationJob?.cancel()
+                    panTargetOffset = null
                     pullStartDistancePx = 0f
                     pullEndDistancePx = 0f
                     val pe = primaryExtent.coerceAtLeast(1f)
@@ -1186,12 +1343,19 @@ fun ComposeScenePagedReader(
                     var isZoomGesture = false
                     var moved = false
                     var eventTime = down.uptimeMillis
+                    var lastPointerTime = down.uptimeMillis
+                    var lastPageMoveTime = down.uptimeMillis
+                    var lastUpPosition: Offset? = null
 
                     try {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         event.changes.maxByOrNull { it.uptimeMillis }?.let { eventTime = it.uptimeMillis }
                         val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount == 0) {
+                            lastUpPosition = event.changes.firstOrNull { it.id == down.id }?.position
+                                ?: event.changes.firstOrNull()?.position
+                        }
                         if (waitingForTurnInterrupt) {
                             val activeChange = event.changes.firstOrNull { it.pressed }
                             val primaryDistance = activeChange?.let { change ->
@@ -1316,16 +1480,25 @@ fun ComposeScenePagedReader(
                             }
 
                             if (movement.pageDelta != 0f) {
+                                isCanvasPanning = false
                                 // The page the gesture started from anchors cover/curl visuals until
                                 // the release snap settles on its target slot.
                                 transitionAnchorSlot = initialSlot
                                 if (movement.resetVelocity) {
                                     pageVelocityTracker.resetTracking()
-                                    velocityPosition = 0f
+                                    if (lastPointerTime < change.uptimeMillis) {
+                                        val seedTime = maxOf(
+                                            lastPointerTime,
+                                            change.uptimeMillis - PAGED_RELEASE_HOLD_CUTOFF_MS,
+                                        )
+                                        pageVelocityTracker.addPosition(seedTime, Offset.Zero)
+                                    }
+                                    velocityPosition = movement.pageDelta
                                 } else {
                                     velocityPosition += movement.pageDelta
                                 }
                                 pageVelocityTracker.addPosition(change.uptimeMillis, Offset(velocityPosition, 0f))
+                                lastPageMoveTime = change.uptimeMillis
                                 scrollState.isDragging = true
                                 val desiredOffset = startOffset + dragState.pageOffset
                                 val maxScroll = scrollState.maxOffset
@@ -1340,8 +1513,10 @@ fun ComposeScenePagedReader(
                                     handlePull(desiredOffset - maxScroll)
                                 }
                             } else if (isSlotPannable(initialSlot, canvasScale)) {
+                                isCanvasPanning = true
                                 canvasVelocityTracker.addPosition(change.uptimeMillis, change.position)
                             }
+                            lastPointerTime = change.uptimeMillis
 
                             if ((primaryDelta.isFinite() && primaryDelta != 0f) ||
                                 (crossDelta.isFinite() && crossDelta != 0f)
@@ -1352,12 +1527,18 @@ fun ComposeScenePagedReader(
                     } while (event.changes.any { it.pressed })
                     } finally {
                         isZoomGestureActive = false
+                        isCanvasPanning = false
                     }
 
                     val heldTooLong = eventTime - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    val upExceededSlop = lastUpPosition?.let { upPos ->
+                        maxOf(abs(upPos.x - down.position.x), abs(upPos.y - down.position.y)) >
+                            viewConfiguration.touchSlop
+                    } == true
                     if (!turnAnimationInFlight &&
                         !ignoreGesture &&
                         !moved &&
+                        !upExceededSlop &&
                         !heldTooLong &&
                         !isZoomGesture &&
                         dragState.pageOffset == 0f
@@ -1376,13 +1557,19 @@ fun ComposeScenePagedReader(
                         // A takeover can end back at its starting touch position halfway between slots.
                         val needsSettle = moved && scrollState.offset != initialSlot * pe
                         if (dragState.pageOffset != 0f || needsSettle) {
-                            // Include the lift time. Otherwise a short drag held still before release
-                            // keeps its last movement velocity and commits as a fling.
-                            pageVelocityTracker.addPosition(eventTime, Offset(velocityPosition, 0f))
+                            // Never inject a duplicate (eventTime, velocityPosition) plateau sample into
+                            // Compose's LSQ2 VelocityTracker: on a fast 2-move swipe that creates a
+                            // concave peak whose endpoint derivative flips negative and turns backward.
+                            // Instead, suppress fling velocity when the finger dwelled motionless before lift.
+                            val forwardVelocity = resolvePagedReleaseVelocity(
+                                rawVelocity = pageVelocityTracker.calculateVelocity().x,
+                                releaseTimeMs = eventTime,
+                                lastMoveTimeMs = lastPageMoveTime,
+                            )
                             val targetSlot = dragState.resolveTargetSlot(
                                 currentSlot = initialSlot,
                                 pageExtent = pe,
-                                forwardVelocity = pageVelocityTracker.calculateVelocity().x,
+                                forwardVelocity = forwardVelocity,
                                 totalSlots = scene.slotCount,
                             )
                             val targetOffset = (targetSlot * pe).coerceIn(0f, scrollState.maxOffset)
@@ -1425,23 +1612,64 @@ fun ComposeScenePagedReader(
                             }
                         } else if (isSlotPannable(initialSlot, canvasScale)) {
                             val vel = canvasVelocityTracker.calculateVelocity()
-                            if (maxOf(abs(vel.x), abs(vel.y)) >= 50f) {
+                            val (panRangeX, panRangeY) = getSlotPanRanges(initialSlot, canvasScale)
+                            val canFlingX = abs(vel.x) >= PAGED_CANVAS_FLING_MIN_VELOCITY_PX_PER_SEC &&
+                                panRangeX.endInclusive > panRangeX.start + 0.5f &&
+                                ((vel.x < 0f && canvasOffsetX > panRangeX.start + 0.5f) ||
+                                    (vel.x > 0f && canvasOffsetX < panRangeX.endInclusive - 0.5f))
+                            val canFlingY = abs(vel.y) >= PAGED_CANVAS_FLING_MIN_VELOCITY_PX_PER_SEC &&
+                                panRangeY.endInclusive > panRangeY.start + 0.5f &&
+                                ((vel.y < 0f && canvasOffsetY > panRangeY.start + 0.5f) ||
+                                    (vel.y > 0f && canvasOffsetY < panRangeY.endInclusive - 0.5f))
+                            if (canFlingX || canFlingY) {
+                                canvasFlingJob?.cancel()
                                 canvasFlingJob = coroutineScope.launch {
-                                    val (panRangeX, panRangeY) = getSlotPanRanges(initialSlot, canvasScale)
-                                    if (abs(vel.x) >= 50f) {
-                                        launch {
-                                            animateDecay(canvasOffsetX, vel.x, flingDecay) { value, _ ->
-                                                canvasOffsetX = value.coerceIn(panRangeX)
-                                                saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                                    val job = currentCoroutineContext().job
+                                    isCanvasFlinging = true
+                                    try {
+                                        val xJob = if (canFlingX) {
+                                            launch {
+                                                AnimationState(
+                                                    initialValue = canvasOffsetX,
+                                                    initialVelocity = vel.x,
+                                                ).animateDecay(flingDecay) {
+                                                    val clamped = value.coerceIn(panRangeX)
+                                                    canvasOffsetX = clamped
+                                                    saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                                                    if (clamped != value ||
+                                                        abs(velocity) <= PAGED_CANVAS_FLING_STOP_VELOCITY_PX_PER_SEC
+                                                    ) {
+                                                        cancelAnimation()
+                                                    }
+                                                }
                                             }
+                                        } else {
+                                            null
                                         }
-                                    }
-                                    if (abs(vel.y) >= 50f) {
-                                        launch {
-                                            animateDecay(canvasOffsetY, vel.y, flingDecay) { value, _ ->
-                                                canvasOffsetY = value.coerceIn(panRangeY)
-                                                saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                                        val yJob = if (canFlingY) {
+                                            launch {
+                                                AnimationState(
+                                                    initialValue = canvasOffsetY,
+                                                    initialVelocity = vel.y,
+                                                ).animateDecay(flingDecay) {
+                                                    val clamped = value.coerceIn(panRangeY)
+                                                    canvasOffsetY = clamped
+                                                    saveSlotZoom(initialSlot, canvasScale, canvasOffsetX, canvasOffsetY)
+                                                    if (clamped != value ||
+                                                        abs(velocity) <= PAGED_CANVAS_FLING_STOP_VELOCITY_PX_PER_SEC
+                                                    ) {
+                                                        cancelAnimation()
+                                                    }
+                                                }
                                             }
+                                        } else {
+                                            null
+                                        }
+                                        xJob?.join()
+                                        yJob?.join()
+                                    } finally {
+                                        if (canvasFlingJob === job) {
+                                            isCanvasFlinging = false
                                         }
                                     }
                                 }
@@ -1467,14 +1695,45 @@ fun ComposeScenePagedReader(
             pages.firstOrNull { it.readerKey == key }?.let { scene?.slotIndexOf(PageId(it.stableKey)) }
         } ?: -1
 
+        fun canPanCurrentSlot(delta: Int): Boolean {
+            if (!currentPanBeforePageTurnEnabled.value) return false
+            val activeSlot = settledActiveSlot()
+            if (activeSlot < 0 || scene == null || viewportWidthPx <= 0f || viewportHeightPx <= 0f) return false
+            val transform = resolveSlotTransform(activeSlot)
+            val (panX, panY) = getSlotPanRanges(activeSlot, transform.scale)
+            return org.skepsun.kototoro.reader.core.PagedPanStepResolver.resolveNextPanStep(
+                delta = delta,
+                readingDirection = readingDirection,
+                currentOffsetX = transform.offsetX,
+                currentOffsetY = transform.offsetY,
+                panRangeX = panX,
+                panRangeY = panY,
+                viewportWidth = viewportWidthPx,
+                viewportHeight = viewportHeightPx,
+            ) != null
+        }
+
+        val canPanPrevious by remember(scene, sceneRevision, readingDirection, viewportWidthPx, viewportHeightPx) {
+            derivedStateOf { canPanCurrentSlot(-1) }
+        }
+        val canPanNext by remember(scene, sceneRevision, readingDirection, viewportWidthPx, viewportHeightPx) {
+            derivedStateOf { canPanCurrentSlot(1) }
+        }
+
         val viewportActions = SceneReaderViewportActions(
-            canPreviousPage = settledActiveSlot() > 0,
-            canNextPage = scene != null && settledActiveSlot() in 0 until (scene.slotCount - 1),
+            canPreviousPage = settledActiveSlot() > 0 || canPanPrevious,
+            canNextPage = (scene != null && settledActiveSlot() in 0 until (scene.slotCount - 1)) || canPanNext,
             onPreviousPage = {
+                if (currentPanBeforePageTurnEnabled.value && tryPanBeforePageTurn(-1, scene, primaryExtent)) {
+                    return@SceneReaderViewportActions
+                }
                 val slot = settledActiveSlot()
                 if (slot > 0) navigateToSlot(slot - 1, smooth = true)
             },
             onNextPage = {
+                if (currentPanBeforePageTurnEnabled.value && tryPanBeforePageTurn(1, scene, primaryExtent)) {
+                    return@SceneReaderViewportActions
+                }
                 val slot = settledActiveSlot()
                 if (slot in 0 until ((scene?.slotCount ?: 0) - 1)) navigateToSlot(slot + 1, smooth = true)
             },
@@ -1667,7 +1926,10 @@ fun ComposeScenePagedReader(
                                             isInteracting = scrollState.isDragging ||
                                                 scrollState.isFlinging ||
                                                 isZoomGestureActive ||
-                                                isZoomAnimating,
+                                                isZoomAnimating ||
+                                                isCanvasPanning ||
+                                                isCanvasFlinging ||
+                                                isCanvasAnimating,
                                             canvasScale = slotScale,
                                             screenPositionProvider = if (isMirrored) {
                                                 { node: VisibleNode ->
@@ -1945,6 +2207,40 @@ private fun resolveSceneSlotTransition(
     isVertical = readingDirection.isVertical,
     isReversed = readingDirection == SceneReadingDirection.RIGHT_TO_LEFT,
 )
+
+internal const val PAGED_RELEASE_HOLD_CUTOFF_MS = 60L
+internal const val PAGED_CANVAS_FLING_FRICTION = 1.5f
+internal const val PAGED_CANVAS_FLING_MIN_VELOCITY_PX_PER_SEC = 50f
+internal const val PAGED_CANVAS_FLING_STOP_VELOCITY_PX_PER_SEC = 35f
+
+@Composable
+internal fun rememberDeviceTotalRamBytes(context: Context): Long = remember(context) {
+    runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am != null) {
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.totalMem.coerceAtLeast(0L)
+        } else {
+            0L
+        }
+    }.getOrDefault(0L)
+}
+
+/**
+ * Returns the page-turn release velocity, suppressing fling inertia when the finger dwelled
+ * motionless at the lift position for at least [holdCutoffMs].
+ */
+internal fun resolvePagedReleaseVelocity(
+    rawVelocity: Float,
+    releaseTimeMs: Long,
+    lastMoveTimeMs: Long,
+    holdCutoffMs: Long = PAGED_RELEASE_HOLD_CUTOFF_MS,
+): Float {
+    if (!rawVelocity.isFinite()) return 0f
+    val dwellMs = (releaseTimeMs - lastMoveTimeMs).coerceAtLeast(0L)
+    return if (dwellMs >= holdCutoffMs) 0f else rawVelocity
+}
 
 private data class PagedSlotZoom(
     val scale: Float,

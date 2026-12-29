@@ -93,7 +93,8 @@ fun resolveLodResolutionTolerance(downsamplingMode: ReaderDownsamplingMode): Flo
 
 /**
  * Maximum **encoded** source pixel count allowed to keep `sampleSize = 1` (bypassing power-of-two
- * `inSampleSize = 2` pre-decimation) when a custom downsampling filter is active.
+ * `inSampleSize = 2` pre-decimation) when a custom downsampling filter is active on constrained
+ * (or unknown-RAM) devices.
  *
  * `9 MP` (~36 MB ARGB_8888, covering scans up to ~2400×3400–2500×3500) prevents Android's
  * `inSampleSize = 2` from pre-decimating scans before the downsampler runs, while remaining
@@ -101,17 +102,82 @@ fun resolveLodResolutionTolerance(downsamplingMode: ReaderDownsamplingMode): Flo
  */
 const val CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 9_000_000L
 
+/** Default 64 MiB single-bitmap/working-set floor matching [TilePolicy.DEFAULT_WORKING_SET_COST_BUDGET_BYTES]. */
+const val DEFAULT_READER_WORKING_SET_BUDGET_BYTES: Long = 64L * 1024L * 1024L
+
+/**
+ * High-RAM (8 GB+ class) custom-downsampling ceiling: 24 MP, 96 MB as ARGB_8888.
+ *
+ * More RAM must not raise it: a canvas throws on a bitmap above 100 MB up to Android 14 (150 MB later), and the
+ * CPU resampler does not take a source above 24 MP either, so a larger page would crash or gain nothing.
+ */
+const val HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS: Long = 24_000_000L
+
+/** High-RAM (12 GB+ class) working-set memory budget (512 MiB) for custom downsampling. */
+const val HIGH_RAM_READER_WORKING_SET_BUDGET_BYTES: Long = 512L * 1024L * 1024L
+
+private const val GIB_BYTES: Long = 1024L * 1024L * 1024L
+private const val RAM_TIER_6GB_MIN_BYTES: Long = (5.5 * GIB_BYTES).toLong()
+private const val RAM_TIER_8GB_MIN_BYTES: Long = (7.2 * GIB_BYTES).toLong()
+private const val RAM_TIER_12GB_MIN_BYTES: Long = 10L * GIB_BYTES
+
+/**
+ * Resolved decode working-set budget and full-resolution decode pixel cap for the active
+ * downsampling mode and device physical RAM.
+ */
+data class ReaderDecodeBudget(
+    val workingSetBudgetBytes: Long,
+    val maxFullDecodePixels: Long,
+)
+
+/**
+ * Resolves the decode memory budget and full-resolution decode pixel cap for [downsamplingMode]
+ * scaled by [deviceTotalRamBytes] (`ActivityManager.MemoryInfo.totalMem` on Android).
+ *
+ * - [ReaderDownsamplingMode.DEFAULT] preserves the existing 64 MiB / `0L` behavior unchanged.
+ * - Custom downsampling modes (`AREA`, `EWA_ROBIDOUX`, `LANCZOS3`) keep the 64 MiB / 9 MP floor
+ *   on low-RAM or unknown-RAM devices. More RAM raises the working set up to 512 MiB, so that more pages stay
+ *   decoded, but a single page only up to 24 MP (still bounded by the GPU's reported `maxTextureSize`).
+ */
+fun resolveReaderDecodeBudget(
+    downsamplingMode: ReaderDownsamplingMode,
+    deviceTotalRamBytes: Long = 0L,
+): ReaderDecodeBudget = when (downsamplingMode) {
+    ReaderDownsamplingMode.DEFAULT -> ReaderDecodeBudget(
+        workingSetBudgetBytes = DEFAULT_READER_WORKING_SET_BUDGET_BYTES,
+        maxFullDecodePixels = 0L,
+    )
+    ReaderDownsamplingMode.AREA,
+    ReaderDownsamplingMode.EWA_ROBIDOUX,
+    ReaderDownsamplingMode.LANCZOS3,
+    -> when {
+        deviceTotalRamBytes >= RAM_TIER_12GB_MIN_BYTES -> ReaderDecodeBudget(
+            workingSetBudgetBytes = HIGH_RAM_READER_WORKING_SET_BUDGET_BYTES,
+            maxFullDecodePixels = HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS,
+        )
+        deviceTotalRamBytes >= RAM_TIER_8GB_MIN_BYTES -> ReaderDecodeBudget(
+            workingSetBudgetBytes = 256L * 1024L * 1024L,
+            maxFullDecodePixels = HIGH_RAM_CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS,
+        )
+        deviceTotalRamBytes >= RAM_TIER_6GB_MIN_BYTES -> ReaderDecodeBudget(
+            workingSetBudgetBytes = 128L * 1024L * 1024L,
+            maxFullDecodePixels = 16_000_000L,
+        )
+        else -> ReaderDecodeBudget(
+            workingSetBudgetBytes = DEFAULT_READER_WORKING_SET_BUDGET_BYTES,
+            maxFullDecodePixels = CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS,
+        )
+    }
+}
+
 /**
  * Returns the bounded full-resolution decode pixel ceiling for [downsamplingMode], or `0L` when
  * [ReaderDownsamplingMode.DEFAULT] is active so existing LOD behavior remains unchanged.
  */
-fun resolveMaxFullDecodePixels(downsamplingMode: ReaderDownsamplingMode): Long = when (downsamplingMode) {
-    ReaderDownsamplingMode.DEFAULT -> 0L
-    ReaderDownsamplingMode.AREA,
-    ReaderDownsamplingMode.EWA_ROBIDOUX,
-    ReaderDownsamplingMode.LANCZOS3,
-    -> CUSTOM_DOWNSAMPLING_MAX_FULL_DECODE_PIXELS
-}
+fun resolveMaxFullDecodePixels(
+    downsamplingMode: ReaderDownsamplingMode,
+    deviceTotalRamBytes: Long = 0L,
+): Long = resolveReaderDecodeBudget(downsamplingMode, deviceTotalRamBytes).maxFullDecodePixels
 
 /**
  * Resolves the concrete [ReaderResampleFilter] for a `(src, dst)` resize under the user's

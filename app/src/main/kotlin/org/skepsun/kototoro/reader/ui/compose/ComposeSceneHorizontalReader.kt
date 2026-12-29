@@ -188,8 +188,22 @@ fun ComposeSceneHorizontalReader(
     }
 
     val lodTolerance = org.skepsun.kototoro.reader.ui.scaling.resolveLodResolutionTolerance(scalingConfig.downsampling)
-    val maxFullDecodePixels = org.skepsun.kototoro.reader.ui.scaling.resolveMaxFullDecodePixels(scalingConfig.downsampling)
-    val adapter = remember(imagePipeline, imageLoader, isCropEnabled, bitmapConfig, isReaderOptimizationEnabled, lodTolerance, maxFullDecodePixels) {
+    val deviceTotalRamBytes = rememberDeviceTotalRamBytes(context)
+    val decodeBudget = remember(scalingConfig.downsampling, deviceTotalRamBytes) {
+        org.skepsun.kototoro.reader.ui.scaling.resolveReaderDecodeBudget(
+            downsamplingMode = scalingConfig.downsampling,
+            deviceTotalRamBytes = deviceTotalRamBytes,
+        )
+    }
+    val adapter = remember(
+        imagePipeline,
+        imageLoader,
+        isCropEnabled,
+        bitmapConfig,
+        isReaderOptimizationEnabled,
+        lodTolerance,
+        decodeBudget,
+    ) {
         KototoroImagePipelineAdapter(
             context = context,
             composePipeline = imagePipeline,
@@ -200,10 +214,13 @@ fun ComposeSceneHorizontalReader(
             bitmapConfig = bitmapConfig,
             isReaderOptimizationEnabled = isReaderOptimizationEnabled,
             decodePlanner = org.skepsun.kototoro.reader.image.DecodePlanner(
+                tilePolicy = org.skepsun.kototoro.reader.image.TilePolicy(
+                    defaultWorkingSetCostBudgetBytes = decodeBudget.workingSetBudgetBytes,
+                ),
                 lodPolicy = org.skepsun.kototoro.reader.image.ReaderLodPolicy(
                     resolutionToleranceFraction = lodTolerance,
                 ),
-                maxFullDecodePixels = maxFullDecodePixels,
+                maxFullDecodePixels = decodeBudget.maxFullDecodePixels,
             ),
             viewportSizeProvider = {
                 IntSize(
@@ -295,6 +312,7 @@ fun ComposeSceneHorizontalReader(
     val zoomAnimationScope = rememberCoroutineScope()
     var isZoomGestureActive by remember { mutableStateOf(false) }
     var isZoomAnimating by remember { mutableStateOf(false) }
+    var isCanvasFlinging by remember { mutableStateOf(false) }
     val reverseDoubleTapDrag = LocalReverseReaderDoubleTapDrag.current
     val doubleTapSlop = remember(context) {
         ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
@@ -927,6 +945,7 @@ fun ComposeSceneHorizontalReader(
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
                                     val pan = event.calculatePan()
                                     if (pan.x.isFinite() && pan.y.isFinite()) {
+                                        isZoomGestureActive = true
                                         applyCanvasPan(pan, isTransformGesture = false)
                                         event.changes.forEach { it.consume() }
                                         singlePointerTransformed = true
@@ -937,8 +956,17 @@ fun ComposeSceneHorizontalReader(
                             isZoomGestureActive = false
                         }
                         if (shouldFlingAfterTransform(singlePointerTransformed, hadMultiplePointers)) {
+                            zoomFlingJob?.cancel()
                             zoomFlingJob = zoomAnimationScope.launch {
-                                flingCanvas(velocityTracker.calculateVelocity())
+                                val job = kotlin.coroutines.coroutineContext[Job]
+                                isCanvasFlinging = true
+                                try {
+                                    flingCanvas(velocityTracker.calculateVelocity())
+                                } finally {
+                                    if (zoomFlingJob === job) {
+                                        isCanvasFlinging = false
+                                    }
+                                }
                             }
                         }
                     }
@@ -1044,7 +1072,7 @@ fun ComposeSceneHorizontalReader(
                     imageColorFilter = imageColorFilter,
                     scalingConfig = scalingConfig,
                     canvasScale = canvasScale,
-                    isZoomInteracting = isZoomGestureActive || isZoomAnimating,
+                    isZoomInteracting = isZoomGestureActive || isZoomAnimating || isCanvasFlinging,
                     readerAssetProvider = { id ->
                         retainedAssets[id]
                     },

@@ -32,12 +32,19 @@ data class TilePolicy(
 
     /** Default working set resident cost budget in bytes (e.g., 64MB). */
     val defaultWorkingSetCostBudgetBytes: Long = DEFAULT_WORKING_SET_COST_BUDGET_BYTES,
+
+    /**
+     * Largest single bitmap a page may become, however large the working set is. Android's canvas throws when it
+     * draws a software bitmap above 100 MB (150 MB since Android 15), so a larger page has to be sampled or tiled.
+     */
+    val maxSingleBitmapCostBytes: Long = DEFAULT_MAX_SINGLE_BITMAP_COST_BYTES,
 ) {
     init {
         require(preferredTileEdgePx > 0) { "preferredTileEdgePx must be > 0: $preferredTileEdgePx" }
         require(maxDecodedTilePixels > 0) { "maxDecodedTilePixels must be > 0: $maxDecodedTilePixels" }
         require(safetyDimensionLimitPx > 0) { "safetyDimensionLimitPx must be > 0: $safetyDimensionLimitPx" }
         require(defaultWorkingSetCostBudgetBytes > 0) { "defaultWorkingSetCostBudgetBytes must be > 0: $defaultWorkingSetCostBudgetBytes" }
+        require(maxSingleBitmapCostBytes > 0) { "maxSingleBitmapCostBytes must be > 0: $maxSingleBitmapCostBytes" }
     }
 
     companion object {
@@ -45,5 +52,6 @@ data class TilePolicy(
         const val DEFAULT_MAX_DECODED_TILE_PIXELS = 1024 * 1024 // 1,048,576 pixels
         const val DEFAULT_SAFETY_DIMENSION_LIMIT_PX = 8192
         const val DEFAULT_WORKING_SET_COST_BUDGET_BYTES = 64L * 1024L * 1024L // 64 MB
+        const val DEFAULT_MAX_SINGLE_BITMAP_COST_BYTES = 96L * 1024L * 1024L // 96 MB
     }
 }

@@ -103,6 +103,7 @@ class DecodePlanner(
         val promoteToFullSingle = lod.sampleSize > 1 &&
             maxFullDecodePixels > 0L &&
             encodedPixels <= maxFullDecodePixels &&
+            encodedBytes <= tilePolicy.maxSingleBitmapCostBytes &&
             encodedW <= maxDrawableW &&
             encodedH <= maxDrawableH &&
             logicalSize.width <= maxDrawableW &&
@@ -128,7 +129,9 @@ class DecodePlanner(
         // pushes mid-zoom pages with a 54MB decode into the tiled path, and tiles are drawn as many
         // textures every frame: the fit-height page measured 452ms CPU P99 at 1.5x that way, against
         // 7ms when it stays one sampled bitmap. The budget already bounds the sampled case.
-        val fitsInMemory = estimatedSingleBytes <= tilePolicy.defaultWorkingSetCostBudgetBytes
+        // A larger working set holds more pages, not a larger bitmap: the canvas refuses to draw that one.
+        val fitsInMemory = estimatedSingleBytes <=
+            minOf(tilePolicy.defaultWorkingSetCostBudgetBytes, tilePolicy.maxSingleBitmapCostBytes)
 
         if (fitsInHardware && fitsInMemory && !forcedTile) {
             return if (sampleSize == 1) {

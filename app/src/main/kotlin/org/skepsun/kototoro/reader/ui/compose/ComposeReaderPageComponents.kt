@@ -80,7 +80,11 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.prefs.ReaderBackground
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.reader.core.PageId
+import org.skepsun.kototoro.reader.core.PagedPanStepResolver
+import org.skepsun.kototoro.reader.core.SceneReadingDirection
 import org.skepsun.kototoro.reader.core.ZoomMode
+import androidx.compose.runtime.staticCompositionLocalOf
+import me.saket.telephoto.zoomable.ZoomableState
 import org.skepsun.kototoro.core.util.ext.mangaSourceExtra
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.compose.KototoroLoadingIndicator
@@ -612,6 +616,8 @@ internal fun TelephotoCoilReaderImage(
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
     val pageSlot = LocalReaderPageSlot.current
+    val panTurnHost = LocalPagedPanTurnHost.current
+    val panScope = rememberCoroutineScope()
     val currentOnImageSizeResolved by rememberUpdatedState(onImageSizeResolved)
     val currentOnImageError by rememberUpdatedState(onImageError)
     val currentOnZoomedChanged by rememberUpdatedState(onZoomedChanged)
@@ -685,6 +691,28 @@ internal fun TelephotoCoilReaderImage(
     }
     DisposableEffect(uri, pageKey) {
         onDispose { currentOnZoomedChanged(false) }
+    }
+    if (panTurnHost != null && isPageVisible && isZoomEnabled) {
+        val currentIsAnimationEnabled = rememberUpdatedState(isAnimationEnabled)
+        val telephotoPanState = remember(uri, pageKey, zoomableState) { TelephotoPanStepState() }
+        DisposableEffect(panTurnHost, uri, pageKey, zoomableState, viewportSize) {
+            val unregister = panTurnHost.register { delta ->
+                tryPanTelephotoZoomable(
+                    delta = delta,
+                    readingDirection = panTurnHost.readingDirection,
+                    zoomableState = zoomableState,
+                    viewportWidth = viewportSize.width.toFloat(),
+                    viewportHeight = viewportSize.height.toFloat(),
+                    animate = currentIsAnimationEnabled.value,
+                    scope = panScope,
+                    panState = telephotoPanState,
+                )
+            }
+            onDispose {
+                telephotoPanState.cancel()
+                unregister()
+            }
+        }
     }
     val request = remember(
         uri,
@@ -782,6 +810,7 @@ private fun ZoomableReaderImage(
     val metricsStore = LocalReaderPageMetricsStore.current
     val externalScale = LocalReaderExternalScale.current
     val pageSlot = LocalReaderPageSlot.current
+    val panTurnHost = LocalPagedPanTurnHost.current
     val zoomState = rememberSaveable(pageKey, zoomMode, saver = ReaderZoomState.Saver) { ReaderZoomState() }
     var viewportWidth by remember(pageKey) { mutableIntStateOf(0) }
     var viewportHeight by remember(pageKey) { mutableIntStateOf(0) }
@@ -850,6 +879,62 @@ private fun ZoomableReaderImage(
     }
     DisposableEffect(uri, pageKey) {
         onDispose { currentOnZoomedChanged(false) }
+    }
+    if (panTurnHost != null && isPageVisible && isZoomEnabled) {
+        val currentIsAnimationEnabled = rememberUpdatedState(isAnimationEnabled)
+        var pendingPanTarget by remember(uri, pageKey, zoomState) { mutableStateOf<Offset?>(null) }
+        DisposableEffect(panTurnHost, uri, pageKey, zoomState, viewportWidth, viewportHeight) {
+            val unregister = panTurnHost.register { delta ->
+                val baseX = pendingPanTarget?.x ?: zoomState.offsetX
+                val baseY = pendingPanTarget?.y ?: zoomState.offsetY
+                val step = PagedPanStepResolver.resolveNextPanStep(
+                    delta = delta,
+                    readingDirection = panTurnHost.readingDirection,
+                    currentOffsetX = baseX,
+                    currentOffsetY = baseY,
+                    panRangeX = zoomState.panRangeX(),
+                    panRangeY = zoomState.panRangeY(),
+                    viewportWidth = viewportWidth.toFloat(),
+                    viewportHeight = viewportHeight.toFloat(),
+                ) ?: return@register false
+                zoomAnimationJob?.cancel()
+                val target = Offset(step.offsetX, step.offsetY)
+                val startX = zoomState.offsetX
+                val startY = zoomState.offsetY
+                val dx = target.x - startX
+                val dy = target.y - startY
+                if (currentIsAnimationEnabled.value) {
+                    pendingPanTarget = target
+                    var appliedX = 0f
+                    var appliedY = 0f
+                    zoomAnimationJob = zoomAnimationScope.launch {
+                        val job = currentCoroutineContext().job
+                        try {
+                            animate(0f, 1f, animationSpec = tween(200)) { fraction, _ ->
+                                val targetAppliedX = dx * fraction
+                                val targetAppliedY = dy * fraction
+                                zoomState.transform(targetAppliedX - appliedX, targetAppliedY - appliedY, 1f)
+                                appliedX = targetAppliedX
+                                appliedY = targetAppliedY
+                                transformVersion++
+                            }
+                        } finally {
+                            if (pendingPanTarget == target) pendingPanTarget = null
+                            if (zoomAnimationJob === job) zoomAnimationJob = null
+                        }
+                    }
+                } else {
+                    pendingPanTarget = null
+                    zoomState.transform(dx, dy, 1f)
+                    transformVersion++
+                }
+                true
+            }
+            onDispose {
+                pendingPanTarget = null
+                unregister()
+            }
+        }
     }
 
     fun updateGeometry() {
@@ -1005,4 +1090,106 @@ private fun ZoomableReaderImage(
                 },
             ),
     )
+}
+
+internal class PagedPanTurnHost(
+    val readingDirection: SceneReadingDirection,
+    val register: ((Int) -> Boolean) -> (() -> Unit),
+)
+
+internal val LocalPagedPanTurnHost = staticCompositionLocalOf<PagedPanTurnHost?> { null }
+
+internal class TelephotoPanStepState {
+    var job: Job? = null
+    var targetOffset: Offset? = null
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        targetOffset = null
+    }
+}
+
+/**
+ * Resolves valid Telephoto `contentTransformation.offset` pan ranges in viewport coordinates.
+ * Telephoto anchors `tx.offset` at `TransformOrigin(0f, 0f)` (top-left of scaled content in
+ * viewport space), so overflowing axes always span `-(scaled - viewport)..0f` regardless of
+ * `ContentScale` or `Alignment`.
+ */
+internal fun resolveTelephotoPanRanges(
+    scaledWidth: Float,
+    scaledHeight: Float,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    currentOffsetX: Float,
+    currentOffsetY: Float,
+): Pair<ClosedFloatingPointRange<Float>, ClosedFloatingPointRange<Float>> {
+    val panRangeX = if (scaledWidth > viewportWidth) {
+        -(scaledWidth - viewportWidth)..0f
+    } else {
+        currentOffsetX..currentOffsetX
+    }
+    val panRangeY = if (scaledHeight > viewportHeight) {
+        -(scaledHeight - viewportHeight)..0f
+    } else {
+        currentOffsetY..currentOffsetY
+    }
+    return panRangeX to panRangeY
+}
+
+internal fun tryPanTelephotoZoomable(
+    delta: Int,
+    readingDirection: SceneReadingDirection,
+    zoomableState: ZoomableState,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    animate: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    panState: TelephotoPanStepState = TelephotoPanStepState(),
+): Boolean {
+    if (delta == 0 || viewportWidth <= 0f || viewportHeight <= 0f) return false
+    val tx = zoomableState.contentTransformation
+    if (!tx.isSpecified || tx.contentSize.width <= 0f || tx.contentSize.height <= 0f) return false
+    val scaledW = tx.contentSize.width * tx.scale.scaleX
+    val scaledH = tx.contentSize.height * tx.scale.scaleY
+    val base = panState.targetOffset ?: tx.offset
+    val (panRangeX, panRangeY) = resolveTelephotoPanRanges(
+        scaledWidth = scaledW,
+        scaledHeight = scaledH,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        currentOffsetX = base.x,
+        currentOffsetY = base.y,
+    )
+    val step = PagedPanStepResolver.resolveNextPanStep(
+        delta = delta,
+        readingDirection = readingDirection,
+        currentOffsetX = base.x,
+        currentOffsetY = base.y,
+        panRangeX = panRangeX,
+        panRangeY = panRangeY,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+    ) ?: return false
+    val target = Offset(step.offsetX, step.offsetY)
+    val panDelta = Offset(target.x - tx.offset.x, target.y - tx.offset.y)
+    panState.job?.cancel()
+    panState.targetOffset = target
+    panState.job = scope.launch {
+        val job = currentCoroutineContext().job
+        try {
+            zoomableState.panBy(
+                offset = panDelta,
+                animationSpec = if (animate) tween(200) else snap(),
+            )
+        } finally {
+            if (panState.targetOffset == target) {
+                panState.targetOffset = null
+            }
+            if (panState.job === job) {
+                panState.job = null
+            }
+        }
+    }
+    return true
 }
