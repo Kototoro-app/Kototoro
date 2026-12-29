@@ -44,6 +44,8 @@ object PureSettingsPolicy {
         "video_danmaku_cache_clear",
         "tts_cache_clear",
         "sr_cache_clear",
+        "sync_server_address",
+        "about_app_translation",
     )
 
     fun isDestinationAllowed(
