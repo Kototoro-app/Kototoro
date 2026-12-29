@@ -312,7 +312,8 @@ struct GlobalSearchView: View {
                         Button { submit(text) } label: {
                             Label(text, systemImage: "clock.arrow.circlepath").lineLimit(1)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                        .tint(.primary)
                         .contextMenu {
                             Button("删除", systemImage: "trash", role: .destructive) {
                                 storedRecent = recent.filter { $0 != text }.joined(separator: "\n")

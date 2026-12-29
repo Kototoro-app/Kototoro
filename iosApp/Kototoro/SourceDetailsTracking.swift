@@ -676,31 +676,29 @@ struct TrackingWorkLanding: View {
 
     /// Copy the title and the site's score, where a source work has its quick actions. Favourites need a source work.
     private var quickActions: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                Button("复制标题", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    UIPasteboard.general.string = displayed.title
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    copied = true
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .tint(.primary)
-                .task(id: copied) {
-                    guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-                    copied = false
-                }
-                if let score = DetailsSiteScore(displayed) {
-                    let value = score.score.formatted(.number.precision(.fractionLength(1)))
-                    StarScore(value: value)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .glassEffect()
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("评分 \(value)")
-                        .accessibilityIdentifier("tracking.work.score")
-                }
+        HStack(spacing: 8) {
+            Button("复制标题", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                UIPasteboard.general.string = displayed.title
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                copied = true
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .tint(.primary)
+            .task(id: copied) {
+                guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                copied = false
+            }
+            if let score = DetailsSiteScore(displayed) {
+                let value = score.score.formatted(.number.precision(.fractionLength(1)))
+                StarScore(value: value)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color(.secondarySystemFill), in: .capsule)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("评分 \(value)")
+                    .accessibilityIdentifier("tracking.work.score")
             }
         }
     }

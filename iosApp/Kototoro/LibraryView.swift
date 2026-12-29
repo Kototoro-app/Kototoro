@@ -535,11 +535,11 @@ struct LibraryView: View {
             .accessibilityIdentifier("library.filter.chip.\(id)")
     }
 
+    @ViewBuilder
     private func clearFilterButton(prominent: Bool) -> some View {
-        Button("清除筛选") { withAnimation(.snappy) { shelf = LibraryShelfSelection() } }
-            .buttonStyle(.borderedProminent)
-            .tint(prominent ? .accentColor : .secondary)
+        let button = Button("清除筛选") { withAnimation(.snappy) { shelf = LibraryShelfSelection() } }
             .accessibilityIdentifier("library.empty.clearFilter")
+        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
     }
 
     private func clearSearchButton() -> some View {

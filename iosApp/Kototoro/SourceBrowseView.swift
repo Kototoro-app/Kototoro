@@ -457,7 +457,7 @@ struct SourceBrowseView: View {
                     }
                 }
                 Button("重试") { Task { await model.retry() } }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("browse.retry")
             }
             .padding()
@@ -888,7 +888,7 @@ private struct FilterPanelPlaceholder: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        Button("重试") { Task { await retry() } }.buttonStyle(.glassProminent)
+                        Button("重试") { Task { await retry() } }.buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("filter.retry")
                     }
                 } else {

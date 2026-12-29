@@ -848,7 +848,7 @@ struct PageTranslationSettingsView: View {
                     note(PageTranslationOptionControls.spacingNote)
                 }
             }
-            options.resetButton.buttonStyle(.glass)
+            options.resetButton.buttonStyle(.bordered)
         }
         .onChange(of: signature) { onChange() }
     }

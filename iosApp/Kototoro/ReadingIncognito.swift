@@ -127,10 +127,10 @@ struct IncognitoGate<Reader: View>: View {
                 .accessibilityIdentifier("incognito.dontAsk")
             VStack(spacing: 10) {
                 Button { choose(true) } label: { Text("无痕阅读").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
                     .accessibilityIdentifier("incognito.enable")
                 Button { choose(false) } label: { Text("正常阅读").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass).controlSize(.large)
+                    .buttonStyle(.bordered).controlSize(.large)
                     .accessibilityIdentifier("incognito.disable")
                 Button("取消") { dismiss() }
                     .padding(.top, 4)

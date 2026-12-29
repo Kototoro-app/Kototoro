@@ -1387,7 +1387,7 @@ struct NovelReaderView: View {
                         ChallengeVerifyButton(challenge: challenge, runtime: model.runtime,
                                               sourceName: model.content.sourceName) { await model.load() }
                     }
-                    Button("重试") { Task { await model.load() } }.buttonStyle(.glass)
+                    Button("重试") { Task { await model.load() } }.buttonStyle(.bordered)
                 }
                 if !model.isLoading && model.error == nil && model.blocks.isEmpty {
                     ContentUnavailableView("本章没有正文", systemImage: "text.page.slash")

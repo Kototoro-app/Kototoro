@@ -152,7 +152,7 @@ struct SuggestionsView: View {
                     } description: {
                         Text("根据收藏、阅读记录和偏好标签，从已启用的来源寻找作品。")
                     } actions: {
-                        Button("开启推荐") { enabled = true }.buttonStyle(.glassProminent)
+                        Button("开启推荐") { enabled = true }.buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("suggestions.enable")
                     }
                 } else if candidates.filter({ !settings.excludedSources.contains($0.name) &&

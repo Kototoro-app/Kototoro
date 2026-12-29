@@ -1223,33 +1223,31 @@ struct SourceWorkDetailsView: View {
     }
 
     private var primaryPlayRow: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                primaryReadButton(identifier: "details.header.read")
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                if resumeChapter() != nil {
-                    Menu {
-                        if let details = model.details,
-                           let first = model.isVideo ? model.visibleChapters.first : model.chapters.first {
-                            Button(model.isVideo ? "从第一集开始播放" : "从第一章开始阅读") {
-                                openChapter(first, from: details, initialPage: 0)
-                            }
+        HStack(spacing: 10) {
+            primaryReadButton(identifier: "details.header.read")
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+            if resumeChapter() != nil {
+                Menu {
+                    if let details = model.details,
+                       let first = model.isVideo ? model.visibleChapters.first : model.chapters.first {
+                        Button(model.isVideo ? "从第一集开始播放" : "从第一章开始阅读") {
+                            openChapter(first, from: details, initialPage: 0)
                         }
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.body.weight(.semibold))
-                            .frame(minWidth: 24, minHeight: 24)
                     }
-                    .accessibilityLabel("阅读选项")
-                    .accessibilityIdentifier("details.readOptions")
-                    .menuIndicator(.hidden)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .disabled(model.chapters.isEmpty)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 24, minHeight: 24)
                 }
+                .accessibilityLabel("阅读选项")
+                .accessibilityIdentifier("details.readOptions")
+                .menuIndicator(.hidden)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .disabled(model.chapters.isEmpty)
             }
         }
     }
@@ -1300,14 +1298,12 @@ struct SourceWorkDetailsView: View {
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
 
-            GlassEffectContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    favouriteButton
-                    copyTitleButton(shown)
-                    ratingButton(shown)
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
+            HStack(spacing: 10) {
+                favouriteButton
+                copyTitleButton(shown)
+                ratingButton(shown)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
@@ -1379,12 +1375,10 @@ struct SourceWorkDetailsView: View {
                 trackingChip(shown)
 
                 // Quick actions below the source and metadata labels.
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        copyTitleButton(shown)
-                        favouriteButton
-                        ratingButton(shown)
-                    }
+                HStack(spacing: 8) {
+                    copyTitleButton(shown)
+                    favouriteButton
+                    ratingButton(shown)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1462,7 +1456,7 @@ struct SourceWorkDetailsView: View {
             toastMessage = String(localized: "已复制标题")
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .tint(.primary)
     }
@@ -1478,7 +1472,7 @@ struct SourceWorkDetailsView: View {
                 StarScore(value: value)
                     .font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .tint(.primary)
             .accessibilityLabel("评分 \(value)")
@@ -1502,7 +1496,7 @@ struct SourceWorkDetailsView: View {
             else { editingCategories = true }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .tint(isFavourite ? .pink : .primary)
         .accessibilityIdentifier("details.favourite")

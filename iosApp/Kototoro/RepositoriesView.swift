@@ -570,19 +570,19 @@ struct RepositoriesView: View {
                         installOffer = nil
                         showResult()
                         Task { await model.installDirectJar(url) }
-                    }.buttonStyle(.glassProminent)
+                    }.buttonStyle(.borderedProminent)
                 case .saved(_, let key?, let ids):
                     ForEach((model.repositoryRows[key] ?? []).filter { ids.contains($0.id) }) { row in
                         Button("安装 \(row.title)") {
                             installOffer = nil
                             showResult()
                             Task { await model.install(row) }
-                        }.buttonStyle(.glassProminent)
+                        }.buttonStyle(.borderedProminent)
                     }
                 default: EmptyView()
                 }
                 // Native confirmation dialogs may hide the cancel action in an iOS popover.
-                Button("稍后") { installOffer = nil }.buttonStyle(.glass)
+                Button("稍后") { installOffer = nil }.buttonStyle(.bordered)
                     .accessibilityIdentifier("market.installLater")
             }.frame(maxWidth: .infinity)
                 .padding(24)
@@ -804,8 +804,8 @@ struct RepositoriesView: View {
                 FilterEmptyState(title: empty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox",
                                  message: empty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与类型筛选。") {
                     if empty {
-                        Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
-                    } else { Button("清除筛选") { resetFilter() }.buttonStyle(.glass) }
+                        Button("添加仓库") { addingRepository = true }.buttonStyle(.borderedProminent)
+                    } else { Button("清除筛选") { resetFilter() }.buttonStyle(.bordered) }
                 }
                 .listRowBackground(Color.clear)
             }
@@ -822,7 +822,7 @@ struct RepositoriesView: View {
                         Spacer()
                         Button("取消") { model.cancelBatchUpdate() }
                             .font(.caption)
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
                     ProgressView(value: Double(progress.completed), total: Double(progress.total))
@@ -849,7 +849,7 @@ struct RepositoriesView: View {
                             Task { await model.updateAll(Set(updates.map(\.id))) }
                         }
                         .font(.caption.bold())
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                         .accessibilityIdentifier("extension.updateAll")
@@ -1148,7 +1148,7 @@ struct RepositoriesView: View {
             ContentUnavailableView {
                 Label("尚未添加仓库", systemImage: "shippingbox")
             } description: { Text("添加仓库地址，或使用 Repo Hub 中的添加链接。")
-            } actions: { Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent) }
+            } actions: { Button("添加仓库") { addingRepository = true }.buttonStyle(.borderedProminent) }
                 .listRowBackground(Color.clear)
         } else if repositories.isEmpty && sites.isEmpty && books.isEmpty {
             ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
@@ -1546,7 +1546,7 @@ private struct ExtensionRow: View, Equatable {
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             } else {
                 Button(row.stateTitle, action: install)
-                    .buttonStyle(.glass).controlSize(.small).frame(minHeight: 44)
+                    .buttonStyle(.bordered).controlSize(.small).frame(minHeight: 44)
                     .disabled(status.busy || NativeSourceTransport.isFixtureRuntime)
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             }
