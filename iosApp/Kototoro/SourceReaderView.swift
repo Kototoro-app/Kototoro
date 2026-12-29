@@ -1747,7 +1747,7 @@ struct SourceReaderView: View {
                         .hoverEffect(.highlight)
                 }
                 // The title item gets no glass of its own; keep it legible over any page, like the bar's buttons.
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
+                .buttonStyle(.plain).readerGlass(in: .capsule)
                 .accessibilityIdentifier("reader.chapters")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -1890,7 +1890,9 @@ struct SourceReaderView: View {
                 }
             }
         }
-        .overlay(alignment: .top) { ReaderTranslationHost(translator: model.translator) }
+        .overlay(alignment: .bottomLeading) {
+            ReaderTranslationHost(translator: model.translator, showsStatus: !controls)
+        }
         .readerPresence(directories: model.storageDirectories)
         .sheet(isPresented: $showingDownloads, onDismiss: restoreCanvasFocus) { ReaderDownloadsSheet() }
         .sheet(item: $nameReview, onDismiss: restoreCanvasFocus) { review in
@@ -2111,31 +2113,27 @@ struct SourceReaderView: View {
                 if !settings.value.bottomPanels { topChrome }
                 Spacer(minLength: 0)
                 if settings.value.bottomPanels { topChrome }
-                if !floatingActions.isEmpty {
-                    HStack(spacing: 12) {
-                        Spacer()
-                        ForEach(floatingActions, id: \.self) { action in
-                            // Only a switched-on action takes the accent, so the colour reads as its state.
-                            let active = isActive(action)
-                            Button {
-                                if action == "auto" { model.autoScroll.toggle() } else { moreAction(action) }
-                            } label: {
-                                Image(systemName: action == "bookmark" && model.isBookmarked ? "bookmark.fill" : ReaderMorePanel.actionSymbol(action))
-                                    .frame(width: controlDiameter, height: controlDiameter)
-                                    .foregroundStyle(active ? Color.white : Color.primary)
-                                    .contentShape(.hoverEffect, .circle)
-                                    .hoverEffect(.highlight)
-                            }
-                                .buttonStyle(.plain)
-                                .glassEffect(active ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .circle)
-                                .accessibilityLabel(ReaderMorePanel.actionTitle(action))
-                                .accessibilityIdentifier("reader.\(action)")
-                                .accessibilityValue(action == "bookmark" ? (model.isBookmarked ? "已添加" : "未添加") : "")
-                                .accessibilityShowsLargeContentViewer {
-                                    Label(ReaderMorePanel.actionTitle(action),
-                                          systemImage: ReaderMorePanel.actionSymbol(action))
+                ReaderTranslationRow(translator: model.translator, hasActions: !floatingActions.isEmpty) {
+                    if !floatingActions.isEmpty {
+                        HStack(spacing: 0) {
+                            ForEach(floatingActions, id: \.self) { action in
+                                ReaderActionButton(
+                                    symbol: action == "bookmark" && model.isBookmarked
+                                        ? "bookmark.fill" : ReaderMorePanel.actionSymbol(action),
+                                    active: isActive(action)
+                                ) {
+                                    if action == "auto" { model.autoScroll.toggle() } else { moreAction(action) }
                                 }
+                                    .accessibilityLabel(ReaderMorePanel.actionTitle(action))
+                                    .accessibilityIdentifier("reader.\(action)")
+                                    .accessibilityValue(action == "bookmark" ? (model.isBookmarked ? "已添加" : "未添加") : "")
+                                    .accessibilityShowsLargeContentViewer {
+                                        Label(ReaderMorePanel.actionTitle(action),
+                                              systemImage: ReaderMorePanel.actionSymbol(action))
+                                    }
+                            }
                         }
+                        .readerActionBar()
                     }
                 }
                 if let origin = model.returnOrigin {
@@ -2149,7 +2147,7 @@ struct SourceReaderView: View {
                             .hoverEffect(.highlight)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .readerGlass(in: .capsule)
                     .accessibilityLabel("返回第 \(origin.index + 1) 页")
                     .accessibilityIdentifier("reader.returnToOrigin")
                     .disabled(model.isLoadingPages)
@@ -2182,8 +2180,8 @@ struct SourceReaderView: View {
                     .fixedSize()
             }
             .padding(.horizontal, thumbnail == nil ? 12 : 8).padding(.vertical, thumbnail == nil ? 6 : 8)
-            .glassEffect(.regular, in: thumbnail == nil ? AnyShape(Capsule())
-                : AnyShape(RoundedRectangle(cornerRadius: AppShape.card)))
+            .readerGlass(in: thumbnail == nil ? AnyShape(Capsule())
+                : AnyShape(RoundedRectangle(cornerRadius: AppShape.card)), interactive: false)
             // The bubble's bottom stays put above the slider whether or not there is a picture in it.
             .frame(width: 200, height: height, alignment: .bottom)
             .position(x: x, y: -15 - height / 2)
@@ -2251,7 +2249,7 @@ struct SourceReaderView: View {
                 Label(title, systemImage: symbol)
             }
         }
-        .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+        .buttonStyle(ReaderCircleButtonStyle())
         .frame(width: controlDiameter, height: controlDiameter)
         .disabled(target == nil || model.isLoadingPages)
         .accessibilityIdentifier(identifier)
@@ -2304,14 +2302,14 @@ struct SourceReaderView: View {
                     }
                     .sensoryFeedback(.selection, trigger: previewPageIndex) { _, _ in scrubbing }
                 Text("\(model.pages.count)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                    .font(.caption.monospacedDigit()).foregroundStyle(.primary.opacity(0.85)).fixedSize()
                     .accessibilityLabel("总页码")
                     .accessibilityValue("\(model.pages.count)")
                     .accessibilityIdentifier("reader.totalPages")
             }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
-            .glassEffect(.regular, in: .capsule)
+            .readerGlass(in: .capsule, interactive: false)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("reader.progressControl")
             chapterButton("下一章", symbol: "forward.end.fill", direction: 1,
@@ -2378,7 +2376,7 @@ struct SourceReaderView: View {
         } else if settings.value.bottomPanels {
             HStack {
                 Button("返回", systemImage: "chevron.left") { dismiss() }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    .buttonStyle(ReaderCircleButtonStyle())
                     .frame(width: controlDiameter, height: controlDiameter).accessibilityIdentifier("reader.back")
                     .accessibilityShowsLargeContentViewer { Label("返回", systemImage: "chevron.left") }
                 // Wider than the glass container's merge spacing: neighbouring controls must stay separate shapes,
@@ -2390,7 +2388,7 @@ struct SourceReaderView: View {
                         .contentShape(.hoverEffect, .capsule)
                         .hoverEffect(.highlight)
                 }
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
+                .buttonStyle(.plain).readerGlass(in: .capsule)
                 .glassEffectID("chapters", in: chrome).accessibilityIdentifier("reader.chapters")
                 .accessibilityShowsLargeContentViewer { Label(model.chapter.title, systemImage: "list.bullet") }
                 Spacer(minLength: 16)
@@ -2398,7 +2396,7 @@ struct SourceReaderView: View {
                     Image(systemName: "ellipsis").frame(width: controlDiameter, height: controlDiameter)
                         .contentShape(.hoverEffect, .circle)
                         .hoverEffect(.highlight)
-                }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                }.buttonStyle(.plain).readerGlass(in: .circle)
                     .glassEffectID("more", in: chrome).accessibilityIdentifier("reader.more")
                     .accessibilityLabel("更多")
                     .accessibilityShowsLargeContentViewer { Label("更多", systemImage: "ellipsis") }

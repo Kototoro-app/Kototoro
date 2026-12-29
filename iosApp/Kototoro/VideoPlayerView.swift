@@ -876,6 +876,15 @@ final class VideoPlayerModel: ObservableObject {
     }
 }
 
+private extension View {
+    /// Clear glass with a dark plate under the white symbols. Glass alone takes the brightness of the picture: over a
+    /// white scene the symbols kept 1.5:1. The plate brings them to about 4.5:1 there, and hardly shows over a dark one.
+    func playerGlass(in shape: some Shape, interactive: Bool = true) -> some View {
+        background(.black.opacity(ReaderPlate.opacity), in: shape)
+            .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
+    }
+}
+
 /// Shared geometry for the overlay controls. The player bar is two 44 pt rows with 12 pt between them, sitting
 /// 8 pt above the safe-area bottom; subtitles sit 12 pt above that bar, never on top of it.
 enum VideoPlayerLayout {
@@ -1100,9 +1109,10 @@ struct VideoPlayerView: View {
     private var controls: some View {
         GlassEffectContainer(spacing: 8) {
             ZStack {
-                // Lighter than the scrim the flat controls needed: the glass carries most of the
-                // separation now, and a heavy gradient would flatten it back into a dark bar.
-                LinearGradient(colors: [.black.opacity(0.34), .clear, .clear, .black.opacity(0.46)],
+                // The controls carry their own dark plate (`playerGlass`); the picture is dimmed only enough for the
+                // title, which has none, and to set the controls off from a bright scene.
+                LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.25), .black.opacity(0.25),
+                                        .black.opacity(0.55)],
                                startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -1125,12 +1135,12 @@ struct VideoPlayerView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Button("关闭", systemImage: "xmark") { dismiss() }
+            Button("关闭", systemImage: "chevron.backward") { dismiss() }
                 .labelStyle(.iconOnly)
                 .font(.title3.weight(.semibold))
                 .frame(width: controlDiameter, height: controlDiameter)
                 .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: .circle)
+                .playerGlass(in: .circle)
                 .glassEffectID("player.close", in: chrome)
                 .accessibilityIdentifier("player.close")
                 .accessibilityFocused($focusedControl, equals: .close)
@@ -1145,8 +1155,9 @@ struct VideoPlayerView: View {
                             .accessibilityIdentifier("player.offline")
                     }
                 }
-                .font(.caption).foregroundStyle(.white.opacity(0.8))
+                .font(.caption).foregroundStyle(.white.opacity(0.9))
             }
+            .shadow(color: .black.opacity(0.7), radius: 3)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 // A narrow bar keeps episodes, AirPlay and lines direct; notes and PiP share one menu.
@@ -1205,7 +1216,7 @@ struct VideoPlayerView: View {
             }
             .padding(.horizontal, 4)
             .frame(height: controlDiameter)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .playerGlass(in: .capsule)
             .glassEffectID("player.topActions", in: chrome)
             .glassEffectTransition(.matchedGeometry)
         }
@@ -1248,7 +1259,7 @@ struct VideoPlayerView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, VideoPlayerLayout.centerGap)
             circleButton(model.isPlaying ? String(localized: "暂停") : String(localized: "播放"),
-                         model.isPlaying ? "pause.fill" : "play.fill", size: 40, tinted: true) {
+                         model.isPlaying ? "pause.fill" : "play.fill", size: 40) {
                 model.togglePlay()
             }
             .accessibilityIdentifier("player.playPause")
@@ -1270,7 +1281,7 @@ struct VideoPlayerView: View {
     }
 
     /// Circle glass buttons: the diameter follows the glyph but never drops below the 44 pt touch target.
-    private func circleButton(_ title: String, _ icon: String, size: CGFloat, tinted: Bool = false,
+    private func circleButton(_ title: String, _ icon: String, size: CGFloat,
                               action: @escaping () -> Void) -> some View {
         Button { action(); scheduleHide() } label: {
             Image(systemName: icon).font(.system(size: size, weight: .semibold))
@@ -1278,7 +1289,7 @@ struct VideoPlayerView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(tinted ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .circle)
+        .playerGlass(in: .circle)
         .accessibilityLabel(title)
     }
 
@@ -1295,7 +1306,7 @@ struct VideoPlayerView: View {
             .onDisappear { scrub = VideoScrub() }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
-            .glassEffect(.regular, in: .capsule)
+            .playerGlass(in: .capsule, interactive: false)
             .glassEffectID("player.progress", in: chrome)
             HStack(spacing: 10) {
                 if let status = downloadStatus {
@@ -1304,7 +1315,7 @@ struct VideoPlayerView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .frame(height: controlDiameter)
-                        .glassEffect(.regular, in: .capsule)
+                        .playerGlass(in: .capsule, interactive: false)
                 }
                 Spacer(minLength: 0)
                 // Playback preferences (rate + audio/subtitle tracks) grouped into one compact glass capsule.
@@ -1341,7 +1352,7 @@ struct VideoPlayerView: View {
                 }
                 .padding(.horizontal, 4)
                 .frame(height: controlDiameter)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .playerGlass(in: .capsule)
                 .glassEffectID("player.playbackGroup", in: chrome)
                 .glassEffectTransition(.matchedGeometry)
                 // Display & offline actions (aspect fill + rotate + download) grouped into one compact glass capsule.
@@ -1364,7 +1375,7 @@ struct VideoPlayerView: View {
                 }
                 .padding(.horizontal, 4)
                 .frame(height: controlDiameter)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .playerGlass(in: .capsule)
                 .glassEffectID("player.displayGroup", in: chrome)
                 .glassEffectTransition(.matchedGeometry)
             }
@@ -1770,7 +1781,7 @@ private struct VideoProgressRow: View {
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
                 .accessibilityIdentifier("player.scrubber")
                 .accessibilityFocused(focus, equals: .scrubber)
-            Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize().opacity(0.75)
+            Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize()
         }
     }
 }
