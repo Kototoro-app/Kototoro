@@ -229,18 +229,18 @@
         }
       }
     },
-    "下载约 187 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。": {
+    "下载约 138 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download about 187 MB of models to read the text of Chinese, English and Korean comics on this device."
+            "value": "Download about 138 MB of models to read the text of Chinese, English and Korean comics on this device."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "下載約 187 MB 的模型後，在本機識別中文、英文和韓文漫畫的文字。"
+            "value": "下載約 138 MB 的模型後，在本機識別中文、英文和韓文漫畫的文字。"
           }
         }
       }

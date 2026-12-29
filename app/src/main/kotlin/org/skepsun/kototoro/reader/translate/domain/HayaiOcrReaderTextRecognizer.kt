@@ -27,9 +27,18 @@ import javax.inject.Singleton
  * complete blocks, not single lines.
  */
 @Singleton
-class HayaiOcrReaderTextRecognizer @Inject constructor(
+class HayaiOcrReaderTextRecognizer private constructor(
     private val modelManager: OnnxModelManager,
+    private val modelId: String,
 ) : ReaderTextRecognizer {
+
+    @Inject
+    constructor(modelManager: OnnxModelManager) : this(modelManager, MODEL_ID)
+
+    /** Reads with the ZH model, for installations that do not have the current one yet. */
+    internal val former: ReaderTextRecognizer by lazy {
+        HayaiOcrReaderTextRecognizer(modelManager, FORMER_MODEL_ID)
+    }
 
     private class Runtime(
         val prefill: OrtSession,
@@ -84,7 +93,7 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
         runtime?.let { return it }
         return runtimeLock.withLock {
             runtime?.let { return@withLock it }
-            val model = OnnxOfficialModelCatalog.findById(MODEL_ID) ?: return@withLock null
+            val model = OnnxOfficialModelCatalog.findById(modelId) ?: return@withLock null
             val dir = File(modelManager.ensureModelReady(model))
             val files = FILE_NAMES.map { File(dir, it) }
             check(files.all(File::isFile)) { "Incomplete Hayai model in ${dir.absolutePath}" }
@@ -196,7 +205,10 @@ class HayaiOcrReaderTextRecognizer @Inject constructor(
     }
 
     companion object {
-        const val MODEL_ID = "hayai_ocr_v27_zh_int4"
+        const val MODEL_ID = "hayai_ocr_v27_cjk_int4"
+
+        /** Cannot be selected any more, but is used until [MODEL_ID] is installed. */
+        const val FORMER_MODEL_ID = "hayai_ocr_v27_zh_int4"
         private val FILE_NAMES =
             listOf("hayai_prefill_int4.onnx", "hayai_decode_int4.onnx", "pos_embedding.npy", "tokenizer.json")
         private const val INTRA_OP_THREADS = 4

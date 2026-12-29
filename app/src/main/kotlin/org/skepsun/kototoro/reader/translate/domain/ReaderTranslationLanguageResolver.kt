@@ -106,7 +106,11 @@ internal fun resolveAutomaticReaderRecognizerModelId(
         ReaderOcrLanguageGroup.CHINESE,
         ReaderOcrLanguageGroup.ENGLISH,
         ReaderOcrLanguageGroup.KOREAN,
-        -> listOf(HayaiOcrReaderTextRecognizer.MODEL_ID, lineRecognizer)
+        -> listOf(
+            HayaiOcrReaderTextRecognizer.MODEL_ID,
+            HayaiOcrReaderTextRecognizer.FORMER_MODEL_ID,
+            lineRecognizer,
+        )
 
         else -> return lineRecognizer
     }
@@ -134,6 +138,7 @@ internal val wholeBlockRecognizerModelIds = setOf(
     CharSpotOcrReaderTextRecognizer.MODEL_ID,
     CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID,
     HayaiOcrReaderTextRecognizer.MODEL_ID,
+    HayaiOcrReaderTextRecognizer.FORMER_MODEL_ID,
 )
 
 /** Recognizers with their own pipeline. All others run in [PaddleReaderOcrEngine] and read single lines. */

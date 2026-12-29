@@ -994,7 +994,7 @@ struct TranslationSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.translation.hayaiText")
             } footer: {
-                Text("下载约 187 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。")
+                Text("下载约 138 MB 的模型后，在本机识别中文、英文和韩文漫画的文字。")
             }
             Section {
                 PageRecognitionLanguagePicker().accessibilityIdentifier("reader.translation.language")

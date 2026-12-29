@@ -24,6 +24,7 @@ import org.skepsun.kototoro.reader.translate.data.sources
 import org.skepsun.kototoro.reader.translate.domain.BaberuOcrReaderTextRecognizer
 import org.skepsun.kototoro.reader.translate.domain.BubbleReaderTextDetector
 import org.skepsun.kototoro.reader.translate.domain.CharSpotOcrReaderTextRecognizer
+import org.skepsun.kototoro.reader.translate.domain.HayaiOcrReaderTextRecognizer
 import org.skepsun.kototoro.reader.translate.domain.DefaultDbNetTextDetector
 import org.skepsun.kototoro.reader.translate.domain.ComicTextDetectorOnnx
 import org.skepsun.kototoro.reader.translate.domain.ReaderOcrLanguageGroup
@@ -131,8 +132,11 @@ fun OcrModelsRoute(
                 categories = setOf(OnnxModelCategory.OCR_RECOGNIZER),
                 // These cannot be selected, so they are only listed where their files still need deleting.
                 visibleModelIds = READER_TRANSLATION_VISIBLE_RECOGNIZER_MODEL_IDS +
-                    listOf(BaberuOcrReaderTextRecognizer.MODEL_ID, CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID)
-                        .filter(onnxModelManager::isModelDownloaded),
+                    listOf(
+                        BaberuOcrReaderTextRecognizer.MODEL_ID,
+                        CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID,
+                        HayaiOcrReaderTextRecognizer.FORMER_MODEL_ID,
+                    ).filter(onnxModelManager::isModelDownloaded),
             ),
             buildSection(
                 title = context.getString(R.string.reader_translation_onnx_super_resolution_models_title),

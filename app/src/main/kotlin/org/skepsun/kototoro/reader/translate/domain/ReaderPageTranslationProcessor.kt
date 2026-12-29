@@ -1286,6 +1286,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             CharSpotOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.CHARSPOT
             CharSpotOcrReaderTextRecognizer.FORMER_MODEL_ID -> OcrRecognizerBackend.CHARSPOT_FORMER
             HayaiOcrReaderTextRecognizer.MODEL_ID -> OcrRecognizerBackend.HAYAI
+            HayaiOcrReaderTextRecognizer.FORMER_MODEL_ID -> OcrRecognizerBackend.HAYAI_FORMER
             else -> OcrRecognizerBackend.PADDLE
         }
         val detModelId = resolveDetectorModelId(recModelId)
@@ -1603,6 +1604,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         log { "metric.ocr.$detectorKey.grouped_regions=${blocks.size}" }
         val textRecognizer = when (recognizer) {
             OcrRecognizerBackend.HAYAI -> hayaiTextRecognizer
+            OcrRecognizerBackend.HAYAI_FORMER -> hayaiOcrReaderTextRecognizer.former
             OcrRecognizerBackend.CHARSPOT_FORMER -> charSpotOcrReaderTextRecognizer.former
             else -> charSpotTextRecognizer
         }
@@ -4176,11 +4178,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
             CHARSPOT,
             CHARSPOT_FORMER,
             HAYAI,
+            HAYAI_FORMER,
             ;
 
             /** Reads whole text blocks, so detected lines are grouped before recognition. */
             val readsWholeBlocks: Boolean
-                get() = this == CHARSPOT || this == CHARSPOT_FORMER || this == HAYAI
+                get() = this == CHARSPOT || this == CHARSPOT_FORMER || this == HAYAI || this == HAYAI_FORMER
         }
 
         private data class OcrQualityStats(
