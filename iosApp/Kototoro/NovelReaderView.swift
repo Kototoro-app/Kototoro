@@ -976,7 +976,7 @@ struct NovelReaderView: View {
                         .hoverEffect(.highlight)
                 }
                 // The title item gets no glass of its own; keep it legible over any page, like the bar's buttons.
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
+                .buttonStyle(.plain).readerGlass(in: .capsule)
                 .accessibilityIdentifier("novel.chapters")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -1147,6 +1147,7 @@ struct NovelReaderView: View {
                     .font(.subheadline.weight(.semibold))
                     .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
+                    .background(ReaderPlate.color, in: .capsule)
                     .disabled(model.isLoading)
                     .accessibilityLabel("返回原位")
                     .accessibilityIdentifier("novel.returnOrigin")
@@ -1160,7 +1161,7 @@ struct NovelReaderView: View {
         HStack(spacing: 12) {
             Button("上一章", systemImage: "backward.end.fill") {
                 if let previous = model.previous { Task { await model.move(to: previous) } }
-            }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            }.buttonStyle(ReaderCircleButtonStyle())
                 .frame(width: controlDiameter, height: controlDiameter).disabled(model.previous == nil || model.isLoading)
                 .accessibilityIdentifier("novel.previousChapter")
             HStack(spacing: 8) {
@@ -1208,20 +1209,20 @@ struct NovelReaderView: View {
                 // The page and the chapter's pages, as in the manga reader; a scrolled chapter has no pages.
                 if isPaged, let page = model.pagePosition {
                     Text(verbatim: page)
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                        .font(.caption.monospacedDigit()).foregroundStyle(.primary.opacity(0.85)).fixedSize()
                         .accessibilityIdentifier("novel.pagePosition")
                 }
             }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
-            .glassEffect(.regular, in: .capsule)
+            .readerGlass(in: .capsule, interactive: false)
             .glassEffectID("progress", in: chrome)
             .glassEffectTransition(.matchedGeometry)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("novel.progressControl")
             Button("下一章", systemImage: "forward.end.fill") {
                 if let next = model.next { Task { await model.move(to: next) } }
-            }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            }.buttonStyle(ReaderCircleButtonStyle())
                 .frame(width: controlDiameter, height: controlDiameter).disabled(model.next == nil || model.isLoading)
                 .accessibilityIdentifier("novel.nextChapter")
         }
