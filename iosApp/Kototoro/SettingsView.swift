@@ -13,80 +13,80 @@ struct SettingsView: View {
         List {
             Section {
                 NavigationLink { RepositoriesView() } label: {
-                    SettingsEntry("仓库与扩展", symbol: "shippingbox.fill", color: .indigo)
+                    SettingsEntry("仓库与扩展", symbol: "shippingbox.fill")
                 }
                 // The tab already carries the count; the row repeats it with the system badge only.
                 .badge(extensionUpdates)
                 .accessibilityIdentifier("settings.extensions")
             }
             Section("阅读") {
-                NavigationLink { ReaderSettingsPage() } label: { SettingsEntry("阅读器", symbol: "book.fill", color: .orange) }
+                NavigationLink { ReaderSettingsPage() } label: { SettingsEntry("阅读器", symbol: "book.fill") }
                     .accessibilityIdentifier("settings.reader")
-                NavigationLink { TranslationSettingsView() } label: { SettingsEntry("翻译", symbol: "translate", color: .blue) }
+                NavigationLink { TranslationSettingsView() } label: { SettingsEntry("翻译", symbol: "translate") }
                     .accessibilityIdentifier("settings.translation")
                 if let rules = library.library?.replaceRules {
                     NavigationLink { ReplaceRulesView(rules: rules) } label: {
-                        SettingsEntry("文本替换规则", symbol: "text.badge.checkmark", color: .green)
+                        SettingsEntry("文本替换规则", symbol: "text.badge.checkmark")
                     }
                     .accessibilityIdentifier("settings.replaceRules")
                 }
             }
             Section("外观") {
                 NavigationLink { ContentSpaceSettingsPage() } label: {
-                    SettingsEntry("内容空间", symbol: "square.stack.3d.up.fill", color: .purple) { ContentSpaceValue() }
+                    SettingsEntry("内容空间", symbol: "square.stack.3d.up.fill") { ContentSpaceValue() }
                 }
                 .accessibilityIdentifier("settings.contentSpaces")
                 NavigationLink { DetailsSettingsPage() } label: {
-                    SettingsEntry("详情页", symbol: "photo.on.rectangle", color: .pink) { DetailsPanoramaValue() }
+                    SettingsEntry("详情页", symbol: "photo.on.rectangle") { DetailsPanoramaValue() }
                 }
                 .accessibilityIdentifier("settings.details")
                 NavigationLink { TabBarSettingsPage() } label: {
-                    SettingsEntry("导航栏", symbol: "dock.rectangle", color: .blue) { TabBarValue() }
+                    SettingsEntry("导航栏", symbol: "dock.rectangle") { TabBarValue() }
                 }
                 .accessibilityIdentifier("settings.tabBar")
             }
             Section("数据") {
                 // The queue and its settings are one page: speed and retries sit under the queue there.
                 NavigationLink { ReaderDownloadsView() } label: {
-                    SettingsEntry("下载", symbol: "arrow.down", color: .teal) { DownloadsValue() }
+                    SettingsEntry("下载", symbol: "arrow.down.circle.fill") { DownloadsValue() }
                 }
                 .accessibilityIdentifier("settings.downloads")
                 NavigationLink { ReaderStorageView() } label: {
-                    SettingsEntry("存储管理", symbol: "internaldrive.fill", color: .gray)
+                    SettingsEntry("存储管理", symbol: "internaldrive.fill")
                 }
                 .accessibilityIdentifier("settings.storage")
                 NavigationLink { BackupView() } label: {
-                    SettingsEntry("备份与同步", symbol: "arrow.triangle.2.circlepath", color: .cyan) {
+                    SettingsEntry("备份与同步", symbol: "arrow.triangle.2.circlepath") {
                         BackupValue(drive: library.googleDrive)
                     }
                 }
                 .accessibilityIdentifier("settings.backup")
                 #if LAN_SYNC_EXPERIMENTAL_UI && !LAN_SYNC_AVAILABLE && canImport(KototoroLanPakeNative)
                 NavigationLink { IosLanPairingSettings() } label: {
-                    SettingsEntry("局域网配对（实验）", symbol: "dot.radiowaves.left.and.right", color: .teal)
+                    SettingsEntry("局域网配对（实验）", symbol: "dot.radiowaves.left.and.right")
                 }
                 .accessibilityIdentifier("settings.lanPairing")
                 #endif
                 #if LAN_SYNC_EXPERIMENTAL_UI && !LAN_SYNC_AVAILABLE
                 NavigationLink { IosLanSyncSettings(model: library) } label: {
-                    SettingsEntry("已配对设备（实验）", symbol: "arrow.left.arrow.right", color: .cyan)
+                    SettingsEntry("已配对设备（实验）", symbol: "arrow.left.arrow.right")
                 }
                 .accessibilityIdentifier("settings.lanSync")
                 #endif
-                NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link", color: .red) }
+                NavigationLink { TrackingSitesView() } label: { SettingsEntry("追踪网站", symbol: "link") }
                     .accessibilityIdentifier("settings.tracking")
                 TrackerTitleLanguagePicker()
                 NavigationLink { TrackerProgressSettingsPage() } label: {
-                    SettingsEntry("双向同步进度（实验）", symbol: "arrow.left.arrow.right", color: .red)
+                    SettingsEntry("双向同步进度（实验）", symbol: "arrow.left.arrow.right")
                 }
                 .accessibilityIdentifier("settings.tracking.progressSync")
                 NavigationLink { TrackingSuggestionSettingsView() } label: {
-                    SettingsEntry("自动推荐追踪关联", symbol: "sparkles", color: .red)
+                    SettingsEntry("自动推荐追踪关联", symbol: "sparkles")
                 }
                 .accessibilityIdentifier("settings.tracking.suggestions")
                 if communityEnabled, library.library != nil {
                     Button { showingCommunityIdentity = true } label: {
-                        SettingsEntry("社区身份", symbol: "person.fill", color: .indigo)
+                        SettingsEntry("社区身份", symbol: "person.fill")
                     }
                     .foregroundStyle(.primary)
                     .accessibilityIdentifier("settings.communityIdentity")
@@ -94,21 +94,22 @@ struct SettingsView: View {
             }
             Section {
                 NavigationLink { PrivacySettingsPage() } label: {
-                    SettingsEntry("隐私与安全", symbol: "hand.raised.fill", color: .blue) { PrivacyStatusValue() }
+                    SettingsEntry("隐私与安全", symbol: "hand.raised.fill") { PrivacyStatusValue() }
                 }
                 .accessibilityIdentifier("settings.privacy")
                 NavigationLink { GeneralSettingsPage(library: library) } label: {
-                    SettingsEntry("通用", symbol: "gearshape.fill", color: .gray)
+                    SettingsEntry("通用", symbol: "gearshape.fill")
                 }
                 .accessibilityIdentifier("settings.general")
                 NavigationLink { AboutSettingsPage(library: library) } label: {
-                    SettingsEntry("关于", symbol: "info", color: .gray) {
+                    SettingsEntry("关于", symbol: "info.circle.fill") {
                         Text(AppBuildInfo.current.version.description)
                     }
                 }
                 .accessibilityIdentifier("settings.about")
             }
         }
+        .headerProminence(.increased)
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
         .incognitoNavigationSubtitle()
@@ -120,19 +121,17 @@ struct SettingsView: View {
     }
 }
 
-/// A settings root row as the system Settings app draws it: a white symbol on a coloured square, the title, and an
-/// optional state on the trailing side. The state only reads what is already in memory; the root never computes.
+/// A settings root row: a symbol in the accent colour, the title, and an optional state on the trailing side. The
+/// symbols share one colour because a colour of its own on each row said nothing about it. The state only reads what
+/// is already in memory; the root never computes.
 private struct SettingsEntry<Value: View>: View {
     let title: LocalizedStringKey
     let symbol: String
-    let color: Color
     @ViewBuilder let value: () -> Value
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
 
-    init(_ title: LocalizedStringKey, symbol: String, color: Color, @ViewBuilder value: @escaping () -> Value) {
+    init(_ title: LocalizedStringKey, symbol: String, @ViewBuilder value: @escaping () -> Value) {
         self.title = title
         self.symbol = symbol
-        self.color = color
         self.value = value
     }
 
@@ -143,20 +142,15 @@ private struct SettingsEntry<Value: View>: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol)
-                    .font(.system(size: side * 0.55, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: side, height: side)
-                    .background(color.gradient, in: .rect(cornerRadius: side * 0.23, style: .continuous))
-                    .accessibilityHidden(true)
+                Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
             }
         }
     }
 }
 
 private extension SettingsEntry where Value == EmptyView {
-    init(_ title: LocalizedStringKey, symbol: String, color: Color) {
-        self.init(title, symbol: symbol, color: color) { EmptyView() }
+    init(_ title: LocalizedStringKey, symbol: String) {
+        self.init(title, symbol: symbol) { EmptyView() }
     }
 }
 
@@ -406,7 +400,8 @@ private struct TrackerTitleLanguagePicker: View {
             Text("罗马字").tag("romaji")
             Text("中文").tag("zh")
         } label: {
-            Label("追踪网站标题语言", systemImage: "textformat")
+            // Not `textformat`: in Chinese the system draws that one as the two characters 格式.
+            Label("追踪网站标题语言", systemImage: "globe")
         }
         .accessibilityHint(Text("没有对应译名时显示站点默认标题。"))
         .accessibilityIdentifier("settings.trackerTitleLanguage")
