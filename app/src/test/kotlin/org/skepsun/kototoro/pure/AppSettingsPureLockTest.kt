@@ -607,7 +607,10 @@ class AppSettingsPureLockTest {
 
         settings.upsertAll(backup + (AppSettings.KEY_PROXY_PASSWORD to "backup-secret"))
 
-        backup.keys.associateWith(store::get) shouldBe backup
+        val (deviceLocal, replaced) = backup.keys.partition { it in AppSettings.DEVICE_LOCAL_KEYS }
+        replaced.associateWith(store::get) shouldBe backup.filterKeys { it in replaced }
+        deviceLocal.associateWith(store::get) shouldBe
+            deviceLocal.associateWith { deviceAndBackupValues.getValue(it).first }
         store.containsKey(AppSettings.KEY_STARTUP_PAGE) shouldBe false
         store[AppSettings.KEY_PROXY_PASSWORD] shouldBe "device-secret"
 
