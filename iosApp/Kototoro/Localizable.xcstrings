@@ -13275,6 +13275,38 @@
         }
       }
     },
+    "图片文件已损坏或不完整": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image file is damaged or incomplete"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片檔案已損壞或不完整"
+          }
+        }
+      }
+    },
+    "内存不足，暂时无法打开这张图片。请稍后重试，或先关闭翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough memory to open this image right now. Try again later, or turn off translation first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體不足，暫時無法開啟這張圖片。請稍後重試，或先關閉翻譯。"
+          }
+        }
+      }
+    },
     "图片文件校验失败": {
       "localizations": {
         "en": {

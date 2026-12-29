@@ -1,7 +1,22 @@
 import CryptoKit
 import Foundation
 import ImageIO
+import os
 import UIKit
+
+/// Why a page's file did not become a picture. ImageIO answers nil for all of these, which used to be shown as an
+/// unknown format even when the device had only run out of memory.
+enum SourceImageError: LocalizedError, Equatable {
+    case unsupportedFormat, damaged, outOfMemory
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat: String(localized: "无法解码此图片格式")
+        case .damaged: String(localized: "图片文件已损坏或不完整")
+        case .outOfMemory: String(localized: "内存不足，暂时无法打开这张图片。请稍后重试，或先关闭翻译。")
+        }
+    }
+}
 
 /// Decode only the immutable host artifact; networking and source interceptors stay in source-host.
 enum SourceImageFile {
@@ -33,7 +48,7 @@ enum SourceImageFile {
     static func createSource(data: Data) throws -> CGImageSource {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {
-            throw failure(String(localized: "无法解码此图片格式"))
+            throw lacksMemory(for: data.count) ? SourceImageError.outOfMemory : .damaged
         }
         return source
     }
@@ -46,13 +61,62 @@ enum SourceImageFile {
 
     /// Decodes a thumbnail directly from an existing [CGImageSource].
     static func decode(source: CGImageSource, maxPixelSize: Int = 4096) throws -> UIImage {
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        guard let image = thumbnail(of: source, maxPixelSize: maxPixelSize) else { throw decodingError(of: source) }
+        return UIImage(cgImage: image)
+    }
+
+    private static func thumbnail(of source: CGImageSource, maxPixelSize: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
-        ] as CFDictionary) else { throw failure(String(localized: "无法解码此图片格式")) }
-        return UIImage(cgImage: image)
+        ] as CFDictionary)
+    }
+
+    /// Why [source] was not decoded. ImageIO gives no reason, so memory is checked first: without it, ImageIO can fail
+    /// on a file of any format.
+    private static func decodingError(of source: CGImageSource) -> SourceImageError {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        // The whole page and its scaled copy, four bytes a pixel.
+        let bytes = overflow || pixels <= 0 || pixels > Int.max / 8 ? 32 << 20 : pixels * 8
+        if lacksMemory(for: bytes) { return .outOfMemory }
+        guard let type = CGImageSourceGetType(source),
+              (CGImageSourceCopyTypeIdentifiers() as? [String])?.contains(type as String) == true
+        else { return .unsupportedFormat }
+        // A file that opens small is readable: only its size was too much.
+        if CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete, thumbnail(of: source, maxPixelSize: 64) != nil {
+            return .outOfMemory
+        }
+        return .damaged
+    }
+
+    /// Whether [bytes] more cannot be had: the app is that close to its memory limit, or has no free run of addresses
+    /// that long. The second is what makes an allocation fail on iOS; past the first, the system ends the app.
+    static func lacksMemory(for bytes: Int, available: Int = os_proc_available_memory()) -> Bool {
+        // Zero stands for unknown (the simulator).
+        if available > 0, available < bytes { return true }
+        guard let block = mmap(nil, max(1, bytes), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0),
+              block != MAP_FAILED else { return true }
+        munmap(block, max(1, bytes))
+        return false
+    }
+
+    /// Runs [decode]. When memory runs out it has [release] free some and tries once more, then once with a smaller
+    /// picture ([decode] is passed true): a page less sharp can still be read.
+    static func decodeFreeingMemory<T>(release: () async throws -> Void,
+                                       _ decode: (_ reduced: Bool) throws -> T) async throws -> T {
+        do {
+            return try autoreleasepool { try decode(false) }
+        } catch SourceImageError.outOfMemory {}
+        try await release()
+        do {
+            return try autoreleasepool { try decode(false) }
+        } catch SourceImageError.outOfMemory {}
+        return try autoreleasepool { try decode(true) }
     }
 
     static func dimensions(directory: URL, relativePath: String, sha256: String,
@@ -79,7 +143,7 @@ enum SourceImageFile {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let image = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions),
               image.width > 0, image.height > 0 else {
-            throw failure(String(localized: "无法解码此图片格式"))
+            throw decodingError(of: source)
         }
         return (image.width, image.height)
     }
@@ -87,10 +151,10 @@ enum SourceImageFile {
     static func decodeRegion(directory: URL, relativePath: String, sha256: String, byteSize: Int64,
                              rect: CGRect, sampleSize: Int = 1) throws -> UIImage {
         let data = try validatedData(directory: directory, relativePath: relativePath, sha256: sha256, byteSize: byteSize)
+        let source = try createSource(data: data)
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
-              let full = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions) else {
-            throw failure(String(localized: "无法解码此图片格式"))
+        guard let full = CGImageSourceCreateImageAtIndex(source, 0, sourceOptions) else {
+            throw decodingError(of: source)
         }
         let region = rect.integral.intersection(CGRect(x: 0, y: 0, width: full.width, height: full.height))
         guard !region.isEmpty, let cropped = full.cropping(to: region) else {
@@ -200,7 +264,12 @@ enum SourceImageFile {
             defer { try? handle.close() }
             data = try handle.read(upToCount: Int(byteSize) + 1) ?? Data()
         } else {
-            data = try Data(contentsOf: file, options: .mappedIfSafe)
+            do {
+                data = try Data(contentsOf: file, options: .mappedIfSafe)
+            } catch {
+                if lacksMemory(for: Int(byteSize)) { throw SourceImageError.outOfMemory }
+                throw error
+            }
         }
         guard Int64(data.count) == byteSize,
               hexDigest(data: data) == sha256 else {
