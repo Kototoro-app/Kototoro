@@ -70,9 +70,11 @@ The IPA is **unsigned** and requires **iOS 26 or later**. Kototoro is not on the
 install the IPA yourself with a sideloading tool such as AltStore or SideStore (or your own Apple developer
 account). Free Apple accounts need to refresh the signature every 7 days.
 
-The offline translation model Gemma 4 has the best chance to load if the signature keeps two entitlements,
-`com.apple.developer.kernel.extended-virtual-addressing` and `com.apple.developer.kernel.increased-memory-limit`. Not
-every signing tool or free account grants them; if it does not load, use a smaller PLaMo model.
+The offline translation model Gemma 4 needs a long free range of addresses, more than 1 GB in one piece, which the app
+reserves when it starts. It has the best chance to load if the signature keeps two entitlements,
+`com.apple.developer.kernel.extended-virtual-addressing` (more addresses) and
+`com.apple.developer.kernel.increased-memory-limit` (more memory). Not every signing tool or free account grants them. If
+the model does not load, close the app completely and open it again; if that does not help, use a smaller PLaMo model.
 
 #### AltStore / SideStore source
 

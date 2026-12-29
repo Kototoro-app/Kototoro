@@ -106,7 +106,10 @@ final class NativeSourceTransport: IosSourceTransport {
         try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         var options = ["-Djava.io.tmpdir=\(FileManager.default.temporaryDirectory.path)",
                        "-Duser.home=\(data.path)",
-                       "-Xmx\(Self.heapMegabytes)m"]
+                       "-Xmx\(Self.heapMegabytes)m",
+                       // Java reserves a gigabyte of addresses for classes by default, a large part of what an app has
+                       // here; this is still enough for more than a hundred thousand of them.
+                       "-XX:CompressedClassSpaceSize=256m"]
         // Development: host-side stack traces of failed source calls, which the protocol does not carry.
         if ProcessInfo.processInfo.environment["KOTOTORO_SOURCE_DIAGNOSTICS"] != nil {
             options.append("-Dkototoro.source.diagnostics=file:\(data.appendingPathComponent("source-failures.log").path)")

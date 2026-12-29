@@ -6,23 +6,61 @@ import UIKit
 enum OfflineTranslationError: LocalizedError {
     case notInstalled
     case runtime(String)
-    case outOfMemory
+    /// No free range of addresses was long enough for the model, whatever memory is free.
+    case outOfAddresses(String)
+    case outOfMemory(String)
+    case textTooLong
     case unsupportedLanguage(String)
 
     var errorDescription: String? {
         switch self {
         case .notInstalled: String(localized: "离线翻译模型尚未下载")
         case .runtime(let message): String(localized: "离线模型运行失败：\(message)")
-        case .outOfMemory: String(localized: "内存不足，无法载入离线模型。请重启应用后再试，或改用更小的 PLaMo 模型。自行签名安装时，签名需包含「扩展虚拟寻址」和「提高内存上限」权限。")
+        case .outOfAddresses(let details): String(localized: "应用的地址空间不够连续，放不下离线模型。请从后台划掉应用再重新打开，仍不行就改用更小的 PLaMo 模型。（\(details)）")
+        case .outOfMemory(let details): String(localized: "内存不足，离线模型无法运行。请关闭其他应用后再试，或改用更小的 PLaMo 模型。（\(details)）")
+        case .textTooLong: String(localized: "这一段文字太长，超出了离线模型一次能处理的长度。")
         case .unsupportedLanguage(let language): String(localized: "所选离线模型不能翻译成\(language)")
         }
     }
 
     /// The error for the runtime's [message]: a trace of source locations that ends with the cause.
     static func from(_ message: String) -> OfflineTranslationError {
-        if ["Cannot allocate memory", "RESOURCE_EXHAUSTED"].contains(where: { message.contains($0) }) { return .outOfMemory }
-        let cause = message.split(whereSeparator: \.isNewline).last.map(String.init) ?? message
-        return .runtime(cause.trimmingCharacters(in: CharacterSet(charactersIn: " └─├│\t")))
+        // The runtime reports a text that is too long as an exhausted resource too.
+        if ["context window", "available state entries", "KV cache of"].contains(where: { message.contains($0) }) {
+            return .textTooLong
+        }
+        let cause = (message.split(whereSeparator: \.isNewline).last.map(String.init) ?? message)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " └─├│\t"))
+        let isMemory = ["Cannot allocate memory", "RESOURCE_EXHAUSTED"].contains { message.contains($0) }
+        let mapping = ktr_mapping_state()
+        if mapping.failed_length > 0 { return .outOfAddresses(details(mapping)) }
+        return isMemory ? .outOfMemory("\(details(mapping)) \(cause.suffix(160))") : .runtime(cause)
+    }
+
+    /// Tells from a screenshot why the model did not fit: the longest mapping that failed and the longest free range at
+    /// that time, the end of the addresses, the memory left, and whether LiteRT's calls are redirected and the file is
+    /// mapped as a whole. The same in every language.
+    private static func details(_ mapping: KTRMappingState) -> String {
+        func gigabytes(_ bytes: UInt64) -> String { String(format: "%.2f", Double(bytes) / 1_073_741_824) }
+        let failure = mapping.failed_length > 0
+            ? "need \(gigabytes(mapping.failed_length)), free \(gigabytes(mapping.failed_largest_free))"
+            : "free \(gigabytes(mapping.largest_free))"
+        return "\(failure), VA \(gigabytes(mapping.limit)), RAM \(gigabytes(UInt64(os_proc_available_memory()))) GB, "
+            + "\(mapping.covered ? "H1" : "H0")\(mapping.whole ? "W1" : "W0")"
+    }
+
+    /// The CPU's error with what the [gpu] failed with before it; nil when it was not tried.
+    func onCPU(after gpu: Error?) -> OfflineTranslationError {
+        let first = switch gpu as? OfflineTranslationError {
+        case .outOfAddresses(let details), .outOfMemory(let details), .runtime(let details): String(details.suffix(160))
+        default: "-"
+        }
+        return switch self {
+        case .outOfAddresses(let details): .outOfAddresses("CPU: \(details); GPU: \(first)")
+        case .outOfMemory(let details): .outOfMemory("CPU: \(details); GPU: \(first)")
+        case .runtime(let message): .runtime("CPU: \(message); GPU: \(first)")
+        default: self
+        }
     }
 }
 
@@ -111,8 +149,17 @@ final class OfflineLanguageModel: @unchecked Sendable {
         }
     }
 
-    /// Lets the GPU be tried again after it failed.
+    /// Takes the addresses that Gemma needs while a range that is long enough is still free, if it is what translates.
+    /// Called before anything else maps much, above all the extensions' Java runtime.
+    static func reserveAddresses() {
+        guard OfflineTranslationSettings.isActive, OfflineTranslationModel.selected == .gemma else { return }
+        _ = ktr_map_model(OfflineTranslationModel.gemma.file.path)
+    }
+
+    /// Lets the GPU be tried again after it failed. Also called when the model is chosen or has been downloaded, so it
+    /// takes the model's addresses, as [reserveAddresses] does when the app starts.
     func forgetFailures() {
+        if OfflineTranslationModel.gemma.isInstalled { _ = ktr_map_model(OfflineTranslationModel.gemma.file.path) }
         UserDefaults.standard.removeObject(forKey: Self.cpuKey)
         UserDefaults.standard.removeObject(forKey: Self.loadingKey)
     }
@@ -120,7 +167,7 @@ final class OfflineLanguageModel: @unchecked Sendable {
     /// Returns when the model's file is no longer used.
     func release() async {
         await withCheckedContinuation { continuation in
-            queue.async { self.unload(); continuation.resume() }
+            queue.async { self.unload(); ktr_unmap_model(); continuation.resume() }
         }
     }
 
@@ -156,6 +203,8 @@ final class OfflineLanguageModel: @unchecked Sendable {
             releaseWhenIdle()
         }
         try job.check()
+        // Only what fails from here on explains an error.
+        ktr_reset_mapping_failure()
         let engine = try load()
 
         let sampler = try Self.create { litert_lm_sampler_params_create(kLiteRtLmSamplerTypeTopP, $0) }
@@ -205,26 +254,41 @@ final class OfflineLanguageModel: @unchecked Sendable {
         // The weights need more than a gigabyte of addresses in one piece, which the other models may be taking up.
         ComicTextReader.shared.releaseAndWait()
         LlamaLanguageModel.shared.releaseAndWait()
-        if !ktr_allow_read_only_weights() { Self.logger.error("The weights cannot be mapped read-only") }
-        Self.logger.info("Loading with \(os_proc_available_memory(), privacy: .public) bytes available")
+        // Mapped since the app started, unless Gemma was chosen later.
+        _ = ktr_map_model(OfflineTranslationModel.gemma.file.path)
+        let mapping = ktr_mapping_state()
+        Self.logger.info("""
+            Loading with \(os_proc_available_memory(), privacy: .public) bytes available, redirected: \
+            \(mapping.covered, privacy: .public), whole: \(mapping.whole, privacy: .public), longest free range: \
+            \(mapping.largest_free, privacy: .public) of \(mapping.limit, privacy: .public)
+            """)
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: Self.loadingKey) {
             defaults.set(true, forKey: Self.cpuKey)
             defaults.removeObject(forKey: Self.loadingKey)
         }
+        var gpuError: Error?
         if !defaults.bool(forKey: Self.cpuKey) {
             defaults.set(true, forKey: Self.loadingKey)
             do {
                 let engine = try open("gpu")
                 self.engine = engine
+                ktr_reset_mapping_failure()
                 return engine
             } catch {
                 Self.logger.error("The GPU cannot be used: \(error.localizedDescription, privacy: .public)")
+                gpuError = error
             }
             defaults.removeObject(forKey: Self.loadingKey)
         }
-        let engine = try open("cpu")
+        let engine: OpaquePointer
+        do {
+            engine = try open("cpu")
+        } catch let error as OfflineTranslationError {
+            throw error.onCPU(after: gpuError)
+        }
         self.engine = engine
+        ktr_reset_mapping_failure()
         return engine
     }
 

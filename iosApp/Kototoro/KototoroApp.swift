@@ -7,6 +7,7 @@ struct KototoroApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        OfflineLanguageModel.reserveAddresses()
         let process = ProcessInfo.processInfo
         if process.arguments.contains("-ui-testing")
             || UserDefaults.standard.bool(forKey: "tracking.cache.reset")
