@@ -2668,6 +2668,9 @@
     <string name="webdav_auto_sync">Auto backup to WebDAV</string>
     <string name="webdav_auto_sync_summary">Uploads a backup package to WebDAV on unmetered networks, at most once per day.</string>
     <string name="webdav_sync_attention_title">Sync attention</string>
+    <string name="webdav_sync_problem_records">The latest backup on the server could not be restored completely. Automatic upload is paused so that it is not replaced. Use “Upload backup now” to continue with this device\'s data; the backup on the server is kept.</string>
+    <string name="webdav_sync_problem_damaged">The latest backup on the server cannot be read. Automatic upload is paused so that it is not replaced. Upload again from the device that wrote it, or use “Upload backup now” here.</string>
+    <string name="webdav_sync_problem_upload">Automatic WebDAV backup did not finish. It is tried again when the app starts.</string>
     <string name="webdav_legacy_restore_block_summary">This device was restored from an older backup format. Automatic WebDAV upload is temporarily blocked to avoid overwriting newer remote data. Review the restored data, then use \"Upload now\" to establish a new baseline.</string>
     <string name="webdav_upload_now">Upload backup now</string>
     <string name="webdav_restore_now">Restore latest backup</string>
@@ -2697,6 +2700,7 @@
     <string name="webdav_remote_backup_status_unrestorable">Cannot restore safely</string>
     <string name="webdav_remote_backup_deleted">Remote WebDAV backup deleted</string>
     <string name="webdav_remote_backups_cleared">Remote WebDAV backups cleared</string>
+    <string name="webdav_remote_backups_outdated">The WebDAV connection was changed. List the remote backups again.</string>
 	<string name="action_upload">Upload</string>
 	<string name="action_auto_upload">Auto upload</string>
 	<string name="action_manual_upload">Manual upload</string>

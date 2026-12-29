@@ -26,6 +26,8 @@ class BackupFlowPolicy @Inject constructor(
     data class PeriodicalBackupPlan(
         val decision: FlowDecision,
         val destinations: PeriodicalBackupDestinations,
+        /** The automatic restore uploads, after merging what the server has. */
+        val isWebDavLeftToAutoRestore: Boolean = false,
     )
 
     fun autoRestoreStartupDecision(): FlowDecision {
@@ -51,8 +53,21 @@ class BackupFlowPolicy @Inject constructor(
         return PeriodicalBackupPlan(
             decision = decision,
             destinations = destinations,
+            isWebDavLeftToAutoRestore = destinations.hasWebDavDestination && autoRestoreStartupDecision().allowed,
         )
     }
+
+    /** Whether the periodical backup owes WebDAV an upload. */
+    fun isWebDavUploadDue(now: Long): Boolean = settings.isBackupWebDavUploadEnabled &&
+        settings.backupWebDavLastUploadTime.let { it <= 0L || it + settings.periodicalBackupFrequencyMillis <= now }
+
+    /** For the copies that do not go to WebDAV while the automatic restore takes care of that one. */
+    fun otherCopiesDecision(now: Long, lastCopyTime: Long): FlowDecision =
+        if (lastCopyTime > 0L && lastCopyTime + settings.periodicalBackupFrequencyMillis > now) {
+            FlowDecision(false, "frequency_gate")
+        } else {
+            FlowDecision(true)
+        }
 
     fun periodicalBackupFrequencyDecision(
         now: Long,

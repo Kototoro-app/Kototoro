@@ -8,12 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
+import org.skepsun.kototoro.backups.ui.webdav.WebDavConnection
+import org.skepsun.kototoro.backups.ui.webdav.WebDavConnectionChangedException
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.backups.webdav.WebDavBackupCatalog
 import org.skepsun.kototoro.backups.webdav.WebDavBackupClient
 import org.skepsun.kototoro.backups.webdav.WebDavBackupFile
-import org.skepsun.kototoro.backups.webdav.WebDavEndpoint
 import org.skepsun.kototoro.core.prefs.AppSettings
 import java.io.File
 import java.text.SimpleDateFormat
@@ -28,21 +29,19 @@ data class BackupFileInfo(
     val dataVersion: Int? = null,
     val writerGeneration: Int = RemoteNamespace.V1.writerGeneration,
     val namespace: RemoteNamespace = RemoteNamespace.V1,
+    /** The [WebDavConnection.directoryId] it was listed in. */
+    val directoryId: String = "",
 )
 
 class WebDavBackupUploader @Inject constructor(
     private val settings: AppSettings,
     private val client: WebDavBackupClient,
+    private val syncState: WebDavSyncState,
 ) {
-    private fun endpoint() = WebDavEndpoint(
-        checkNotNull(settings.backupWebDavServerUrl) { "WebDAV server URL not set in settings" },
-        settings.backupWebDavRemotePath ?: "",
-        authorization = {
-            val user = settings.backupWebDavUsername
-            val password = settings.backupWebDavPassword
-            if (!user.isNullOrEmpty() && password != null) Credentials.basic(user, password) else null
-        },
-    )
+    /** The one the running [WebDavSyncState.exclusive] block started with; outside of it, the current one. */
+    private suspend fun connection() = currentCoroutineContext()[WebDavConnection] ?: WebDavConnection(settings)
+
+    private suspend fun endpoint() = connection().endpoint()
 
     suspend fun uploadBackup(
         file: File,
@@ -52,6 +51,8 @@ class WebDavBackupUploader @Inject constructor(
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val name = WebDavBackupCatalog.remoteName(targetVersion, namespace, timestamp)
         Log.d(TAG, "uploadBackup: PUT $name")
+        // Before the request, because a failed one may leave a partial file that is still this device's own.
+        syncState.addMerged(name)
         client.upload(endpoint(), name, file.length()) { channel ->
             withContext(Dispatchers.IO) {
                 // Open a fresh stream for every upload attempt.
@@ -67,7 +68,7 @@ class WebDavBackupUploader @Inject constructor(
             }
         }
         try {
-            trimRemote(settings.periodicalBackupRemoteMaxCount, namespace)
+            trimRemote(settings.periodicalBackupRemoteMaxCount, namespace, uploadedName = name)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -77,10 +78,13 @@ class WebDavBackupUploader @Inject constructor(
 
     suspend fun sendTestConnection() = client.probe(endpoint())
 
-    suspend fun listAllBackupFiles(): List<BackupFileInfo> = listRemoteFiles().map { it.toFileInfo() }
+    suspend fun listAllBackupFiles(): List<BackupFileInfo> {
+        val connection = connection()
+        return listRemoteFiles(connection).map { it.toFileInfo(connection.directoryId) }
+    }
 
     suspend fun listBackupFiles(namespace: RemoteNamespace = ownRemoteNamespace): List<BackupFileInfo> =
-        listRemoteFiles().filter { it.namespace == namespace }.map { it.toFileInfo() }
+        listAllBackupFiles().filter { it.namespace == namespace }
 
     suspend fun downloadBackup(
         fileName: String,
@@ -108,9 +112,34 @@ class WebDavBackupUploader @Inject constructor(
         client.delete(endpoint(), fileName)
     }
 
-    suspend fun trimRemote(maxCount: Int, namespace: RemoteNamespace = ownRemoteNamespace) {
+    /** Throws when [file] was listed in another directory, where the same name may stand for something else. */
+    suspend fun requireListedHere(file: BackupFileInfo) {
+        if (file.directoryId != connection().directoryId) throw WebDavConnectionChangedException()
+    }
+
+    /** Deletes the backups the user picked, and no others that turned up since. Takes the lock. */
+    suspend fun deletePicked(files: List<BackupFileInfo>, onDeleted: (BackupFileInfo) -> Unit) = syncState.exclusive {
+        files.forEach { requireListedHere(it) }
+        for (file in files) {
+            deleteRemote(file.name, file.namespace)
+            onDeleted(file)
+        }
+    }
+
+    /**
+     * Removes backups past [maxCount], but only those this device has merged or uploaded. Others may hold data that is
+     * nowhere else; they go once a device has merged them.
+     *
+     * [uploadedName] stays as well, even past [maxCount]: other devices may have uploaded since without having seen it.
+     */
+    suspend fun trimRemote(
+        maxCount: Int,
+        namespace: RemoteNamespace = ownRemoteNamespace,
+        uploadedName: String? = null,
+    ) {
         if (maxCount <= 0) return
-        WebDavBackupCatalog.retired(listRemoteFiles(), maxCount, namespace).forEach { file ->
+        val retired = WebDavBackupCatalog.retired(listRemoteFiles(connection()), maxCount, namespace)
+        retired.filter { it.name != uploadedName && syncState.isMerged(it.name) }.forEach { file ->
             try {
                 deleteRemote(file.name, namespace)
             } catch (e: CancellationException) {
@@ -121,12 +150,13 @@ class WebDavBackupUploader @Inject constructor(
         }
     }
 
-    private suspend fun listRemoteFiles(): List<WebDavBackupFile> = client.list(endpoint()).also { files ->
-        Log.d(TAG, "listAllBackupFiles: backups=${files.size}")
-    }
+    private suspend fun listRemoteFiles(connection: WebDavConnection): List<WebDavBackupFile> =
+        client.list(connection.endpoint()).also { files ->
+            Log.d(TAG, "listAllBackupFiles: backups=${files.size}")
+        }
 
-    private fun WebDavBackupFile.toFileInfo() = BackupFileInfo(
-        name, Date(lastModifiedMillis), size, dataVersion, writerGeneration, namespace,
+    private fun WebDavBackupFile.toFileInfo(directoryId: String) = BackupFileInfo(
+        name, Date(lastModifiedMillis), size, dataVersion, writerGeneration, namespace, directoryId,
     )
 
     private companion object {

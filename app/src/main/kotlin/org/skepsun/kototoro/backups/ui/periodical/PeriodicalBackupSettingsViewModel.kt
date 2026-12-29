@@ -4,10 +4,15 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
@@ -18,7 +23,11 @@ import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.backups.domain.edition
 import org.skepsun.kototoro.backups.domain.ownRemoteNamespace
+import org.skepsun.kototoro.backups.ui.webdav.NEWEST_FIRST
+import org.skepsun.kototoro.backups.ui.webdav.WebDavConnection
+import org.skepsun.kototoro.backups.ui.webdav.WebDavConnectionChangedException
 import org.skepsun.kototoro.backups.ui.webdav.WebDavManualRestore
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.BaseViewModel
 import org.skepsun.kototoro.core.ui.util.ReversibleAction
@@ -60,6 +69,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     private val webDavUploader: WebDavBackupUploader,
     private val backupWebDavUploadCoordinator: BackupWebDavUploadCoordinator,
     private val webDavManualRestore: WebDavManualRestore,
+    private val webDavSyncState: WebDavSyncState,
     private val backupStorage: ExternalBackupStorage,
     private val repository: org.skepsun.kototoro.backups.data.BackupRepository,
     private val googleDriveSyncSettings: GoogleDriveSyncSettings,
@@ -88,6 +98,11 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     val webDavLastAction = MutableStateFlow<Pair<Int, Long>?>(null)
 
     init {
+        settings.observe(
+            AppSettings.KEY_BACKUP_WEBDAV_URL,
+            AppSettings.KEY_BACKUP_WEBDAV_PATH,
+            AppSettings.KEY_BACKUP_WEBDAV_USERNAME,
+        ).onEach { dropBackupsOfOtherDirectories() }.launchIn(viewModelScope)
         updateSummaryData()
     }
 
@@ -129,28 +144,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
 
     fun uploadWebDavNow() {
         launchJob(Dispatchers.Default) {
-            val output = org.skepsun.kototoro.backups.domain.BackupUtils.createTempFile(appContext)
             try {
                 webDavUploadBusyMessageRes.value = R.string.webdav_upload_in_progress
-                java.util.zip.ZipOutputStream(output.outputStream()).use {
-                    repository.createBackup(it, null)
-                }
-                // 根据设置决定是否保留本地副本
-                var localCopyFailed = false
-                if (settings.isBackupWebDavKeepLocalCopyEnabled) {
-                    // 本地副本失败不应阻断 WebDAV 上传
-                    runCatching {
-                        backupStorage.put(output)
-                        backupStorage.trim(settings.periodicalBackupMaxCount)
-                    }.onFailure { localCopyFailed = true }
-                }
-                backupWebDavUploadCoordinator.uploadAndCommit(
-                    file = output,
-                    uploadKind = "manual",
-                )
+                val isLocalCopyFailed = backupWebDavUploadCoordinator.exclusive { createAndUploadBackup() }
                 onActionDone.call(
                     ReversibleAction(
-                        if (localCopyFailed) R.string.webdav_upload_success_local_copy_failed
+                        if (isLocalCopyFailed) R.string.webdav_upload_success_local_copy_failed
                         else R.string.webdav_upload_success,
                         null,
                     ),
@@ -164,8 +163,33 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                 errorEvent.call(e)
             } finally {
                 webDavUploadBusyMessageRes.value = null
-                output.delete()
             }
+        }
+    }
+
+    /** Returns whether the local copy the user asked for could not be written. */
+    private suspend fun createAndUploadBackup(): Boolean {
+        val output = BackupUtils.createTempFile(appContext)
+        try {
+            java.util.zip.ZipOutputStream(output.outputStream()).use {
+                repository.createBackup(it, null)
+            }
+            // 根据设置决定是否保留本地副本
+            var isLocalCopyFailed = false
+            if (settings.isBackupWebDavKeepLocalCopyEnabled) {
+                // 本地副本失败不应阻断 WebDAV 上传
+                runCatching {
+                    backupStorage.put(output)
+                    backupStorage.trim(settings.periodicalBackupMaxCount)
+                }.onFailure { isLocalCopyFailed = true }
+            }
+            backupWebDavUploadCoordinator.uploadAndCommit(
+                file = output,
+                uploadKind = "manual",
+            )
+            return isLocalCopyFailed
+        } finally {
+            output.delete()
         }
     }
 
@@ -193,14 +217,14 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                val files = webDavUploader.listAllBackupFiles()
-                    .sortedWith(
-                        compareByDescending<BackupFileInfo> { it.lastModified.time }
-                            .thenByDescending { it.dataVersion ?: Int.MIN_VALUE },
-                    )
-                webDavRemoteBackups.value = files.map { WebDavRemoteBackupState(it) }
-                if (inspectPayloads) {
-                    inspectWebDavRemoteBackups(files)
+                // The names mean something else on another server.
+                val connection = WebDavConnection(settings)
+                withContext(connection) {
+                    val files = webDavUploader.listAllBackupFiles().sortedWith(NEWEST_FIRST)
+                    showRemoteBackups(connection, files.map { WebDavRemoteBackupState(it) })
+                    if (inspectPayloads) {
+                        showRemoteBackups(connection, inspectWebDavRemoteBackups(files))
+                    }
                 }
             } catch (e: Exception) {
                 errorEvent.call(e)
@@ -220,6 +244,8 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                 val message = webDavManualRestore.restore(file, restoreMode.toRepositoryRestoreMode())
                 onActionDone.call(ReversibleAction(message, null))
                 updateWebDavLastAction()
+            } catch (_: WebDavConnectionChangedException) {
+                onWebDavConnectionChanged()
             } catch (e: Exception) {
                 Log.e(TAG, "restoreWebDavRemoteBackup: failed name=${file.name}", e)
                 errorEvent.call(e)
@@ -233,9 +259,10 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                webDavUploader.deleteRemote(file.name, file.namespace)
-                webDavRemoteBackups.value = webDavRemoteBackups.value.filterNot { it.file.name == file.name }
+                webDavUploader.deletePicked(listOf(file), ::removeFromList)
                 onActionDone.call(ReversibleAction(R.string.webdav_remote_backup_deleted, null))
+            } catch (_: WebDavConnectionChangedException) {
+                onWebDavConnectionChanged()
             } catch (e: Exception) {
                 errorEvent.call(e)
             } finally {
@@ -244,15 +271,15 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         }
     }
 
-    fun clearWebDavRemoteBackups() {
+    /** [files] are the ones on screen when the user confirmed; a backup uploaded since then stays. */
+    fun clearWebDavRemoteBackups(files: List<BackupFileInfo>) {
         launchJob(Dispatchers.Default) {
             try {
                 isWebDavRemoteBackupBusy.value = true
-                webDavUploader.listAllBackupFiles().filter { it.isClearedByThisApp() }.forEach { file ->
-                    webDavUploader.deleteRemote(file.name, file.namespace)
-                }
-                webDavRemoteBackups.value = webDavRemoteBackups.value.filterNot { it.file.isClearedByThisApp() }
+                webDavUploader.deletePicked(files.filter { it.isClearedByThisApp() }, ::removeFromList)
                 onActionDone.call(ReversibleAction(R.string.webdav_remote_backups_cleared, null))
+            } catch (_: WebDavConnectionChangedException) {
+                onWebDavConnectionChanged()
             } catch (e: Exception) {
                 errorEvent.call(e)
             } finally {
@@ -260,12 +287,15 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun removeFromList(file: BackupFileInfo) =
+        webDavRemoteBackups.update { list -> list.filterNot { it.file.name == file.name } }
 
     /** The other edition's backups stay; one of them can still be deleted on its own from the list. */
     private fun BackupFileInfo.isClearedByThisApp() = namespace.edition == ownRemoteNamespace.edition
 
-    private suspend fun inspectWebDavRemoteBackups(files: List<BackupFileInfo>) {
-        val inspected = files.map { file ->
+    private suspend fun inspectWebDavRemoteBackups(files: List<BackupFileInfo>): List<WebDavRemoteBackupState> =
+        files.map { file ->
             val tempFile = File.createTempFile("webdav_backup_inspect", ".bk.zip", appContext.cacheDir)
             try {
                 webDavUploader.downloadBackup(file.name, tempFile, file.namespace)
@@ -283,7 +313,23 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
                 if (tempFile.exists()) tempFile.delete()
             }
         }
-        webDavRemoteBackups.value = inspected
+
+    /** Leaves the list alone when the connection was changed since; it may show the other directory already. */
+    private fun showRemoteBackups(connection: WebDavConnection, backups: List<WebDavRemoteBackupState>) {
+        if (connection.directoryId == WebDavConnection(settings).directoryId) webDavRemoteBackups.value = backups
+        // Changed just now, it would have been too early for the observer.
+        dropBackupsOfOtherDirectories()
+    }
+
+    /** After the connection was changed, what is listed is no longer what a deletion would act on. */
+    private fun dropBackupsOfOtherDirectories() {
+        val directoryId = WebDavConnection(settings).directoryId
+        webDavRemoteBackups.update { list -> list.filter { it.file.directoryId == directoryId } }
+    }
+
+    private suspend fun onWebDavConnectionChanged() {
+        dropBackupsOfOtherDirectories()
+        onActionDone.call(ReversibleAction(R.string.webdav_remote_backups_outdated, null))
     }
 
     private fun ManualWebDavRestoreMode.toRepositoryRestoreMode(): BackupRepository.RestoreMode {
@@ -313,6 +359,11 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     }
 
     private fun updateWebDavLastAction() = launchJob(Dispatchers.Default) {
+        // Until it is resolved, why nothing is uploaded matters more than what happened before.
+        webDavSyncState.currentProblem()?.let { (problem, time) ->
+            webDavLastAction.value = problem.messageRes to time
+            return@launchJob
+        }
         val upload = settings.backupWebDavLastUploadTime
         val autoRestore = settings.backupWebDavLastRestoreTime
         val manualRestore = settings.backupWebDavLastManualRestoreTime

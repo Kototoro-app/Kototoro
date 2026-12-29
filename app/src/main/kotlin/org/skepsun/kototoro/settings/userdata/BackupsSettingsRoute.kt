@@ -283,11 +283,12 @@ fun BackupsSettingsRoute(
             }
         },
         onWebDavClearRemoteBackupsClick = {
+            val files = viewModel.webDavRemoteBackups.value.map { it.file }
             if (LocalNetworkPermissionHelper.needsPermissionForHost(context, settings.backupWebDavServerUrl)) {
-                pendingLocalNetworkWebDavAction = { viewModel.clearWebDavRemoteBackups() }
+                pendingLocalNetworkWebDavAction = { viewModel.clearWebDavRemoteBackups(files) }
                 localNetworkPermissionLauncher.launch(LocalNetworkPermissionHelper.PERMISSION)
             } else {
-                viewModel.clearWebDavRemoteBackups()
+                viewModel.clearWebDavRemoteBackups(files)
             }
         },
         onWebDavAutoRestoreChange = { settings.isBackupWebDavAutoRestoreEnabled = it },
