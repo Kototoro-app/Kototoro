@@ -15,6 +15,17 @@
 		<exclude
 			domain="sharedpref"
 			path="video_episode_timing.xml" />
+		<!-- Upload consent, start day, withdrawal state and the sealed upload key stay on this device. -->
+		<exclude
+			domain="sharedpref"
+			path="source_score_upload_local.xml" />
+		<exclude
+			domain="sharedpref"
+			path="source_score_upload_key.xml" />
+		<!-- Score download/adult switches, region and sync state stay on this device. -->
+		<exclude
+			domain="sharedpref"
+			path="source_score_local.xml" />
 		<exclude domain="database" />
 		<exclude domain="device_database" />
 		<exclude domain="external" />
@@ -34,6 +45,17 @@
 		<exclude
 			domain="sharedpref"
 			path="video_episode_timing.xml" />
+		<!-- Upload consent, start day, withdrawal state and the sealed upload key stay on this device. -->
+		<exclude
+			domain="sharedpref"
+			path="source_score_upload_local.xml" />
+		<exclude
+			domain="sharedpref"
+			path="source_score_upload_key.xml" />
+		<!-- Score download/adult switches, region and sync state stay on this device. -->
+		<exclude
+			domain="sharedpref"
+			path="source_score_local.xml" />
 		<exclude domain="database" />
 		<exclude domain="device_database" />
 	</device-transfer>

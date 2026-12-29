@@ -186,6 +186,7 @@ class ExploreViewModel @Inject constructor(
             "created groupTab=${currentGroupTab.value} grid=${isGrid.value} allEnabled=${isAllSourcesEnabled.value} " +
                 "activePreset=${settings.activeSourcePresetId}"
         }
+        sourcesRepository.onPageOpened()
         launchJob(Dispatchers.Default) {
             if (!settings.isSuggestionsEnabled && settings.isTipEnabled(TIP_SUGGESTIONS)) {
                 onShowSuggestionsTip.call(Unit)
@@ -277,6 +278,7 @@ class ExploreViewModel @Inject constructor(
                 }
                 .traceExploreInput("preset") { "value=${it?.id ?: "none"}" },
             spaceBrowseScope.observeAllowedSourceNames(spaceBinding.spaceId),
+            sourcesRepository.observeExploration(),
         ) { values: Array<Any?> ->
             @Suppress("UNCHECKED_CAST")
             buildList(
@@ -289,6 +291,7 @@ class ExploreViewModel @Inject constructor(
                 values[6] as Boolean,
                 values[7] as? org.skepsun.kototoro.explore.data.SourcePreset,
                 values[8] as? Set<String>,
+                values[9] as (List<ContentSourceInfo>) -> List<ContentSourceInfo>,
             )
         }.onEach { models ->
             traceExploreViewModel { "combined models=${models.size}" }
@@ -304,6 +307,7 @@ class ExploreViewModel @Inject constructor(
         isGroupedByLanguage: Boolean,
         preset: org.skepsun.kototoro.explore.data.SourcePreset?,
         allowedSourceNames: Set<String>?,
+        explore: (List<ContentSourceInfo>) -> List<ContentSourceInfo>,
     ): List<ListModel> {
         // Apply group tab filtering
         val filteredSources = applyGroupTabFilter(sources, groupTab, sourceTags, preset, allowedSourceNames)
@@ -338,14 +342,14 @@ class ExploreViewModel @Inject constructor(
                     } else {
                         ListHeader(textRes = R.string.other, buttonTextRes = buttonRes)
                     }
-                    sourcesInLang.mapTo(result) { ContentSourceItem(it, isGrid) }
+                    explore(sourcesInLang).mapTo(result) { ContentSourceItem(it, isGrid) }
                 }
             } else {
                 result += ListHeader(
                     textRes = R.string.remote_sources,
                     buttonTextRes = if (allSourcesEnabled) R.string.manage else R.string.catalog,
                 )
-                filteredSources.mapTo(result) { ContentSourceItem(it, isGrid) }
+                explore(filteredSources).mapTo(result) { ContentSourceItem(it, isGrid) }
             }
         } else {
             // Two different stories share this branch, and they owe the user different next steps:

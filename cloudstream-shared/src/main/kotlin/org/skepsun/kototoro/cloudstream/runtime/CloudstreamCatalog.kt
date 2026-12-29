@@ -47,6 +47,7 @@ import org.skepsun.kototoro.parsers.util.longHashCode
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * One Cloudstream provider (`MainAPI`) seen through Kototoro's content model: home sections and search as lists,
@@ -141,8 +142,11 @@ class CloudstreamCatalog(
     }
 
     /** Links and subtitles as the plugin finds them, for players that start before `loadLinks` returns. */
-    fun playbackEvents(chapter: ContentChapter, clearCache: Boolean = false): Flow<CloudstreamPlaybackEvent> =
-        channelFlow { resolveVideoLinks(chapter, clearCache) { event -> trySend(event) } }
+    fun playbackEvents(chapter: ContentChapter, clearCache: Boolean = false): Flow<CloudstreamPlaybackEvent> {
+        // Forgets what was remembered before this flow; what its own first collection finds is good for the next one.
+        val clearOnce = AtomicBoolean(clearCache)
+        return channelFlow { resolveVideoLinks(chapter, clearOnce) { event -> trySend(event) } }
+    }
 
     /** The provider's home sections, offered as one exclusive tag group. */
     fun getFilterOptions(): ContentListFilterOptions {
@@ -248,9 +252,23 @@ class CloudstreamCatalog(
     private fun parseSectionTagIndex(key: String): Int? =
         if (!key.startsWith(SECTION_TAG_PREFIX)) null else key.removePrefix(SECTION_TAG_PREFIX).toIntOrNull()
 
+    private fun ContentChapter.directLinkType(): ExtractorLinkType? = CloudstreamMetadataCodec.decodeEpisode(sourceData)
+        ?.linkType
+        ?.let { runCatching { ExtractorLinkType.valueOf(it) }.getOrNull() }
+        ?: when {
+            url.startsWith("magnet:", ignoreCase = true) -> ExtractorLinkType.MAGNET
+            url.isCloudstreamTorrentLocator() -> ExtractorLinkType.TORRENT
+            else -> null
+        }
+
+    // Chapter IDs are scoped to a title, while this cache is shared across all titles.
+    // Links found at one address of the source are no use at another.
+    private fun ContentChapter.playbackCacheKey() =
+        Triple(this@CloudstreamCatalog.source.name, id, url + site()?.address.orEmpty())
+
     private suspend fun resolveVideoLinks(
         chapter: ContentChapter,
-        clearCache: Boolean = false,
+        clearOnce: AtomicBoolean = AtomicBoolean(false),
         onEvent: ((CloudstreamPlaybackEvent) -> Unit)? = null,
     ): List<CloudstreamPlaybackEvent.Link> {
         platform.debug(
@@ -262,14 +280,7 @@ class CloudstreamCatalog(
                 "loadLinks extractors source=${source.displayName} total=${synchronized(extractorApis) { extractorApis.size }}",
             )
         }
-        val directLinkType = CloudstreamMetadataCodec.decodeEpisode(chapter.sourceData)
-            ?.linkType
-            ?.let { runCatching { ExtractorLinkType.valueOf(it) }.getOrNull() }
-            ?: when {
-                chapter.url.startsWith("magnet:", ignoreCase = true) -> ExtractorLinkType.MAGNET
-                chapter.url.isCloudstreamTorrentLocator() -> ExtractorLinkType.TORRENT
-                else -> null
-            }
+        val directLinkType = chapter.directLinkType()
         if (directLinkType == ExtractorLinkType.MAGNET || directLinkType == ExtractorLinkType.TORRENT) {
             val page = ContentPage(
                 id = cloudstreamStableId("${chapter.id}|${chapter.url}"),
@@ -279,13 +290,26 @@ class CloudstreamCatalog(
                 source = source,
             )
             val link = CloudstreamPlaybackEvent.Link(page, directLinkType)
+            platform.linksAtHand()
             onEvent?.invoke(link)
             return listOf(link)
         }
-        // Chapter IDs are scoped to a title, while this cache is shared across all titles.
-        // Links found at one address of the source are no use at another.
-        val cacheKey = Triple(source.name, chapter.id, chapter.url + site()?.address.orEmpty())
-        val snapshot = playbackCache.prepare(cacheKey, clearCache)
+        val cacheKey = chapter.playbackCacheKey()
+        val snapshot = playbackCache.prepare(cacheKey, clearOnce)
+        return try {
+            if (snapshot.links.isNotEmpty() || snapshot.isLoading) platform.linksAtHand()
+            loadVideoLinks(chapter, cacheKey, snapshot, onEvent)
+        } finally {
+            playbackCache.release(cacheKey)
+        }
+    }
+
+    private suspend fun loadVideoLinks(
+        chapter: ContentChapter,
+        cacheKey: Triple<String, Long, String>,
+        snapshot: CloudstreamLinkSessionCache.Snapshot<ExtractorLink, SubtitleFile>,
+        onEvent: ((CloudstreamPlaybackEvent) -> Unit)?,
+    ): List<CloudstreamPlaybackEvent.Link> {
         val subtitles = LinkedHashMap<String, SubtitleFile>().apply { snapshot.subtitles.forEach { put(it.url, it) } }
         val links = LinkedHashMap<String, ExtractorLink>().apply {
             snapshot.links.filterNot { it.url.isMissingCloudstreamUrl() }.forEach { put(it.url, it) }
@@ -338,10 +362,10 @@ class CloudstreamCatalog(
                 data = toSite(chapter.url),
                 isCasting = false,
                 subtitleCallback = { subtitle ->
-                    if (subtitle.url.isBlank() || !playbackCache.addSubtitle(cacheKey, subtitle.url, subtitle)) {
-                        return@loadLinks
-                    }
-                    synchronized(callbackLock) { subtitles[subtitle.url] = subtitle }
+                    if (subtitle.url.isBlank()) return@loadLinks
+                    playbackCache.addSubtitle(cacheKey, subtitle.url, subtitle)
+                    val isNew = synchronized(callbackLock) { subtitles.putIfAbsent(subtitle.url, subtitle) == null }
+                    if (!isNew) return@loadLinks
                     onEvent?.invoke(CloudstreamPlaybackEvent.Subtitle(subtitle.toTrack()))
                 },
                 linkCallback = { link ->
@@ -349,8 +373,10 @@ class CloudstreamCatalog(
                         platform.debug("loadLinks rejected invalid url source=${source.displayName} name=${link.name}")
                         return@loadLinks
                     }
-                    if (!playbackCache.addLink(cacheKey, link.url, link)) return@loadLinks
-                    synchronized(callbackLock) { links[link.url] = link }
+                    // Another call for the same episode may have remembered it first; this one found it all the same.
+                    playbackCache.addLink(cacheKey, link.url, link)
+                    val isNew = synchronized(callbackLock) { links.putIfAbsent(link.url, link) == null }
+                    if (!isNew) return@loadLinks
                     if (link.type in PLAYABLE_LINK_TYPES) {
                         onEvent?.invoke(link.toPlaybackLink())
                     }
@@ -408,6 +434,10 @@ class CloudstreamCatalog(
         val missingNewPipe = lastError?.takeIf { it.isMissingNewPipe() }
         if (playbackLinks.isEmpty() && missingNewPipe != null && !chapter.url.isDirectPlayableUrl()) {
             throw CloudstreamMissingNewPipeException(missingNewPipe)
+        }
+        // A direct media URL still plays without the plugin, so its failure is not the episode's.
+        if (playbackLinks.isEmpty() && !chapter.url.isDirectPlayableUrl()) {
+            (lastError.takeIf { !completed } ?: detectedChallenge)?.let { platform.linksFailed(it) }
         }
         if (platform.isDebug) {
             val counts = synchronized(callbackLock) {

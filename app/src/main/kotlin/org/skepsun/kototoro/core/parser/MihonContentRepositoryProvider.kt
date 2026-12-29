@@ -5,9 +5,11 @@ import org.skepsun.kototoro.mihon.MihonMangaRepository
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
 import org.skepsun.kototoro.parsers.model.ContentSource
 import javax.inject.Inject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 class MihonContentRepositoryProvider @Inject constructor(
     private val contentCache: MemoryContentCache,
+    private val probes: SourceProbeTracker,
 ) : ContentRepositoryProvider {
 
     override fun supports(source: ContentSource): Boolean = source is MihonMangaSource
@@ -22,6 +24,7 @@ class MihonContentRepositoryProvider @Inject constructor(
         return MihonMangaRepository(
             source = source,
             cache = contentCache,
+            probes = probes,
         )
     }
 }

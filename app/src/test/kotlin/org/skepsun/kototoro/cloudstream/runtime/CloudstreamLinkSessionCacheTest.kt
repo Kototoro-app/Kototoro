@@ -42,4 +42,15 @@ class CloudstreamLinkSessionCacheTest {
 		assertTrue(cleared.links.isEmpty())
 		assertFalse(cleared.saturated)
 	}
+
+	@Test
+	fun `a session says while another use of it has not ended`() {
+		val cache = CloudstreamLinkSessionCache<String, String, String>(20_000L) { 1_000L }
+		assertFalse(cache.prepare("episode", clearCache = false).isLoading)
+		assertTrue(cache.prepare("episode", clearCache = true).isLoading)
+		assertFalse(cache.prepare("other", clearCache = false).isLoading)
+		cache.release("episode")
+		cache.release("episode")
+		assertFalse(cache.prepare("episode", clearCache = false).isLoading)
+	}
 }

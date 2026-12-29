@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.core.model
 
+import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
+
 /**
  * In-memory snapshot of per-source NSFW overrides.
  *
@@ -13,27 +15,21 @@ package org.skepsun.kototoro.core.model
  */
 object SourceNsfwOverrides {
 
+    /** Immutable, so any thread may read it without touching the preferences. */
     @Volatile
-    private var nsfwNames: Set<String> = emptySet()
-
-    @Volatile
-    private var sfwNames: Set<String> = emptySet()
+    var current: SourceNsfwOverrideSet = SourceNsfwOverrideSet()
+        private set
 
     /**
      * Replaces the current override snapshot.
      */
     fun update(nsfw: Set<String>, sfw: Set<String>) {
-        nsfwNames = nsfw.toSet()
-        sfwNames = sfw.toSet()
+        current = SourceNsfwOverrideSet(nsfw.toSet(), sfw.toSet())
     }
 
     /**
      * Returns true when the source is forced NSFW, false when it is forced SFW,
      * or null when there is no override and the source metadata should be used.
      */
-    fun resolve(sourceName: String): Boolean? = when {
-        sourceName in sfwNames -> false
-        sourceName in nsfwNames -> true
-        else -> null
-    }
+    fun resolve(sourceName: String): Boolean? = current.resolve(sourceName)
 }

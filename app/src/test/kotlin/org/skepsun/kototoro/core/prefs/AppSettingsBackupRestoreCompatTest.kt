@@ -108,4 +108,53 @@ class AppSettingsBackupRestoreCompatTest {
 		verify { editor.putFloat(AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO, 0.75f) }
 		verify { editor.putStringSet(AppSettings.KEY_EXTENSION_LANGUAGES, setOf("en", "ja")) }
 	}
+
+	@Test
+	fun `restore never writes source score settings over the local ones`() {
+		val local = mapOf<String, Any>(
+			AppSettings.KEY_SOURCE_SCORE_DOWNLOAD to true,
+			AppSettings.KEY_SOURCE_SCORE_ADULT to true,
+			AppSettings.KEY_SOURCE_SCORE_REGION to "EU",
+			AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "local",
+		)
+		val localPrefs = mockk<SharedPreferences>(relaxed = true)
+		every { localPrefs.getBoolean(any(), any()) } answers {
+			(local[firstArg()] as? Boolean) ?: secondArg()
+		}
+		every { localPrefs.getString(any(), any()) } answers {
+			(local[firstArg()] as? String) ?: secondArg()
+		}
+		every { context.getSharedPreferences(AppSettings.PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE) } returns localPrefs
+		every { preferences.all } returns mutableMapOf()
+		val settings = AppSettings(context)
+
+		settings.upsertAll(
+			mapOf(
+				AppSettings.KEY_SOURCE_SCORE_DOWNLOAD to false,
+				AppSettings.KEY_SOURCE_SCORE_ADULT to false,
+				AppSettings.KEY_SOURCE_SCORE_REGION to "NA",
+				AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "backup",
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD to true,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE to 123L,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE to "backup-upload",
+				AppSettings.KEY_THEME to "DARK",
+			),
+		)
+
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD, any()) }
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_ADULT, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_REGION, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, any()) }
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_UPLOAD, any()) }
+		verify(exactly = 0) { editor.putLong(AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE, any()) }
+		local.keys.forEach { key ->
+			verify(exactly = 0) { editor.remove(key) }
+		}
+		verify(exactly = 0) { localPrefs.edit() }
+		settings.isSourceScoreDownloadEnabled shouldBe true
+		settings.isSourceScoreAdultEnabled shouldBe true
+		settings.sourceScoreRegion.name shouldBe "EU"
+		settings.sourceScoreSyncState shouldBe "local"
+	}
 }

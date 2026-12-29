@@ -8,10 +8,12 @@ import org.skepsun.kototoro.core.extensions.GlobalExtensionManager
 import org.skepsun.kototoro.parsers.ContentLoaderContext
 import org.skepsun.kototoro.parsers.model.ContentSource
 import javax.inject.Inject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 class KotatsuContentRepositoryProvider @Inject constructor(
     private val loaderContext: ContentLoaderContext,
     private val contentCache: MemoryContentCache,
+    private val probes: SourceProbeTracker,
 ) : ContentRepositoryProvider {
 
     override fun supports(source: ContentSource): Boolean = source is KotatsuParserSource
@@ -23,6 +25,7 @@ class KotatsuContentRepositoryProvider @Inject constructor(
             kotatsuSource = source,
             loaderContext = loaderContext,
             cache = contentCache,
+            probes = probes,
         )
     }
 }

@@ -1,10 +1,28 @@
 package org.skepsun.kototoro.search.ui.multi
 
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
+import org.skepsun.kototoro.sourcescore.domain.SourceOp
+import org.skepsun.kototoro.sourcescore.SourceProbeSubject
+import org.skepsun.kototoro.parsers.model.ContentListFilterCapabilities
+import org.skepsun.kototoro.core.parser.ContentRepository
+import org.skepsun.kototoro.core.edition.EditionProfile
 import androidx.lifecycle.ViewModelStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import java.util.concurrent.CopyOnWriteArrayList
+import org.skepsun.kototoro.core.library.sourcescore.SourceScoreService
+import org.skepsun.kototoro.core.library.sourcescore.SourceScoreStateStore
+import org.skepsun.kototoro.core.library.sourcescore.SourceScoreSwitches
+import org.skepsun.kototoro.search.domain.searchSourcesInParallel
+import org.skepsun.kototoro.sourcescore.MemoryProbeDao
+import org.skepsun.kototoro.sourcescore.SourceScoreRanker
+import org.skepsun.kototoro.sourcescore.data.SourceProbeEntity
+import org.skepsun.kototoro.sourcescore.domain.SourceScoring
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +45,7 @@ import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.core.jsonsource.SourceTypeIdentifier
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.explore.data.SourcePreset
 import org.skepsun.kototoro.explore.data.SourcePresetsRepository
@@ -49,6 +68,9 @@ import org.skepsun.kototoro.search.domain.SearchScopePrefs
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.SearchResults
 import org.skepsun.kototoro.search.domain.SearchV2Helper
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeEvent
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeSink
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -70,6 +92,15 @@ class SearchViewModelTest {
     private val localHelper = mockk<SearchV2Helper>()
     private var presetId = 0L
     private val scopePrefs = SearchScopePrefs(InMemorySharedPreferences())
+    private val probeEvents = java.util.concurrent.CopyOnWriteArrayList<SourceProbeEvent>()
+    private val probeTracker = SourceProbeTracker(
+        sink = object : SourceProbeSink {
+            override fun record(event: SourceProbeEvent) {
+                probeEvents += event
+            }
+        },
+        isNetworkVerified = { true },
+    )
 
     @BeforeEach
     fun setUp() {
@@ -79,11 +110,15 @@ class SearchViewModelTest {
         every { settings.searchScopePrefs } returns scopePrefs
         every { settings.globalTagBlacklist } returns emptySet()
         every { settings.observeChanges() } returns emptyFlow()
+        every { settings.isIncognitoModeEnabled(any()) } returns false
+        every { settings.incognitoModeForNsfw } returns TriStateOption.ASK
+        every { sources.onPageOpened() } just io.mockk.Runs
         every { presets.observeAll() } returns flowOf(emptyList())
         every { identifier.getSourceType(any()) } returns SourceType.NATIVE
         coEvery { sources.getEnabledSources() } returns listOf(firstSource, secondSource)
         coEvery { sources.getPinnedSources() } returns setOf(firstSource, secondSource)
         coEvery { sources.getDisabledSources() } returns emptySet()
+        coEvery { sources.sortSearchSources(any()) } answers { firstArg() }
         coEvery { history.search(any(), any(), any(), any()) } returns emptyList()
         coEvery { favourites.search(any(), any(), any(), any()) } returns emptyList()
         coEvery { mapper.toListModelList(any<Collection<Content>>(), any(), any()) } returns
@@ -91,9 +126,9 @@ class SearchViewModelTest {
         every { factory.create(firstSource) } returns firstHelper
         every { factory.create(secondSource) } returns secondHelper
         every { factory.create(LocalMangaSource) } returns localHelper
-        coEvery { localHelper.invoke(any(), any(), any()) } returns null
-        coEvery { firstHelper.invoke(any(), any(), any()) } returns result()
-        coEvery { secondHelper.invoke(any(), any(), any()) } returns result()
+        coEvery { localHelper.invoke(any(), any(), any(), any()) } returns null
+        coEvery { firstHelper.invoke(any(), any(), any(), any()) } returns result()
+        coEvery { secondHelper.invoke(any(), any(), any(), any()) } returns result()
     }
 
     @AfterEach
@@ -109,8 +144,8 @@ class SearchViewModelTest {
         model.submitSearch("NO-CLUE TRIP", filters = SearchFilters(pinnedOnly = true, allTvBoxRepositories = true))
         val results = model.awaitIdle()
         assertFalse(results.canSearchDisabledSources)
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
-        coVerify(exactly = 0) { firstHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { firstHelper.invoke(any(), any(), any(), any()) }
         coVerify(exactly = 0) { sources.getDisabledSources() }
     }
 
@@ -121,31 +156,31 @@ class SearchViewModelTest {
         val disabled = source("disabled")
         val disabledHelper = mockk<SearchV2Helper>()
         every { factory.create(disabled) } returns disabledHelper
-        coEvery { disabledHelper.invoke(any(), any(), any()) } returns result()
+        coEvery { disabledHelper.invoke(any(), any(), any(), any()) } returns result()
         coEvery { sources.getDisabledSources() } returns setOf(disabled)
         val model = model()
         model.awaitIdle()
-        coVerify(exactly = 0) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 0) { secondHelper.invoke(any(), any(), any(), any()) }
         model.applyFilters(model.filters.value.copy(allTvBoxRepositories = true))
         model.awaitIdle()
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
-        coVerify(exactly = 0) { disabledHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { disabledHelper.invoke(any(), any(), any(), any()) }
         model.continueSearch()
         model.awaitIdle()
-        coVerify(exactly = 1) { disabledHelper.invoke(any(), any(), any()) }
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 1) { disabledHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
     }
 
     @Test
     fun `retry searches only the failed source and preserves successful results`() = runBlocking {
-        coEvery { firstHelper.invoke(any(), any(), any()) } throws IOException("failed")
+        coEvery { firstHelper.invoke(any(), any(), any(), any()) } throws IOException("failed")
         val model = model()
         val initial = model.awaitIdle()
         assertEquals(2, initial.completedSources)
         assertEquals(2, initial.totalSources)
         assertEquals(1, initial.failedSources)
         val successful = initial.sections.first { it.source == secondSource }
-        coEvery { firstHelper.invoke(any(), any(), any()) } returns result()
+        coEvery { firstHelper.invoke(any(), any(), any(), any()) } returns result()
 
         model.retrySource(initial.sections.first { it.source == firstSource })
         val retried = model.awaitIdle()
@@ -156,8 +191,8 @@ class SearchViewModelTest {
         assertEquals(2, retried.totalSources)
         assertEquals(0, retried.retryTotal)
         assertEquals(successful, retried.sections.first { it.source == secondSource })
-        coVerify(exactly = 2) { firstHelper.invoke(any(), any(), any()) }
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 2) { firstHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
         coVerify(exactly = 1) { history.search(any(), any(), any(), any()) }
     }
 
@@ -185,8 +220,8 @@ class SearchViewModelTest {
         coVerify(exactly = 1) { sources.getEnabledSources() }
         coVerify(exactly = 1) { sources.getPinnedSources() }
         coVerify(exactly = 1) { presets.getById(9L) }
-        coVerify(exactly = 2) { firstHelper.invoke(any(), any(), any()) }
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any()) }
+        coVerify(exactly = 2) { firstHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
         assertFalse(model.searchState.value.canSearchDisabledSources)
     }
 
@@ -236,7 +271,7 @@ class SearchViewModelTest {
     fun `a changed scope cancels the previous search without leaking its progress or results`() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val cancelled = CompletableDeferred<Unit>()
-        coEvery { firstHelper.invoke(any(), any(), any()) } coAnswers {
+        coEvery { firstHelper.invoke(any(), any(), any(), any()) } coAnswers {
             started.complete(Unit)
             try {
                 awaitCancellation()
@@ -323,6 +358,156 @@ class SearchViewModelTest {
         assertEquals(SearchKind.AUTHOR, model.kind)
     }
 
+    /** Runs the search through the real helper, so what counts is the request and not the helper's answer. */
+    private fun probeSearch(
+        isEligible: () -> Boolean = { true },
+        canSearch: Boolean = true,
+        load: suspend () -> List<Content>,
+    ): List<SourceProbeOutcome> {
+        val repository = mockk<ContentRepository>(moreInterfaces = arrayOf(SourceProbeSubject::class)) {
+            every { source } returns firstSource
+            every { sortOrders } returns setOf(SortOrder.RELEVANCE)
+            every { defaultSortOrder } returns SortOrder.RELEVANCE
+            every { filterCapabilities } returns ContentListFilterCapabilities(isSearchSupported = canSearch)
+            coEvery { getList(any(), any(), any()) } coAnswers { load() }
+            every { (this@mockk as SourceProbeSubject).isProbeEligible() } answers { isEligible() }
+            every { (this@mockk as SourceProbeSubject).mayRequireLogin() } returns false
+            every { (this@mockk as SourceProbeSubject).addressMoves } returns 0
+        }
+        every { settings.isNsfwContentDisabled } returns false
+        coEvery { sources.getEnabledSources() } returns listOf(firstSource)
+        every { factory.create(firstSource) } returns SearchV2Helper(
+            source = firstSource,
+            mangaRepositoryFactory = mockk { every { create(firstSource) } returns repository },
+            dataRepository = mockk(relaxed = true),
+            settings = settings,
+        )
+        runBlocking { model().awaitIdle() }
+        return probeEvents.map { it.outcome }
+    }
+
+    @Test
+    fun `an answered search counts, with matches or without`() {
+        org.junit.jupiter.api.Assumptions.assumeFalse(EditionProfile.isPure)
+        assertEquals(listOf(SourceProbeOutcome.OK), probeSearch { listOf(content()) })
+        assertEquals(SourceOp.SEARCH, probeEvents.single().op)
+        probeEvents.clear()
+        assertEquals(listOf(SourceProbeOutcome.OK), probeSearch { emptyList() })
+    }
+
+    @Test
+    fun `a search that was never sent counts nothing`() {
+        assertEquals(emptyList<SourceProbeOutcome>(), probeSearch(canSearch = false) { error("not asked") })
+    }
+
+    @Test
+    fun `a failed search counts as a failure`() {
+        org.junit.jupiter.api.Assumptions.assumeFalse(EditionProfile.isPure)
+        assertEquals(listOf(SourceProbeOutcome.FAIL), probeSearch { error("broken page") })
+    }
+
+    @Test
+    fun `a source away from its public address counts nothing, also when it moves during the search`() {
+        assertEquals(emptyList<SourceProbeOutcome>(), probeSearch(isEligible = { false }) { listOf(content()) })
+        var isAtHome = true
+        val moved = probeSearch(isEligible = { isAtHome }) {
+            isAtHome = false
+            listOf(content())
+        }
+        assertEquals(emptyList<SourceProbeOutcome>(), moved)
+    }
+
+    @Test
+    fun `an incognito search counts nothing`() {
+        every { settings.isIncognitoModeEnabled(any()) } returns true
+        assertEquals(emptyList<SourceProbeOutcome>(), probeSearch { listOf(content()) })
+    }
+
+    // ---- The order in which sources are asked
+
+    private val probeDao = MemoryProbeDao()
+
+    /** The real ranker over what this device has measured; public scores are off. */
+    private val ranker = SourceScoreRanker(
+        SourceScoreService(
+            probes = probeDao,
+            scores = mockk(),
+            api = mockk(),
+            stateStore = object : SourceScoreStateStore {
+                override fun read(): String? = null
+                override fun write(value: String?): Boolean = true
+            },
+            switches = { SourceScoreSwitches() },
+        ),
+    )
+
+    private fun measured(name: String, ok: Int, fail: Int) = runBlocking {
+        val today = SourceScoring.dayOf(System.currentTimeMillis())
+        probeDao.upsert(SourceProbeEntity(today, name, "manga", "details", false, ok, fail, 0, 0, ""))
+    }
+
+    /** The names of [enabled] in the order they are asked, with a request pool that takes one after the other. */
+    private fun askedOrder(enabled: List<ContentSource>, pinned: Set<String> = emptySet()): List<String> {
+        coEvery { sources.getEnabledSources() } returns enabled
+        // As ContentSourcesRepository does it, with the reader's own order already applied to the list.
+        coEvery { sources.sortSearchSources(any()) } coAnswers { ranker.searchOrder(firstArg(), pinned, ranker.refresh()) }
+        val helper = mockk<SearchV2Helper> { coEvery { this@mockk.invoke(any(), any(), any(), any()) } returns result() }
+        val asked = CopyOnWriteArrayList<String>()
+        for (source in enabled) {
+            every { factory.create(source) } answers {
+                asked += source.name
+                helper
+            }
+        }
+        mockkStatic("org.skepsun.kototoro.search.domain.SearchRulesKt")
+        try {
+            coEvery { searchSourcesInParallel<ContentSource, Any?>(any(), any(), any(), any()) } coAnswers {
+                val search = arg<suspend (ContentSource) -> Any?>(2)
+                val onResult = arg<suspend (ContentSource, Any?) -> Unit>(3)
+                for (source in firstArg<List<ContentSource>>()) onResult(source, search(source))
+            }
+            val state = runBlocking { model().awaitIdle() }
+            assertEquals(enabled.size, state.completedSources)
+        } finally {
+            unmockkStatic("org.skepsun.kototoro.search.domain.SearchRulesKt")
+        }
+        return asked
+    }
+
+    @Test
+    fun `while nothing is measured a search asks in the reader's own order`() {
+        val names = listOf("M", "C", "X", "A", "T", "B", "Z", "D", "K", "E")
+        assertEquals(names, askedOrder(names.map(::source)))
+    }
+
+    @Test
+    fun `a search asks pinned sources first and then the better ones`() {
+        measured("PIN_BAD", ok = 0, fail = 30)
+        measured("BAD", ok = 0, fail = 30)
+        measured("GOOD", ok = 30, fail = 0)
+        val enabled = listOf("BAD", "PIN_NEW", "UNKNOWN", "GOOD", "PIN_BAD").map(::source)
+        assertEquals(
+            listOf("PIN_NEW", "PIN_BAD", "GOOD", "UNKNOWN", "BAD"),
+            askedOrder(enabled, pinned = setOf("PIN_BAD", "PIN_NEW")),
+        )
+    }
+
+    @Test
+    fun `a search leaves sources of the same score as the reader arranged them`() {
+        val same = listOf("S3", "S1", "S4", "S2")
+        same.forEach { measured(it, ok = 20, fail = 5) }
+        measured("BEST", ok = 60, fail = 0)
+        assertEquals(listOf("BEST") + same, askedOrder((same + "BEST").map(::source)))
+    }
+
+    @Test
+    fun `a search gives no place to a source for being untried`() {
+        val tried = List(20) { "T%02d".format(it) }
+        tried.forEachIndexed { index, name -> measured(name, ok = 100 - index, fail = index) }
+        // The 8th place would be its on the Explore page.
+        assertEquals(tried + "NEW", askedOrder((listOf("NEW") + tried.reversed()).map(::source)))
+    }
+
     private fun model(
         query: String = "query",
         kind: SearchKind = SearchKind.SIMPLE,
@@ -346,6 +531,7 @@ class SearchViewModelTest {
         globalFavoritesState = mockk<GlobalFavoritesState>(),
         historyRepository = history,
         favouritesRepository = favourites,
+        probeTracker = probeTracker,
     ).also { store.put("search", it) }
 
     private suspend fun SearchViewModel.awaitIdle() = withTimeout(10_000) {
