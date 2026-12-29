@@ -151,6 +151,8 @@ fun KototoroBottomNav(
     adjacentAction: (@Composable () -> Unit)? = null,
     floatingAccessory: (@Composable (collapseProgressProvider: () -> Float, expandedBarWidthPxProvider: () -> Int) -> Unit)? = null,
     floatingAccessoryCollapseProgress: (() -> Float)? = null,
+    // For the bar and the accessory each, when they morph together. The space around them belongs to the page.
+    floatingAccessorySurfaceModifier: Modifier = Modifier,
     onNavBarHeightMeasured: ((Int) -> Unit)? = null,
 ) {
     val navState by state.collectAsStateWithLifecycle()
@@ -380,7 +382,7 @@ fun KototoroBottomNav(
                 }
                 Layout(
                     content = {
-                        Box(modifier = Modifier.layoutId("bottom_nav_bar")) {
+                        Box(modifier = Modifier.layoutId("bottom_nav_bar").then(floatingAccessorySurfaceModifier)) {
                             if (useFullWidthIndicator) {
                                 FullWidthFloatingBottomNavRow(
                                     items = activeItems,
@@ -428,7 +430,11 @@ fun KototoroBottomNav(
                                 )
                             }
                         }
-                        Box(modifier = Modifier.layoutId("continue_reading_bar")) {
+                        Box(
+                            modifier = Modifier
+                                .layoutId("continue_reading_bar")
+                                .then(floatingAccessorySurfaceModifier),
+                        ) {
                             floatingAccessory(
                                 floatingAccessoryCollapseProgress,
                                 { expandedBarWidthPxHolder[0] },
