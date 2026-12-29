@@ -1205,12 +1205,19 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_EXPERIMENTAL_PAGED_SCENE_ENGINE, value) }
 
     val readerControls: Set<ReaderControl>
-        get() = prefs.getStringSet(KEY_READER_CONTROLS, null)
-            ?.mapNotNullTo(EnumSet.noneOf(ReaderControl::class.java)) { value ->
-                ReaderControl.entries.find { it.name == value }
+        get() {
+            val base = prefs.getStringSet(KEY_READER_CONTROLS, null)
+                ?.mapNotNullTo(EnumSet.noneOf(ReaderControl::class.java)) { value ->
+                    ReaderControl.entries.find { it.name == value }
+                }
+                ?.let(ReaderControl::limitFloatingControls)
+                ?: ReaderControl.FLOATING_DEFAULT
+            return if (EditionProfile.isPure) {
+                base.filterTo(EnumSet.noneOf(ReaderControl::class.java)) { it != ReaderControl.TRANSLATE }
+            } else {
+                base
             }
-            ?.let(ReaderControl::limitFloatingControls)
-            ?: ReaderControl.FLOATING_DEFAULT
+        }
 
     val novelReaderControls: Set<ReaderControl>
         get() = prefs.getStringSet(KEY_NOVEL_READER_CONTROLS, null)
@@ -1858,7 +1865,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Per-chapter translate button in the chapter directory; the panel more menu toggles it. */
     var isChapterTranslateButtonVisible: Boolean
-        get() = prefs.getBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, true)
         set(value) = prefs.edit { putBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, value) }
 
     /**
@@ -1921,7 +1928,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_PAGES_TAB, value) }
 
     var isDetailsTranslateButtonVisible: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_TRANSLATE_BUTTON, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_DETAILS_TRANSLATE_BUTTON, true)
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_TRANSLATE_BUTTON, value) }
 
     var isModernDetailsDockEnabled: Boolean
@@ -2085,7 +2092,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_ENABLED, value) }
 
     var isReaderTranslationShowTranslated: Boolean
-        get() = prefs.getBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, true)
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, value) }
 
     val isReaderTranslationDebugLogsEnabled: Boolean
@@ -2097,12 +2104,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Whether the names of the characters of a linked comic are added to its glossary without asking. */
     var isBookGlossaryAutoFillEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
         set(value) = prefs.edit { putBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, value) }
 
     /** Whether common terms of comics are translated with the built-in glossary. */
     var isPresetGlossaryEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PRESET_GLOSSARY, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_PRESET_GLOSSARY, true)
         set(value) = prefs.edit { putBoolean(KEY_PRESET_GLOSSARY, value) }
 
     var readerTranslationSourceLanguage: String

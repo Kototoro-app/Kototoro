@@ -4454,7 +4454,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     fun toggleTranslationDisplay() {
-        if (!hasTranslationCache.value) return
+        if (EditionProfile.isPure || !hasTranslationCache.value) return
         isShowingTranslation.value = !isShowingTranslation.value
         persistCurrentTranslationState()
     }
@@ -4507,6 +4507,10 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun restorePersistedTranslation(details: ContentDetails) {
+        if (EditionProfile.isPure) {
+            clearInMemoryTranslationState()
+            return
+        }
         val content = details.toContent()
         val sourceLang = currentSourceLang()
         val targetLang = currentTargetLang()

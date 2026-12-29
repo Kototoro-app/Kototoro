@@ -177,6 +177,7 @@ class DetailsActivity :
             is DetailsAction.ShareLink -> router.shareLink(action.link, action.title)
 
             DetailsAction.Translate -> {
+                if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
                 val hasCache = viewModel.hasTranslationCache.value
                 viewModel.translateTitleAndDescription(forceRefresh = hasCache)
                 showDetailsMessage(
@@ -184,7 +185,11 @@ class DetailsActivity :
                 )
             }
 
-            DetailsAction.ToggleTranslation -> viewModel.toggleTranslationDisplay()
+            DetailsAction.ToggleTranslation -> {
+                if (!org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+                    viewModel.toggleTranslationDisplay()
+                }
+            }
             DetailsAction.FindSimilar -> viewModel.getContentOrNull()?.let { this.router.openSearch(it.title) }
             DetailsAction.OpenAlternatives -> viewModel.getContentOrNull()?.let(this.router::openAlternatives)
             DetailsAction.OpenOnlineVariant -> viewModel.remoteContent.value?.let(this.router::openDetails)

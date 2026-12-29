@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 /**
  * Visibility of the per-chapter row actions shared by the details page and both readers.
@@ -42,10 +43,14 @@ fun rememberChapterRowActionPrefs(): ChapterRowActionPrefs {
     return remember(settings, showDownload, showTranslate, showThumbnails) {
         ChapterRowActionPrefs(
             showDownload = showDownload,
-            showTranslate = showTranslate,
+            showTranslate = !EditionProfile.isPure && showTranslate,
             showThumbnails = showThumbnails,
             updateDownload = { settings.isChapterDownloadButtonVisible = it },
-            updateTranslate = { settings.isChapterTranslateButtonVisible = it },
+            updateTranslate = {
+                if (!EditionProfile.isPure) {
+                    settings.isChapterTranslateButtonVisible = it
+                }
+            },
             updateThumbnails = { settings.isChapterThumbnailsEnabled = it },
         )
     }
