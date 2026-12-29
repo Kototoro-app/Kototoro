@@ -197,6 +197,7 @@
 		5A4D00000000000000000003 /* AppMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000004 /* AppMetrics.swift */; };
 		5A4D00000000000000000005 /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000006 /* FilterBar.swift */; };
 		5A4D00000000000000000007 /* ReaderChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000008 /* ReaderChrome.swift */; };
+		5A4D00000000000000000010 /* AppMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000004 /* AppMetrics.swift */; };
 		5A4D00000000000000000001 /* StatusMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000002 /* StatusMarks.swift */; };
 		FA00000000000000000000F9 /* LocalHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F9 /* LocalHomeView.swift */; };
 		FA0000000000000000000007 /* SourceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000007 /* SourceSettingsView.swift */; };
@@ -1051,6 +1052,7 @@
 				FC0000000000000000000003 /* ReaderDownloadStoreTests.swift in Sources */,
 				FC0000000000000000000004 /* ReaderSettings.swift in Sources */,
 				A1011A000000000000000010 /* NovelAmbience.swift in Sources */,
+				5A4D00000000000000000010 /* AppMetrics.swift in Sources */,
 				A1011A000000000000000011 /* NovelAmbienceTests.swift in Sources */,
 				FC0000000000000000000005 /* ReaderSettingsTests.swift in Sources */,
 				C7A000000000000000000002 /* ReaderStripZoomSession.swift in Sources */,

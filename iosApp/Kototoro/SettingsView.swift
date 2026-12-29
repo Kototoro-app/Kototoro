@@ -400,7 +400,8 @@ private struct TrackerTitleLanguagePicker: View {
             Text("罗马字").tag("romaji")
             Text("中文").tag("zh")
         } label: {
-            Label("追踪网站标题语言", systemImage: "textformat")
+            // Not `textformat`: in Chinese the system draws that one as the two characters 格式.
+            Label("追踪网站标题语言", systemImage: "globe")
         }
         .accessibilityHint(Text("没有对应译名时显示站点默认标题。"))
         .accessibilityIdentifier("settings.trackerTitleLanguage")

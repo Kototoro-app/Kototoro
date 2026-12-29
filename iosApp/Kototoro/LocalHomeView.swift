@@ -187,7 +187,7 @@ struct LocalHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.secondary).lineLimit(2)
+                Text(entry.label).font(.caption.weight(.bold)).lineLimit(2)
                 if pages.count > 1 {
                     Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
@@ -201,7 +201,7 @@ struct LocalHomeView: View {
                         .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                         .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     if let detail = entry.detail, !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(.secondary)
+                        Text(detail).font(.footnote).foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     }
                 }
@@ -256,12 +256,7 @@ struct LocalHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .overlay {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-        }
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
-                             startPoint: .top, endPoint: .bottom))
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight)
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
