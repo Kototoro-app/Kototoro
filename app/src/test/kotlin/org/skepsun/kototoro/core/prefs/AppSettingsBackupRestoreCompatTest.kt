@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 class AppSettingsBackupRestoreCompatTest {
 
@@ -47,6 +48,13 @@ class AppSettingsBackupRestoreCompatTest {
 	@Test
 	fun `reader menu blur stays visible until explicitly hidden`() {
 		val settings = AppSettings(context)
+		if (EditionProfile.isPure) {
+			// Pure draws no blur: it stays hidden by default and against a restored "show" value.
+			settings.isReaderMenuBlurHidden shouldBe true
+			every { preferences.getBoolean(AppSettings.KEY_READER_HIDE_MENU_BLUR, any()) } returns false
+			AppSettings(context).isReaderMenuBlurHidden shouldBe true
+			return
+		}
 		settings.isReaderMenuBlurHidden shouldBe false
 
 		settings.isReaderMenuBlurHidden = true
@@ -92,12 +100,61 @@ class AppSettingsBackupRestoreCompatTest {
 
 		settings.upsertAll(
 			mapOf(
-				"legacy_float" to 0.75,
-				"legacy_set" to JSONArray(listOf("manga", "novel")),
+				AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO to 0.75,
+				AppSettings.KEY_EXTENSION_LANGUAGES to JSONArray(listOf("en", "ja")),
 			),
 		)
 
-		verify { editor.putFloat("legacy_float", 0.75f) }
-		verify { editor.putStringSet("legacy_set", setOf("manga", "novel")) }
+		verify { editor.putFloat(AppSettings.KEY_PAGE_THUMBNAIL_ASPECT_RATIO, 0.75f) }
+		verify { editor.putStringSet(AppSettings.KEY_EXTENSION_LANGUAGES, setOf("en", "ja")) }
+	}
+
+	@Test
+	fun `restore never writes source score settings over the local ones`() {
+		val local = mapOf<String, Any>(
+			AppSettings.KEY_SOURCE_SCORE_DOWNLOAD to true,
+			AppSettings.KEY_SOURCE_SCORE_ADULT to true,
+			AppSettings.KEY_SOURCE_SCORE_REGION to "EU",
+			AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "local",
+		)
+		val localPrefs = mockk<SharedPreferences>(relaxed = true)
+		every { localPrefs.getBoolean(any(), any()) } answers {
+			(local[firstArg()] as? Boolean) ?: secondArg()
+		}
+		every { localPrefs.getString(any(), any()) } answers {
+			(local[firstArg()] as? String) ?: secondArg()
+		}
+		every { context.getSharedPreferences(AppSettings.PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE) } returns localPrefs
+		every { preferences.all } returns mutableMapOf()
+		val settings = AppSettings(context)
+
+		settings.upsertAll(
+			mapOf(
+				AppSettings.KEY_SOURCE_SCORE_DOWNLOAD to false,
+				AppSettings.KEY_SOURCE_SCORE_ADULT to false,
+				AppSettings.KEY_SOURCE_SCORE_REGION to "NA",
+				AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "backup",
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD to true,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE to 123L,
+				AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE to "backup-upload",
+				AppSettings.KEY_THEME to "DARK",
+			),
+		)
+
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD, any()) }
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_ADULT, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_REGION, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, any()) }
+		verify(exactly = 0) { editor.putBoolean(AppSettings.KEY_SOURCE_SCORE_UPLOAD, any()) }
+		verify(exactly = 0) { editor.putLong(AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE, any()) }
+		verify(exactly = 0) { editor.putString(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE, any()) }
+		local.keys.forEach { key ->
+			verify(exactly = 0) { editor.remove(key) }
+		}
+		verify(exactly = 0) { localPrefs.edit() }
+		settings.isSourceScoreDownloadEnabled shouldBe true
+		settings.isSourceScoreAdultEnabled shouldBe true
+		settings.sourceScoreRegion.name shouldBe "EU"
+		settings.sourceScoreSyncState shouldBe "local"
 	}
 }

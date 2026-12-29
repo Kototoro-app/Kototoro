@@ -3,15 +3,13 @@ package org.skepsun.kototoro.main.ui.compose
 import android.view.View
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,13 +83,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.AsyncImage
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.nav.AppRouter
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.compose.ScrollToTopEffect
 import org.skepsun.kototoro.core.ui.compose.contentCoverSharedKey
 import org.skepsun.kototoro.core.ui.compose.rememberLiveSourceTitle
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
+import org.skepsun.kototoro.list.ui.ListDisplaySection
+import org.skepsun.kototoro.list.ui.compose.SectionDisplayOptionsSheet
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.reader.ui.PageSaveHelper
 import org.skepsun.kototoro.reader.ui.ReaderState
@@ -99,6 +104,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+
+/** Same key as the shell gives the records tab. */
+private const val PureRecordsOwnerRoute = "records"
+
+private val PureRecordsDisplayKeys: Array<String> = ListDisplaySection.entries
+    .flatMap { AppSettings.listModeKeysOf(it) + AppSettings.gridSizeKeysOf(it) }
+    .distinct()
+    .toTypedArray()
 
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
@@ -118,6 +131,9 @@ private val ShortDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern(
  *      and fanned mini-cover stack when bulk updates exceed the paired lane height
  *    - Single-column leading-axis timeline for individual filters (`历史 / 书签 / 更新 / 下载`) and
  *      accessibility font scales (`>= 1.5x`)
+ *
+ * The timeline is the page's detailed list. The other layouts of the display options replace it with dated rows
+ * or covers, see [pureRecordsCollection].
  */
 @Composable
 internal fun PureRecordsTopLevelRouteContent(
@@ -144,6 +160,25 @@ internal fun PureRecordsTopLevelRouteContent(
         mutableStateOf(emptySet<PureRecordsDateBucket>())
     }
 
+    val context = LocalContext.current
+    val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
+    val displaySection = PureRecordsPolicy.displaySectionOf(uiState.selectedFilter)
+    val displayPrefs by settings.observeAsState(*PureRecordsDisplayKeys) {
+        ListDisplaySection.entries.associateWith { chosenListModeOf(it) to gridSizeOf(it) }
+    }
+    val (chosenListMode, gridSize) = displayPrefs.getValue(displaySection)
+    val listMode = chosenListMode ?: PureRecordsPolicy.DEFAULT_LIST_MODE
+    var showDisplayOptions by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val action = KototoroTopBarMenuAction(R.string.display_options, R.drawable.ic_grid) {
+            showDisplayOptions = true
+        }
+        onContextualMenuActionsChanged(RouteScopedTopBarMenuActions(PureRecordsOwnerRoute, listOf(action)))
+        onDispose {
+            onContextualMenuActionsChanged(RouteScopedTopBarMenuActions(PureRecordsOwnerRoute, emptyList()))
+        }
+    }
+
     ScrollToTopEffect {
         listState.animateScrollToItem(0)
     }
@@ -168,138 +203,162 @@ internal fun PureRecordsTopLevelRouteContent(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(
-            start = contentPadding.calculateStartPadding(layoutDirection),
-            end = contentPadding.calculateEndPadding(layoutDirection),
-            top = contentPadding.calculateTopPadding() + 4.dp,
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.Top,
-    ) {
-        // 1. Overview & Reading Stats Summary Card
-        item(key = "pure_records_stats_card") {
-            PureRecordsStatsCard(
-                uiState = uiState,
-                onSelectRange = viewModel::selectRange,
-                onSelectBarDate = viewModel::toggleSelectedDate,
-                onClearSelectedDate = viewModel::clearSelectedDate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 14.dp),
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val gridWidth = maxWidth - contentPadding.calculateStartPadding(layoutDirection) -
+            contentPadding.calculateEndPadding(layoutDirection)
+        val grid = remember(gridWidth, listMode, gridSize) {
+            PureRecordsGridLayout.of(gridWidth, listMode, gridSize / 100f)
         }
-
-        // 2. 5-Pill Connected Filter Bar
-        item(key = "pure_records_filter_bar") {
-            PureRecordsFilterPillBar(
-                selectedFilter = uiState.selectedFilter,
-                unreadUpdateCount = uiState.unreadUpdateCount,
-                onSelectFilter = viewModel::selectFilter,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            )
-        }
-
-        // Downloads quick entry card (matching iOS LibraryRecordsView.swift downloads filter)
-        if (uiState.selectedFilter == PureRecordsFilter.DOWNLOADS) {
-            item(key = "pure_records_downloads_queue_entry") {
-                PureRecordsActionEntryCard(
-                    title = stringResource(R.string.pure_records_open_download_manager),
-                    subtitle = stringResource(R.string.pure_records_download_manager_subtitle),
-                    onClick = appRouter::openDownloads,
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
+                end = contentPadding.calculateEndPadding(layoutDirection),
+                top = contentPadding.calculateTopPadding() + 4.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            // 1. Overview & Reading Stats Summary Card
+            item(key = "pure_records_stats_card") {
+                PureRecordsStatsCard(
+                    uiState = uiState,
+                    onSelectRange = viewModel::selectRange,
+                    onSelectBarDate = viewModel::toggleSelectedDate,
+                    onClearSelectedDate = viewModel::clearSelectedDate,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
+                        .padding(bottom = 14.dp),
+                )
+            }
+
+            // 2. 5-Pill Connected Filter Bar
+            item(key = "pure_records_filter_bar") {
+                PureRecordsFilterPillBar(
+                    selectedFilter = uiState.selectedFilter,
+                    unreadUpdateCount = uiState.unreadUpdateCount,
+                    onSelectFilter = viewModel::selectFilter,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .padding(bottom = 12.dp),
                 )
             }
-        }
 
-        // Active date filter chip when a daily bar is selected
-        val activeSelectedDate = uiState.selectedDate
-        if (activeSelectedDate != null) {
-            item(key = "pure_records_selected_day_banner") {
-                PureRecordsSelectedDateBanner(
-                    date = activeSelectedDate,
-                    onClear = viewModel::clearSelectedDate,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 10.dp),
-                )
-            }
-        }
-
-        // 3. iOS Dual-Column Timeline (or Single-Column Axis Timeline / Compact Empty Card)
-        if (uiState.dualColumnTimeline.isEmpty() && !uiState.isLoading) {
-            item(key = "pure_records_empty_card") {
-                PureRecordsCompactEmptyCard(
-                    filter = uiState.selectedFilter,
-                    hasAnyRecords = uiState.totalMangaTimelineCount > 0,
-                    hasSelectedDate = uiState.selectedDate != null,
-                    onShowAll = {
-                        viewModel.clearSelectedDate()
-                        viewModel.selectFilter(PureRecordsFilter.ALL)
-                        viewModel.selectRange(PureRecordsRange.ALL)
-                    },
-                    onOpenDownloads = appRouter::openDownloads,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                )
-            }
-        } else if (useDualColumnTimeline) {
-            item(key = "pure_records_dual_lane_headers") {
-                PureRecordsDualColumnLaneHeaders(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                )
+            // Downloads quick entry card (matching iOS LibraryRecordsView.swift downloads filter)
+            if (uiState.selectedFilter == PureRecordsFilter.DOWNLOADS) {
+                item(key = "pure_records_downloads_queue_entry") {
+                    PureRecordsActionEntryCard(
+                        title = stringResource(R.string.pure_records_open_download_manager),
+                        subtitle = stringResource(R.string.pure_records_download_manager_subtitle),
+                        onClick = appRouter::openDownloads,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 12.dp),
+                    )
+                }
             }
 
-            uiState.dualColumnTimeline.forEachIndexed { index, group ->
-                val isExpanded = group.bucket in expandedUpdateBuckets
-                item(key = "pure_records_dual_group_${group.bucket.name}") {
-                    PureRecordsDualColumnDateGroupSection(
-                        group = group,
-                        isLastGroup = index == uiState.dualColumnTimeline.lastIndex,
-                        isUpdatesExpanded = isExpanded,
-                        onToggleUpdatesExpanded = {
-                            expandedUpdateBuckets = if (isExpanded) {
-                                expandedUpdateBuckets - group.bucket
-                            } else {
-                                expandedUpdateBuckets + group.bucket
-                            }
+            // Active date filter chip when a daily bar is selected
+            val activeSelectedDate = uiState.selectedDate
+            if (activeSelectedDate != null) {
+                item(key = "pure_records_selected_day_banner") {
+                    PureRecordsSelectedDateBanner(
+                        date = activeSelectedDate,
+                        onClear = viewModel::clearSelectedDate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 10.dp),
+                    )
+                }
+            }
+
+            // 3. iOS Dual-Column Timeline (or Single-Column Axis Timeline / Compact Empty Card)
+            if (uiState.dualColumnTimeline.isEmpty() && !uiState.isLoading) {
+                item(key = "pure_records_empty_card") {
+                    PureRecordsCompactEmptyCard(
+                        filter = uiState.selectedFilter,
+                        hasAnyRecords = uiState.totalMangaTimelineCount > 0,
+                        hasSelectedDate = uiState.selectedDate != null,
+                        onShowAll = {
+                            viewModel.clearSelectedDate()
+                            viewModel.selectFilter(PureRecordsFilter.ALL)
+                            viewModel.selectRange(PureRecordsRange.ALL)
                         },
-                        onItemClick = onTimelineItemClick,
+                        onOpenDownloads = appRouter::openDownloads,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+            } else if (listMode != ListMode.DETAILED_LIST) {
+                pureRecordsCollection(
+                    groups = uiState.dualColumnTimeline,
+                    listMode = listMode,
+                    grid = grid,
+                    showKindBadge = uiState.selectedFilter == PureRecordsFilter.ALL,
+                    onItemClick = onTimelineItemClick,
+                )
+            } else if (useDualColumnTimeline) {
+                item(key = "pure_records_dual_lane_headers") {
+                    PureRecordsDualColumnLaneHeaders(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
                     )
                 }
-            }
-        } else {
-            uiState.dualColumnTimeline.forEachIndexed { index, group ->
-                item(key = "pure_records_single_group_${group.bucket.name}") {
-                    PureRecordsSingleColumnDateGroupSection(
-                        group = group,
-                        isLastGroup = index == uiState.dualColumnTimeline.lastIndex,
-                        showKindBadge = uiState.selectedFilter == PureRecordsFilter.ALL,
-                        onItemClick = onTimelineItemClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                    )
+
+                uiState.dualColumnTimeline.forEachIndexed { index, group ->
+                    val isExpanded = group.bucket in expandedUpdateBuckets
+                    item(key = "pure_records_dual_group_${group.bucket.name}") {
+                        PureRecordsDualColumnDateGroupSection(
+                            group = group,
+                            isLastGroup = index == uiState.dualColumnTimeline.lastIndex,
+                            isUpdatesExpanded = isExpanded,
+                            onToggleUpdatesExpanded = {
+                                expandedUpdateBuckets = if (isExpanded) {
+                                    expandedUpdateBuckets - group.bucket
+                                } else {
+                                    expandedUpdateBuckets + group.bucket
+                                }
+                            },
+                            onItemClick = onTimelineItemClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+            } else {
+                uiState.dualColumnTimeline.forEachIndexed { index, group ->
+                    item(key = "pure_records_single_group_${group.bucket.name}") {
+                        PureRecordsSingleColumnDateGroupSection(
+                            group = group,
+                            isLastGroup = index == uiState.dualColumnTimeline.lastIndex,
+                            showKindBadge = uiState.selectedFilter == PureRecordsFilter.ALL,
+                            onItemClick = onTimelineItemClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (showDisplayOptions) {
+        SectionDisplayOptionsSheet(
+            section = displaySection,
+            defaultListMode = PureRecordsPolicy.DEFAULT_LIST_MODE,
+            supportsExtraInfoToggle = false,
+            onDismissRequest = { showDisplayOptions = false },
+        )
     }
 }
 
@@ -722,11 +781,6 @@ private fun PureRecordsDailyBarChart(
                 } else {
                     0.12f
                 }
-                val animatedFraction by animateFloatAsState(
-                    targetValue = targetHeightFraction,
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                    label = "records_bar_height",
-                )
                 val barColor = when {
                     isSelected -> MaterialTheme.colorScheme.primary
                     hasActivity && selectedDate == null -> MaterialTheme.colorScheme.primary
@@ -744,7 +798,7 @@ private fun PureRecordsDailyBarChart(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(animatedFraction)
+                            .fillMaxHeight(targetHeightFraction)
                             .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                             .background(barColor),
                     )
@@ -984,9 +1038,7 @@ private fun PureRecordsDualColumnDateGroupSection(
     }
 
     Box(
-        modifier = modifier.animateContentSize(
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ),
+        modifier = modifier,
     ) {
         // Continuous center vertical timeline axis behind both lanes
         Box(
@@ -1109,7 +1161,7 @@ private fun PureRecordsDualColumnDateGroupSection(
 
 /** Source titles are resolved here so rows recover when an extension loads after the timeline. */
 @Composable
-private fun rememberTimelineSubtitle(item: PureRecordsTimelineItem): String {
+internal fun rememberTimelineSubtitle(item: PureRecordsTimelineItem): String {
     val sourceTitle = if (item.showsSource) rememberLiveSourceTitle(item.content.source) else null
     return remember(sourceTitle, item.detail) {
         PureRecordsPolicy.subtitleOf(sourceTitle, item.detail)
@@ -1396,8 +1448,8 @@ private fun PureRecordsFoldedUpdatesToggleRow(
                     ) {
                         val coverUrl = item.content.coverUrl
                         if (!coverUrl.isNullOrBlank()) {
-                            Image(
-                                painter = rememberAsyncImagePainter(coverUrl),
+                            AsyncImage(
+                                model = coverUrl,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -1680,7 +1732,7 @@ private fun PureRecordsInlineKindMeta(
 }
 
 @Composable
-private fun PureRecordsCoverThumb(
+internal fun PureRecordsCoverThumb(
     coverUrl: String?,
     widthDp: Int,
     heightDp: Int,
@@ -1693,8 +1745,8 @@ private fun PureRecordsCoverThumb(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (!coverUrl.isNullOrBlank()) {
-            Image(
-                painter = rememberAsyncImagePainter(coverUrl),
+            AsyncImage(
+                model = coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -1712,7 +1764,7 @@ private fun timelineAxisNodeColor(kind: PureRecordsTimelineKind): Color = when (
 }
 
 @Composable
-private fun PureRecordsTypeBadge(kind: PureRecordsTimelineKind) {
+internal fun PureRecordsTypeBadge(kind: PureRecordsTimelineKind, showLabel: Boolean = true) {
     val containerColor = when (kind) {
         PureRecordsTimelineKind.HISTORY -> MaterialTheme.colorScheme.primaryContainer
         PureRecordsTimelineKind.BOOKMARK -> MaterialTheme.colorScheme.tertiaryContainer
@@ -1743,15 +1795,17 @@ private fun PureRecordsTypeBadge(kind: PureRecordsTimelineKind) {
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = if (showLabel) null else stringResource(kind.badgeRes),
                 modifier = Modifier.size(12.dp),
             )
-            Text(
-                text = stringResource(kind.badgeRes),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (showLabel) {
+                Text(
+                    text = stringResource(kind.badgeRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1858,7 +1912,7 @@ private fun formatReadingDuration(durationMs: Long): String {
     }
 }
 
-private fun formatTimelineTimestamp(timestampMs: Long): String {
+internal fun formatTimelineTimestamp(timestampMs: Long): String {
     if (timestampMs <= 0L) return ""
     val zoneId = ZoneId.systemDefault()
     val zoned = Instant.ofEpochMilli(timestampMs).atZone(zoneId)

@@ -292,12 +292,6 @@
 -assumenosideeffects class org.skepsun.kototoro.settings.discord.DiscordSettingsRouteKt {
 	public static void DiscordSettingsRoute(...);
 }
--assumenosideeffects class org.skepsun.kototoro.settings.ProxySettingsRouteKt {
-	public static void ProxySettingsRoute(...);
-}
 -assumenosideeffects class org.skepsun.kototoro.settings.nav.NavConfigRouteKt {
 	public static void NavConfigRoute(...);
-}
--assumenosideeffects class org.skepsun.kototoro.settings.sources.SourcesSettingsRouteKt {
-	public static void SourcesSettingsRoute(...);
 }

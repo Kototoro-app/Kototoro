@@ -24,7 +24,11 @@ import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.ui.defaultPopTransitionSpec
+import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
+import androidx.navigation3.ui.defaultTransitionSpec
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
+import org.skepsun.kototoro.core.ui.edition.LocalUiEditionPolicy
 import org.skepsun.kototoro.core.ui.compose.GlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalGlassDetailsMotion
 import org.skepsun.kototoro.core.ui.compose.LocalNavAnimatedVisibilityScope
@@ -62,14 +66,16 @@ fun MainTopLevelNavDisplay(
     }
     val saveableStateHolder = rememberSaveableStateHolder()
     val glassMotion = LocalGlassDetailsMotion.current
+    val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
     val currentRenderEntry = rememberUpdatedState(renderEntry)
+    val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<MainNavKey>(saveableStateHolder)
+    val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<MainNavKey>(viewModelStoreOwner)
+    val entryDecorators = remember(saveableDecorator, viewModelStoreDecorator) {
+        listOf(saveableDecorator, viewModelStoreDecorator)
+    }
     // Decorate each top-level stack independently so switching tabs does not clear its state.
     val decoratedEntriesByTopLevel: Map<TopLevelNavKey, List<NavEntry<MainNavKey>>> = allTopLevelNavKeys.associateWith { key ->
         val backStack: List<MainNavKey> = navState.stackFor(key).toList()
-        val entryDecorators = listOf(
-            rememberSaveableStateHolderNavEntryDecorator<MainNavKey>(saveableStateHolder),
-            rememberViewModelStoreNavEntryDecorator<MainNavKey>(viewModelStoreOwner),
-        )
         rememberDecoratedNavEntries(
             backStack = backStack,
             entryDecorators = entryDecorators,
@@ -81,6 +87,7 @@ fun MainTopLevelNavDisplay(
                     prev = prev,
                     detailsTransitionStyle = detailsTransitionStyle,
                     glassMotion = glassMotion,
+                    isPureEdition = isPureEdition,
                     isCovered = {
                         val stack = navState.stackFor(key)
                         navState.selectedTopLevel != key || (stack.lastOrNull() != entryKey && entryKey in stack)
@@ -93,8 +100,8 @@ fun MainTopLevelNavDisplay(
     val sceneStrategies: List<SceneStrategy<MainNavKey>> = listOf(
         remember { SinglePaneSceneStrategy<MainNavKey>() },
     )
-    // Global default: sibling / space switches cross-fade. Immersive destinations
-    // override it through per-entry metadata below.
+    // Global default: sibling / space switches cross-fade in Standard and use Navigation 3's
+    // built-in default transitions in Pure.
     val fadeThrough = remember { KototoroMotionCatalog.preset(KototoroMotion.FadeThrough) }
     NavDisplay(
         entries = decoratedEntriesByTopLevel.getValue(navState.selectedTopLevel),
@@ -102,10 +109,16 @@ fun MainTopLevelNavDisplay(
         contentAlignment = Alignment.TopStart,
         sceneStrategies = sceneStrategies,
         sceneDecoratorStrategies = emptyList<SceneDecoratorStrategy<MainNavKey>>(),
-        sharedTransitionScope = sharedTransitionScope,
-        transitionSpec = { fadeThrough.enter(this) },
-        popTransitionSpec = { fadeThrough.pop(this) },
-        predictivePopTransitionSpec = { progress -> fadeThrough.predictivePop(this, progress) },
+        sharedTransitionScope = if (isPureEdition) null else sharedTransitionScope,
+        transitionSpec = if (isPureEdition) defaultTransitionSpec() else {
+            { fadeThrough.enter(this) }
+        },
+        popTransitionSpec = if (isPureEdition) defaultPopTransitionSpec() else {
+            { fadeThrough.pop(this) }
+        },
+        predictivePopTransitionSpec = if (isPureEdition) defaultPredictivePopTransitionSpec() else {
+            { progress -> fadeThrough.predictivePop(this, progress) }
+        },
         onBack = { navState.pop() },
     )
 }
@@ -115,12 +128,13 @@ private fun navEntry(
     prev: MainNavKey?,
     detailsTransitionStyle: ListToDetailsTransition,
     glassMotion: GlassDetailsMotion?,
+    isPureEdition: Boolean,
     isCovered: () -> Boolean,
     renderEntry: @Composable (MainNavKey) -> Unit = {},
 ): NavEntry<MainNavKey> {
     return NavEntry(
         key = key,
-        metadata = transitionMetadata(key, prev, detailsTransitionStyle, glassMotion),
+        metadata = transitionMetadata(key, prev, detailsTransitionStyle, glassMotion, isPureEdition),
     ) { entryKey ->
         val scope = LocalNavAnimatedContentScope.current
         val motion = LocalGlassDetailsMotion.current
@@ -160,21 +174,36 @@ internal fun rememberDirectDetailsPushPending(navState: MainNavState, hasScene: 
  * Navigation-relation -> scene metadata. Top-level / sibling entries fade through
  * (also the NavDisplay default); source lists use Hierarchical; search uses the
  * Z-axis workspace; details use HeroExpand by default, or the selectable legacy
- * full-width page turn when the user opts into it.
+ * full-width page turn when the user opts into it. In Pure, returns null so
+ * entries defer to Navigation 3's built-in default transitions.
  */
+internal fun resolveNavigationTransitionPreset(
+    key: MainNavKey,
+    prev: MainNavKey?,
+    detailsTransitionStyle: ListToDetailsTransition,
+    glassMotion: GlassDetailsMotion?,
+    isPureEdition: Boolean,
+): KototoroMotionPreset? = when {
+    isPureEdition -> null
+    key is DetailsNavKey && glassMotion != null -> KototoroMotionCatalog.glassDetails(glassMotion)
+    key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE -> KototoroMotionCatalog.legacySlide
+    else -> KototoroMotionCatalog.preset(KototoroMotionCatalog.forRelation(prev, key))
+}
+
 private fun transitionMetadata(
     key: MainNavKey,
     prev: MainNavKey?,
     detailsTransitionStyle: ListToDetailsTransition,
     glassMotion: GlassDetailsMotion?,
+    isPureEdition: Boolean,
 ): Map<String, Any> {
-    val preset = if (key is DetailsNavKey && glassMotion != null) {
-        KototoroMotionCatalog.glassDetails(glassMotion)
-    } else if (key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE) {
-        KototoroMotionCatalog.legacySlide
-    } else {
-        KototoroMotionCatalog.preset(KototoroMotionCatalog.forRelation(prev, key))
-    }
+    val preset = resolveNavigationTransitionPreset(
+        key = key,
+        prev = prev,
+        detailsTransitionStyle = detailsTransitionStyle,
+        glassMotion = glassMotion,
+        isPureEdition = isPureEdition,
+    ) ?: return emptyMap()
     return metadata {
         put(NavDisplay.TransitionKey, preset.enter)
         put(NavDisplay.PopTransitionKey, preset.pop)

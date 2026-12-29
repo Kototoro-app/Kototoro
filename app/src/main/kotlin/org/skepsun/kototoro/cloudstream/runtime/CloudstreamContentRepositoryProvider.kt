@@ -10,12 +10,14 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.ContentRepositoryProvider
 import org.skepsun.kototoro.parsers.model.ContentSource
 import javax.inject.Inject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 class CloudstreamContentRepositoryProvider @Inject constructor(
     private val contentCache: MemoryContentCache,
     private val webViewExecutor: WebViewExecutor,
     private val cookieJar: MutableCookieJar,
     private val settings: AppSettings,
+    private val probes: SourceProbeTracker,
 ) : ContentRepositoryProvider {
 
     override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is CloudstreamSource
@@ -28,6 +30,7 @@ class CloudstreamContentRepositoryProvider @Inject constructor(
             webViewExecutor = webViewExecutor,
             cookieJar = cookieJar,
             settings = settings,
+            probes = probes,
         )
     }
 }

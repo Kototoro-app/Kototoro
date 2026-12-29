@@ -7,6 +7,7 @@ import ireader.core.source.model.ImageUrl
 import ireader.core.source.model.MangaInfo
 import ireader.core.source.model.PageUrl
 import ireader.core.source.model.Text
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
@@ -24,11 +25,15 @@ import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.RATING_UNKNOWN
 import org.skepsun.kototoro.parsers.model.SortOrder
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.SwallowedProbeFailure
 
 class IReaderMangaRepository(
     override val source: IReaderMangaSource,
     cache: MemoryContentCache,
-) : CachingContentRepository(cache) {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope) {
 
     private val ireaderSource: Source = source.catalogueSource
     private val catalogSource: CatalogSource? = ireaderSource as? CatalogSource
@@ -43,6 +48,9 @@ class IReaderMangaRepository(
         )
 
     override var defaultSortOrder: SortOrder = SortOrder.POPULARITY
+
+    /** IReader has neither self-hosted sources nor an address setting of the host. */
+    override fun isProbeEligible(): Boolean = true
 
     override suspend fun getList(
         offset: Int,
@@ -90,6 +98,7 @@ class IReaderMangaRepository(
             result.mangas.map { manga -> manga.toContent() }
         } catch (e: Exception) {
             e.rethrowIfIReaderActionRequired()
+            SwallowedProbeFailure.report(e)
             android.util.Log.e("IReaderRepo", "getList failed", e)
             emptyList()
         }
@@ -106,6 +115,7 @@ class IReaderMangaRepository(
             )
         } catch (e: Exception) {
             e.rethrowIfIReaderActionRequired()
+            SwallowedProbeFailure.report(e)
             android.util.Log.e("IReaderRepo", "getDetails failed", e)
             manga
         }
@@ -150,6 +160,7 @@ class IReaderMangaRepository(
             }
         } catch (e: Exception) {
             e.rethrowIfIReaderActionRequired()
+            SwallowedProbeFailure.report(e)
             android.util.Log.e("IReaderRepo", "getPages failed", e)
             emptyList()
         }

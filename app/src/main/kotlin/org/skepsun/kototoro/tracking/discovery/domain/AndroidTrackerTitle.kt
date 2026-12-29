@@ -31,21 +31,34 @@ internal fun JSONObject.workTitleVariants(service: Int): Map<String, String> {
 
 /** Installed once from AppSettings. Reading mode in a composable observes preference changes. */
 internal object AndroidTrackerTitles {
-    private const val KEY = "tracker_title_language"
+    const val KEY_TITLE_LANGUAGE = "tracker_title_language"
     private var prefs: android.content.SharedPreferences? = null
     private val selected = kotlinx.coroutines.flow.MutableStateFlow(TrackingTitleLanguage.DEFAULT)
     val changes: kotlinx.coroutines.flow.StateFlow<TrackingTitleLanguage> = selected
     var mode by androidx.compose.runtime.mutableStateOf(TrackingTitleLanguage.DEFAULT)
         private set
 
+    @Synchronized
     fun initialize(preferences: android.content.SharedPreferences) {
         prefs = preferences
-        mode = TrackingTitleLanguage.fromKey(preferences.getString(KEY, null))
-        selected.value = mode
+        reload()
     }
 
+    /**
+     * Takes over a language written to the preferences directly, as a restore does; without one it is the default.
+     * Works on any thread. The lock keeps [mode], [changes] and the stored value together when the user chooses a
+     * language at the same time.
+     */
+    @Synchronized
+    fun reload() {
+        val stored = TrackingTitleLanguage.fromKey(prefs?.getString(KEY_TITLE_LANGUAGE, null))
+        mode = stored
+        selected.value = stored
+    }
+
+    @Synchronized
     fun chooseMode(value: TrackingTitleLanguage) {
-        prefs?.edit()?.putString(KEY, value.key)?.apply()
+        prefs?.edit()?.putString(KEY_TITLE_LANGUAGE, value.key)?.apply()
         mode = value
         selected.value = value
     }
