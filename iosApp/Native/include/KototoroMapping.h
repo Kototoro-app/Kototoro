@@ -11,8 +11,8 @@ extern "C" {
 /// file itself. Call it early: iOS answers ENOMEM to a mapping when no free range of addresses is long enough, however
 /// much memory is free, and the range that the weights need is soon broken up by what else the app maps.
 ///
-/// Without the extended virtual addressing entitlement, which free accounts and many signing tools do not give, an app
-/// has a few gigabytes of addresses for everything. A mapping takes no memory until it is read, and those pages belong
+/// Without the entitlement for extended virtual addressing or for an increased memory limit, which free accounts and many
+/// signing tools do not give, an app has a few gigabytes of addresses for everything. A mapping takes no memory until it is read, and those pages belong
 /// to the file, so holding it is cheap. LiteRT maps more than a gigabyte in one piece and may map the same part twice.
 ///
 /// When the whole file does not fit, parts that LiteRT maps are still shared between its uses. Returns whether the
@@ -29,7 +29,7 @@ typedef struct {
     bool covered;
     /// Whether the whole model file is mapped.
     bool whole;
-    /// The end of the addresses the app may use: 64 GB with the entitlement, otherwise far less.
+    /// The end of the addresses the app may use: 64 GB with one of the entitlements, otherwise far less.
     uint64_t limit;
     /// The longest free range now.
     uint64_t largest_free;
