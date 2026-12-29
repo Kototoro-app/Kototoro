@@ -121,7 +121,7 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: AppSpacing.item) {
                     categoryBody(selectedCategory)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

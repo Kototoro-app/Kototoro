@@ -52,7 +52,7 @@ struct DetailsRatingSection<Comments: View>: View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("评分与评论").font(.title3.weight(.bold))
+                    Text("评分与评论").font(.sectionTitle)
                     Spacer()
                     if community != nil || !bindings.isEmpty {
                         Button("写评价") { showingComposer = true }

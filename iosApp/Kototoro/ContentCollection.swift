@@ -262,7 +262,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     private var compactCards: Bool { mode.hasTitleOverlay && !typeSize.isAccessibilitySize }
 
     private var gridColumns: [GridItem] {
-        let spacing: CGFloat = gridSpacing ?? (compactCards ? 8 : 14)
+        let spacing: CGFloat = gridSpacing ?? (compactCards ? AppSpacing.group : AppSpacing.item)
         var minimum = mode.targetWidth(scale: gridSize / 100)
         // Fewer, wider columns for large text; 264 and 140 still fit the narrowest (320-point) window.
         if typeSize.isAccessibilitySize { minimum = max(minimum, mode.isMovie ? 264 : 140) }
@@ -342,7 +342,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                     }
                 }
             }
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
             .padding(.horizontal, 16)
         }
     }
@@ -354,7 +354,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                 Button { onSelect?(item) } label: {
                     label()
                         .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                                 .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5)
                         }
                         .overlay(alignment: .topTrailing) {
@@ -399,9 +399,9 @@ struct GridCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CoverFrame(runtime: runtime, item: item, cornerRadius: 12, aspect: movie ? 16 / 9 : 2 / 3)
-                .coverHover(cornerRadius: 12)
-                .detailsZoomSource(cornerRadius: 12)
+            CoverFrame(runtime: runtime, item: item, cornerRadius: AppShape.cover, aspect: movie ? 16 / 9 : 2 / 3)
+                .coverHover(cornerRadius: AppShape.cover)
+                .detailsZoomSource(cornerRadius: AppShape.cover)
             Text(item.content.title)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
@@ -428,7 +428,7 @@ private struct CompactCard: View {
     @ScaledMetric(relativeTo: .caption) private var bottomMarkInset: CGFloat = 48
 
     var body: some View {
-        CoverFrame(runtime: runtime, item: item, cornerRadius: 10, aspect: movie ? 16 / 9 : 2 / 3,
+        CoverFrame(runtime: runtime, item: item, cornerRadius: AppShape.cover, aspect: movie ? 16 / 9 : 2 / 3,
                    bottomMarkInset: bottomMarkInset)
             .overlay(alignment: .bottomLeading) {
                 Text(item.content.title)
@@ -439,10 +439,11 @@ private struct CompactCard: View {
                     .padding(.bottom, item.progress == nil ? 7 : 11)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
-                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10, style: .continuous))
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: AppShape.cover,
+                                                      bottomTrailingRadius: AppShape.cover, style: .continuous))
             }
-            .coverHover(cornerRadius: 10)
-            .detailsZoomSource(cornerRadius: 10)
+            .coverHover(cornerRadius: AppShape.cover)
+            .detailsZoomSource(cornerRadius: AppShape.cover)
     }
 }
 
@@ -457,7 +458,8 @@ private struct ContentRow: View {
     var body: some View {
         let content = item.content
         HStack(alignment: detailed ? .top : .center, spacing: 12) {
-            CoverFrame(runtime: runtime, item: item, cornerRadius: detailed ? 10 : 7, showsProgress: false, showsMarks: false)
+            CoverFrame(runtime: runtime, item: item, cornerRadius: detailed ? AppShape.cover : AppShape.thumbnail,
+                       showsProgress: false, showsMarks: false)
                 .frame(width: detailed ? 92 : 48)
             VStack(alignment: .leading, spacing: detailed ? 5 : 3) {
                 Text(content.title)

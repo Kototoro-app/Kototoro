@@ -272,7 +272,7 @@ private struct LanPairingScannerSheet: View {
                         } failed: {
                             unavailable = true
                         }
-                        .clipShape(.rect(cornerRadius: 18))
+                        .clipShape(.rect(cornerRadius: AppShape.card))
                         Text(invalid ? "这不是 Kototoro 配对二维码。" : "对准另一台设备显示的 Kototoro 配对二维码。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }

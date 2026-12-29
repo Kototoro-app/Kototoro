@@ -983,7 +983,7 @@ struct ReaderTranslationHost: View {
                 Label(text, systemImage: "translate")
                     .font(.footnote.weight(.medium)).lineLimit(6)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
+                    .glassEffect(.regular, in: .rect(cornerRadius: AppShape.card, style: .continuous))
                     .padding(.top, 64).padding(.horizontal, 16)
                     .accessibilityIdentifier("reader.translationStatus")
             } else {

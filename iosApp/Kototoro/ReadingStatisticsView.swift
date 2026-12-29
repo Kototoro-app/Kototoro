@@ -121,7 +121,8 @@ struct ReadingStatsOverview: View {
             if expanded { expandedStats }
         }
         .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card))
     }
 
     private func metric(_ label: String, _ value: Int32) -> some View {

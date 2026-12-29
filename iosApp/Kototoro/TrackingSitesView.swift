@@ -795,7 +795,7 @@ struct TrackingItemRow: View {
             TrackingCoverImage(urlString: item.coverUrl) {
                 Rectangle().fill(.quaternary)
             }
-                .frame(width: 36, height: 52).clipShape(.rect(cornerRadius: 5))
+                .frame(width: 36, height: 52).clipShape(.rect(cornerRadius: AppShape.thumbnail))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.subheadline.weight(.medium)).lineLimit(2)
                 HStack(spacing: 6) {
@@ -815,7 +815,7 @@ struct TrackingItemRow: View {
             TrackingCoverImage(urlString: item.coverUrl) {
                 Rectangle().fill(.quaternary).overlay { Image(systemName: "book.closed") }
             }
-                .frame(width: 54, height: 78).clipShape(.rect(cornerRadius: 6))
+                .frame(width: 54, height: 78).clipShape(.rect(cornerRadius: AppShape.thumbnail))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title).font(.headline)
                 if let alternate = item.alternateTitles.first { Text(alternate).font(.caption).foregroundStyle(.secondary) }
@@ -851,7 +851,7 @@ private struct TrackingPreviewHero: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
         layout {
             TrackingArtwork(url: item.coverUrl).frame(width: 104, height: 156)
-                .clipShape(.rect(cornerRadius: 12)).shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                .clipShape(.rect(cornerRadius: AppShape.cover)).shadow(color: .black.opacity(0.3), radius: 12, y: 6)
             VStack(alignment: .leading, spacing: 10) {
                 if let url = URL(string: item.url) {
                     Link(destination: url) {
@@ -891,7 +891,7 @@ private struct TrackingPreviewHero: View {
             }
         }
         .background(Color(.secondarySystemBackground))
-        .clipShape(.rect(cornerRadius: 22))
+        .clipShape(.rect(cornerRadius: AppShape.card))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tracking.preview.hero")
     }
@@ -1019,7 +1019,7 @@ struct TrackingItemPreview: View {
                 HStack(spacing: 12) {
                     if let runtime = sources.runtime {
                         CoverImage(runtime: runtime, content: target).frame(width: 42, height: 62)
-                            .clipShape(.rect(cornerRadius: 6))
+                            .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(target.title).font(.headline).lineLimit(2)
@@ -1177,7 +1177,8 @@ private struct TrackingAccountRows: View {
                 } label: {
                     HStack(spacing: 12) {
                         Text(String(site.title.prefix(1))).font(.title3.bold())
-                            .frame(width: 40, height: 40).background(.tint.opacity(0.12), in: .rect(cornerRadius: 12))
+                            .frame(width: 40, height: 40)
+                            .background(.tint.opacity(0.12), in: .rect(cornerRadius: AppShape.cover))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(site.title).font(.headline)
                             Text(site.catalogLabel()).font(.caption).foregroundStyle(.secondary)
@@ -1736,8 +1737,11 @@ struct TrackingBindingsPanel: View {
                 .aspectRatio(2 / 3, contentMode: .fit)
                 .overlay { cover() }
                 .clipped()
-                .clipShape(.rect(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).stroke(selected ? Color.accentColor : .clear, lineWidth: 2.5) }
+                .clipShape(.rect(cornerRadius: AppShape.cover))
+                .overlay {
+                    RoundedRectangle(cornerRadius: AppShape.cover)
+                        .stroke(selected ? Color.accentColor : .clear, lineWidth: 2.5)
+                }
                 .overlay(alignment: .topTrailing) {
                     if selected {
                         Image(systemName: "checkmark.circle.fill").font(.callout).foregroundStyle(.white, Color.accentColor).padding(3)
@@ -1795,7 +1799,7 @@ struct TrackingBindingsPanel: View {
     private func rowLabel<Cover: View>(selected: Bool, caption: String, title: String,
                                        @ViewBuilder cover: () -> Cover) -> some View {
         HStack(spacing: 10) {
-            cover().frame(width: 34, height: 50).clipped().clipShape(.rect(cornerRadius: 5))
+            cover().frame(width: 34, height: 50).clipped().clipShape(.rect(cornerRadius: AppShape.thumbnail))
             VStack(alignment: .leading, spacing: 2) {
                 Text(caption).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 Text(title).font(.subheadline).lineLimit(1)

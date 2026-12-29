@@ -799,10 +799,10 @@ struct SourceCatalogContent: View {
 
     /// Four columns on a 390 pt or wider phone, three on a 375 pt one.
     private static let tileMinimum: CGFloat = 80
-    private static let tileSpacing: CGFloat = 10
+    private static let tileSpacing = AppSpacing.item
 
     /// Side insets of each section's grid.
-    private static let gridInset: CGFloat = 16
+    private static let gridInset = AppSpacing.page
 
     /// Matches the adaptive grid's column count, so the frame equals the rows the grid lays out.
     private func gridHeight(count: Int) -> CGFloat? {
@@ -816,16 +816,17 @@ struct SourceCatalogContent: View {
 
     private func grid(_ display: DisplaySources) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: AppSpacing.section) {
                 if spacesEnabled {
                     spaceRow
                         .padding(.horizontal, 16).padding(.vertical, 11)
                         .background(Color(uiColor: .secondarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .padding(.horizontal, 16)
+                                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
+                        .padding(.horizontal, AppSpacing.page)
                 }
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
-                    ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
+                    ContentKindPicker(selection: $pageKind, available: availableKinds)
+                        .padding(.horizontal, AppSpacing.page)
                 }
                 if let error = model.error {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(.horizontal)
@@ -836,15 +837,17 @@ struct SourceCatalogContent: View {
                         Text(error).foregroundStyle(.red).padding(.horizontal).accessibilityIdentifier("sources.extensionError")
                     }
                     if showsRuntimeBanner {
-                        runtimeLabel.padding(.horizontal, 20)
+                        runtimeLabel.padding(.horizontal, AppSpacing.page)
                     }
                 }
-                if display.newSourceCount > 0 { newSourcesNotice(count: display.newSourceCount).padding(.horizontal, 20) }
+                if display.newSourceCount > 0 {
+                    newSourcesNotice(count: display.newSourceCount).padding(.horizontal, AppSpacing.page)
+                }
                 ForEach(display.sections, id: \.id) { section in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: AppSpacing.group) {
                         Text("\(section.title) · \(section.sources.count)")
                             .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, AppSpacing.page)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tileMinimum), spacing: Self.tileSpacing)],
                                   spacing: Self.tileSpacing) {
                             ForEach(section.sources, id: \.name) { facts in
@@ -866,7 +869,7 @@ struct SourceCatalogContent: View {
                     }
                 }
                 emptyState(hasSections: !display.sections.isEmpty).padding(.top, 40)
-                if disabledCount > 0 { disabledFooter.padding(.horizontal, 20) }
+                if disabledCount > 0 { disabledFooter.padding(.horizontal, AppSpacing.page) }
             }
             .padding(.vertical, 8)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in

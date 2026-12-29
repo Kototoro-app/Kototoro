@@ -228,7 +228,7 @@ struct NovelAmbienceEntry: View {
                 Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).frame(minHeight: 48)
-            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: AppShape.card))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityIdentifier("novel.ambience.open")
@@ -326,13 +326,15 @@ struct NovelAmbienceControls: View {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: symbol).font(.title2).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 42)
-                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 10))
+                    .background(color.gradient, in: RoundedRectangle(cornerRadius: AppShape.thumbnail))
                 Text(scene.name).font(.subheadline.bold())
                 Text(NovelSound.allCases.filter { scene.levels[$0] != nil }.map(\.name).joined(separator: " · "))
                     .font(.caption2).foregroundStyle(.secondary)
             }.padding(6).frame(maxHeight: .infinity, alignment: .top)
-                .background(Color.accentColor.opacity(selected ? 0.16 : 0.04), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+                .background(Color.accentColor.opacity(selected ? 0.16 : 0.04),
+                            in: RoundedRectangle(cornerRadius: AppShape.cover))
+                .overlay(RoundedRectangle(cornerRadius: AppShape.cover)
+                    .stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain).disabled(!ambience.canPlay)
         .accessibilityAddTraits(selected ? .isSelected : [])

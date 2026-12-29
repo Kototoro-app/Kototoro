@@ -24,11 +24,11 @@ struct ShelfHeader<Trailing: View>: View {
                 captionText
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     private var titleText: some View {
-        Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+        Text(title).font(.sectionTitle).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var captionText: some View {
@@ -200,7 +200,7 @@ struct CoverTile: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         let titleBelow = typeSize.isAccessibilitySize
         DetailsZoomLink(scope: identifier, key: ContentMarks.key(content)) {
             SourceDetailsView(runtime: runtime, content: content)
@@ -229,8 +229,8 @@ struct CoverTile: View {
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .background(shape.fill(.quaternary))
                     .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-                    .coverHover(cornerRadius: 10)
-                    .detailsZoomSource(cornerRadius: 10)
+                    .coverHover(cornerRadius: AppShape.cover)
+                    .detailsZoomSource(cornerRadius: AppShape.cover)
                 if titleBelow {
                     Text(content.title)
                         .font(.caption2.weight(.semibold))
@@ -253,6 +253,9 @@ struct UpNextCard: View {
     let resume: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The resume button grows with Dynamic Type and stays inside its 44-point touch target.
+    @ScaledMetric(relativeTo: .caption2) private var scaledResumeSide: CGFloat = 24
+    private var resumeSide: CGFloat { min(scaledResumeSide, 36) }
 
     private var video: Bool { item.content.mediaKind == "VIDEO" }
     private var showsProgressBar: Bool { item.hasProgress && item.progress > 0 && item.progress < 0.995 }
@@ -273,7 +276,7 @@ struct UpNextCard: View {
     }
 
     private func card(titleBelow: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         return ZStack(alignment: .bottomTrailing) {
             DetailsZoomLink(scope: "local.history", key: item.key) {
                 if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
@@ -302,7 +305,7 @@ struct UpNextCard: View {
                                 .multilineTextAlignment(.leading)
                                 .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
                                 .padding(.leading, 5)
-                                .padding(.trailing, 31)
+                                .padding(.trailing, resumeSide + 7)
                                 .padding(.bottom, showsProgressBar ? 10 : 6)
                         }
                     }
@@ -317,7 +320,7 @@ struct UpNextCard: View {
                     .clipShape(shape)
                     .background(shape.fill(.quaternary))
                     .contentShape(shape)
-                    .detailsZoomSource(cornerRadius: 10)
+                    .detailsZoomSource(cornerRadius: AppShape.cover)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UpNextText.accessibility(item))
@@ -325,9 +328,9 @@ struct UpNextCard: View {
 
             Button(action: resume) {
                 Image(systemName: video ? "play.fill" : "book.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: resumeSide * 0.45, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
+                    .frame(width: resumeSide, height: resumeSide)
                     .background(.ultraThinMaterial, in: .circle)
                     .padding(5)
                     // The circle stays in the corner; the touch target reaches 44 points.
@@ -341,6 +344,6 @@ struct UpNextCard: View {
             .accessibilityIdentifier("local.upNext.resume.\(item.content.id)")
         }
         .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-        .coverHover(cornerRadius: 10)
+        .coverHover(cornerRadius: AppShape.cover)
     }
 }

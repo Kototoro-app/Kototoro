@@ -123,7 +123,7 @@ struct IncognitoGate<Reader: View>: View {
             }
             Toggle("不再询问", isOn: $dontAskAgain)
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
                 .accessibilityIdentifier("incognito.dontAsk")
             VStack(spacing: 10) {
                 Button { choose(true) } label: { Text("无痕阅读").frame(maxWidth: .infinity) }

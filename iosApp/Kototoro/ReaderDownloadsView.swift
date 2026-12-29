@@ -294,7 +294,7 @@ struct ReaderDownloadsView: View {
             else { Rectangle().fill(.quaternary) }
         }
         .frame(width: Self.coverWidth, height: Self.coverWidth * 1.5)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail))
     }
 
     // MARK: Controls
@@ -452,17 +452,20 @@ private struct DownloadRingButton: View {
     let symbol: String
     let label: LocalizedStringKey
     let action: () -> Void
+    /// Grows with Dynamic Type inside the 44-point touch target.
+    @ScaledMetric(relativeTo: .caption2) private var scaledSide: CGFloat = 28
 
     var body: some View {
+        let side = min(scaledSide, 40)
         Button(action: action) {
             ZStack {
                 Circle().stroke(tint.opacity(0.25), lineWidth: 2.5)
                 Circle().trim(from: 0, to: min(max(progress, 0), 1))
                     .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Image(systemName: symbol).font(.system(size: 10, weight: .heavy)).foregroundStyle(tint)
+                Image(systemName: symbol).font(.system(size: side * 0.4, weight: .heavy)).foregroundStyle(tint)
             }
-            .frame(width: 28, height: 28)
+            .frame(width: side, height: side)
             .animation(.linear(duration: 0.2), value: progress)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())

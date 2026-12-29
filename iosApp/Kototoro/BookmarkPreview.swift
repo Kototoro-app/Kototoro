@@ -111,7 +111,7 @@ private struct BookmarkPageImage: View {
                     Image(systemName: "photo").foregroundStyle(.secondary)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
             .accessibilityHidden(true)
             .task(id: BookmarkImages.key(content: content, bookmark: bookmark)) {
                 image = nil
