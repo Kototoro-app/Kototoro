@@ -876,6 +876,15 @@ final class VideoPlayerModel: ObservableObject {
     }
 }
 
+private extension View {
+    /// Clear glass with a dark plate under the white symbols. Glass alone takes the brightness of the picture: over a
+    /// white scene the symbols kept 1.5:1. The plate brings them to about 4.5:1 there, and hardly shows over a dark one.
+    func playerGlass(in shape: some Shape, interactive: Bool = true) -> some View {
+        background(.black.opacity(0.45), in: shape)
+            .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
+    }
+}
+
 /// Shared geometry for the overlay controls. The player bar is two 44 pt rows with 12 pt between them, sitting
 /// 8 pt above the safe-area bottom; subtitles sit 12 pt above that bar, never on top of it.
 enum VideoPlayerLayout {
@@ -1100,8 +1109,8 @@ struct VideoPlayerView: View {
     private var controls: some View {
         GlassEffectContainer(spacing: 8) {
             ZStack {
-                // Clear glass shows the picture and not a plate of its own, so the whole picture is dimmed a
-                // little to keep the white symbols readable over a bright scene, more at the two bars.
+                // The controls carry their own dark plate (`playerGlass`); the picture is dimmed only enough for the
+                // title, which has none, and to set the controls off from a bright scene.
                 LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.25), .black.opacity(0.25),
                                         .black.opacity(0.55)],
                                startPoint: .top, endPoint: .bottom)
@@ -1131,7 +1140,7 @@ struct VideoPlayerView: View {
                 .font(.title3.weight(.semibold))
                 .frame(width: controlDiameter, height: controlDiameter)
                 .contentShape(Circle())
-                .glassEffect(.clear.interactive(), in: .circle)
+                .playerGlass(in: .circle)
                 .glassEffectID("player.close", in: chrome)
                 .accessibilityIdentifier("player.close")
                 .accessibilityFocused($focusedControl, equals: .close)
@@ -1146,8 +1155,9 @@ struct VideoPlayerView: View {
                             .accessibilityIdentifier("player.offline")
                     }
                 }
-                .font(.caption).foregroundStyle(.white.opacity(0.8))
+                .font(.caption).foregroundStyle(.white.opacity(0.9))
             }
+            .shadow(color: .black.opacity(0.7), radius: 3)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 // A narrow bar keeps episodes, AirPlay and lines direct; notes and PiP share one menu.
@@ -1206,7 +1216,7 @@ struct VideoPlayerView: View {
             }
             .padding(.horizontal, 4)
             .frame(height: controlDiameter)
-            .glassEffect(.clear.interactive(), in: .capsule)
+            .playerGlass(in: .capsule)
             .glassEffectID("player.topActions", in: chrome)
             .glassEffectTransition(.matchedGeometry)
         }
@@ -1279,7 +1289,7 @@ struct VideoPlayerView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(.clear.interactive(), in: .circle)
+        .playerGlass(in: .circle)
         .accessibilityLabel(title)
     }
 
@@ -1296,7 +1306,7 @@ struct VideoPlayerView: View {
             .onDisappear { scrub = VideoScrub() }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
-            .glassEffect(.clear, in: .capsule)
+            .playerGlass(in: .capsule, interactive: false)
             .glassEffectID("player.progress", in: chrome)
             HStack(spacing: 10) {
                 if let status = downloadStatus {
@@ -1305,7 +1315,7 @@ struct VideoPlayerView: View {
                         .lineLimit(1)
                         .padding(.horizontal, 12)
                         .frame(height: controlDiameter)
-                        .glassEffect(.clear, in: .capsule)
+                        .playerGlass(in: .capsule, interactive: false)
                 }
                 Spacer(minLength: 0)
                 // Playback preferences (rate + audio/subtitle tracks) grouped into one compact glass capsule.
@@ -1342,7 +1352,7 @@ struct VideoPlayerView: View {
                 }
                 .padding(.horizontal, 4)
                 .frame(height: controlDiameter)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .playerGlass(in: .capsule)
                 .glassEffectID("player.playbackGroup", in: chrome)
                 .glassEffectTransition(.matchedGeometry)
                 // Display & offline actions (aspect fill + rotate + download) grouped into one compact glass capsule.
@@ -1365,7 +1375,7 @@ struct VideoPlayerView: View {
                 }
                 .padding(.horizontal, 4)
                 .frame(height: controlDiameter)
-                .glassEffect(.clear.interactive(), in: .capsule)
+                .playerGlass(in: .capsule)
                 .glassEffectID("player.displayGroup", in: chrome)
                 .glassEffectTransition(.matchedGeometry)
             }

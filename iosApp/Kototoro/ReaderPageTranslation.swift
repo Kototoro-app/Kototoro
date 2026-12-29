@@ -974,15 +974,25 @@ struct PageRecognitionTuningPage: View {
 }
 
 /// Holds the reader's translation session. While the controls are hidden it shows the progress where the controls'
-/// own row has it, at the bottom of the leading side.
+/// own row has it, at the bottom of the leading side. A message that nothing will replace, such as an error, leaves
+/// after a few seconds there: a page that fills the screen would stay covered. The controls' row keeps it.
 struct ReaderTranslationHost: View {
     @ObservedObject var translator: ReaderPageTranslator
     let showsStatus: Bool
+    /// The lasting message that has been up long enough.
+    @State private var readMessage: String?
+
+    /// The current message when it lasts; nil while pages are being translated.
+    private var lastingMessage: String? {
+        guard translator.enabled else { return nil }
+        if case .translating = translator.status { return nil }
+        return translator.status.text
+    }
 
     var body: some View {
         Group {
-            if showsStatus, translator.enabled, let text = translator.status.text {
-                ReaderStatusPill(text: text).lineLimit(6)
+            if showsStatus, translator.enabled, let text = translator.status.text, text != readMessage {
+                ReaderStatusPill(text: text).lineLimit(3)
                     .padding(12)
                     .accessibilityIdentifier("reader.translationStatus")
             } else {
@@ -990,6 +1000,12 @@ struct ReaderTranslationHost: View {
             }
         }
         .allowsHitTesting(false)
+        .animation(.default, value: readMessage)
+        .task(id: lastingMessage) {
+            readMessage = nil
+            guard let message = lastingMessage, (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+            readMessage = message
+        }
         .translationTask(translator.configuration) { session in await translator.run(session) }
     }
 }
