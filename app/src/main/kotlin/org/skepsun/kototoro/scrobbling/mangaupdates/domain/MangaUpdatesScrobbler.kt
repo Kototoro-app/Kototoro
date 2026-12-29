@@ -3,6 +3,7 @@ package org.skepsun.kototoro.scrobbling.mangaupdates.domain
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUser
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingInfo
@@ -25,6 +26,9 @@ class MangaUpdatesScrobbler @Inject constructor(
         statuses[ScrobblingStatus.ON_HOLD] = "4"
         statuses[ScrobblingStatus.DROPPED] = "3" // "Unfinished" mapping
     }
+
+    override suspend fun linkContent(mangaId: Long, content: ScrobblerContent): Boolean =
+        repository.bindRate(mangaId, content)
 
     override suspend fun updateScrobblingInfo(
         mangaId: Long,
