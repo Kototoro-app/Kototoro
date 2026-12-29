@@ -880,7 +880,7 @@ private extension View {
     /// Clear glass with a dark plate under the white symbols. Glass alone takes the brightness of the picture: over a
     /// white scene the symbols kept 1.5:1. The plate brings them to about 4.5:1 there, and hardly shows over a dark one.
     func playerGlass(in shape: some Shape, interactive: Bool = true) -> some View {
-        background(.black.opacity(0.45), in: shape)
+        background(.black.opacity(ReaderPlate.opacity), in: shape)
             .glassEffect(interactive ? .clear.interactive() : .clear, in: shape)
     }
 }
@@ -1781,7 +1781,7 @@ private struct VideoProgressRow: View {
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
                 .accessibilityIdentifier("player.scrubber")
                 .accessibilityFocused(focus, equals: .scrubber)
-            Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize().opacity(0.75)
+            Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize()
         }
     }
 }

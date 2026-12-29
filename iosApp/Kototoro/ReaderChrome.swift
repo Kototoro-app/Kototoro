@@ -12,7 +12,7 @@ struct ReaderStatusPill: View {
             .font(.footnote.weight(.medium))
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(minHeight: 44)
-            .glassEffect(.regular, in: .rect(cornerRadius: AppShape.card, style: .continuous))
+            .readerGlass(in: .rect(cornerRadius: AppShape.card, style: .continuous), interactive: false)
             // The page under it still turns and zooms.
             .allowsHitTesting(false)
     }
@@ -75,6 +75,45 @@ struct ReaderActionButton: View {
 extension View {
     /// Joins a row of `ReaderActionButton`s in one piece of glass.
     func readerActionBar() -> some View {
-        glassEffect(.regular.interactive(), in: .capsule)
+        readerGlass(in: .capsule)
+    }
+
+    /// The glass of a control over a page, with a plate of the interface's own background colour under its symbols.
+    /// Glass alone takes the brightness of the page, so in dark mode white symbols stood on a light gray over a white
+    /// page (2.1:1). The plate darkens it there, and lightens it in light mode over a black page.
+    func readerGlass(in shape: some Shape, interactive: Bool = true) -> some View {
+        background(ReaderPlate.color, in: shape)
+            .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+    }
+}
+
+/// The plate under the readers' controls; the video player uses the same strength in black.
+enum ReaderPlate {
+    static let opacity = 0.45
+    static var color: Color { Color(uiColor: .systemBackground).opacity(opacity) }
+}
+
+/// A round reader button, such as the next chapter's: the symbol alone on the readers' glass.
+struct ReaderCircleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration)
+    }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .opacity(isEnabled ? 1 : 0.35)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+                .contentShape(.hoverEffect, .circle)
+                .hoverEffect(.highlight)
+                .readerGlass(in: .circle)
+        }
     }
 }
