@@ -12,6 +12,7 @@ import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.TABLE_FAVOURITES
 import org.skepsun.kototoro.core.db.TABLE_FAVOURITE_CATEGORIES
 import org.skepsun.kototoro.core.db.TABLE_PREFERENCES
+import org.skepsun.kototoro.core.db.entity.ChapterEntity
 import org.skepsun.kototoro.core.db.entity.ContentRating
 import org.skepsun.kototoro.core.db.entity.MangaPrefsEntity
 import org.skepsun.kototoro.core.db.entity.toEntities
@@ -33,6 +34,7 @@ import org.skepsun.kototoro.core.prefs.ReaderModeOrigin
 import org.skepsun.kototoro.core.prefs.ReaderModeSelection
 import org.skepsun.kototoro.core.ui.model.ContentOverride
 import org.skepsun.kototoro.core.util.ext.toFileOrNull
+import org.skepsun.kototoro.local.domain.model.isLocalChapterUrl
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
@@ -482,7 +484,7 @@ class ContentDataRepository @Inject constructor(
         val result = db.storeChapterSnapshot(
             mangaId = manga.id,
             workTitle = manga.title,
-            chapters = chapters.withIndex().toEntities(manga.id),
+            chapters = chapters.withIndex().toEntities(manga.id).withSourceLinks(manga.id),
             now = System.currentTimeMillis(),
             fallbackBranch = manga.getPreferredBranch(null),
             markDuplicatesRead = settings.isTrackerMarkDuplicatesRead,
@@ -492,6 +494,24 @@ class ContentDataRepository @Inject constructor(
             pendingLegacyRecoveryIds.remove(manga.id)
         }
         return result
+    }
+
+    /**
+     * The reader saves its chapter list with the downloads merged in. Their file links must not replace what the source
+     * said about these chapters: once a download is gone, the chapter is read from the source again.
+     */
+    private suspend fun List<ChapterEntity>.withSourceLinks(mangaId: Long): List<ChapterEntity> {
+        if (none { it.url.isLocalChapterUrl() }) return this
+        val stored = db.getChaptersDao().findAll(mangaId)
+            .filterNot { it.url.isLocalChapterUrl() }
+            .associateBy { it.chapterId }
+        return map { chapter ->
+            if (chapter.url.isLocalChapterUrl()) {
+                stored[chapter.chapterId]?.copy(index = chapter.index) ?: chapter
+            } else {
+                chapter
+            }
+        }
     }
 
     suspend fun gcChaptersCache() {
