@@ -25,6 +25,7 @@ import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.CrossEditionRestore
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.backups.ui.BaseBackupRestoreService
+import org.skepsun.kototoro.backups.ui.webdav.WebDavSyncState
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.util.ext.checkNotificationPermission
 import org.skepsun.kototoro.core.util.ext.getSerializableExtraCompat
@@ -57,6 +58,9 @@ class RestoreService : BaseBackupRestoreService() {
 
     @Inject
     lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings
+
+    @Inject
+    lateinit var webDavSyncState: WebDavSyncState
 
     override suspend fun IntentJobContext.processIntent(intent: Intent) {
         val notification = buildNotification(Progress.INDETERMINATE)
@@ -96,14 +100,16 @@ class RestoreService : BaseBackupRestoreService() {
                 val edition = BackupPayloadGuard.detectEdition(tempFile)
                 val restoreMode = CrossEditionRestore.mode(requestedMode ?: restoreFormat.defaultRestoreMode, edition)
                 sections = CrossEditionRestore.sections(restoreFormat.sanitize(requestedSections), edition)
-                ZipInputStream(FileInputStream(tempFile)).use { input ->
-                    repository.restoreBackup(
-                        input = input,
-                        sections = sections,
-                        progress = progress,
-                        restoreMode = restoreMode,
-                        checkpointId = restoreCheckpointId(source, restoreFormat, sections, restoreMode),
-                    )
+                webDavSyncState.restoringFile(restoreMode == BackupRepository.RestoreMode.SNAPSHOT_REPLACE) {
+                    ZipInputStream(FileInputStream(tempFile)).use { input ->
+                        repository.restoreBackup(
+                            input = input,
+                            sections = sections,
+                            progress = progress,
+                            restoreMode = restoreMode,
+                            checkpointId = restoreCheckpointId(source, restoreFormat, sections, restoreMode),
+                        )
+                    }
                 }
             } finally {
                 if (tempFile.exists()) tempFile.delete()

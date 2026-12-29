@@ -24,6 +24,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.details.domain.DetailsInteractor
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.download.ui.worker.DownloadWorker
 import org.skepsun.kototoro.history.data.HistoryRepository
@@ -72,6 +73,9 @@ class VideoChaptersViewModel @Inject constructor(
 
     private val intent = ContentIntent(savedStateHandle)
     private var loadingJob: Job? = null
+
+    /** The player only ever says "incognito"; without a word from it the session is undecided and not counted. */
+    private val detailsRequest = DetailsRequest.Reader(savedStateHandle.get<Boolean>(ReaderIntent.EXTRA_INCOGNITO))
     private val requestedState = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)
     private val observedLocalMangaId = MutableStateFlow(intent.mangaId.takeIf { it != 0L })
 
@@ -130,7 +134,7 @@ class VideoChaptersViewModel @Inject constructor(
     }
 
     private fun doLoad(force: Boolean): Job = launchLoadingJob(Dispatchers.Default) {
-        detailsLoadUseCase.invoke(intent, force).collect { details ->
+        detailsLoadUseCase.invoke(intent, force, request = detailsRequest).collect { details ->
             mangaDetails.value = details
             observedLocalMangaId.value = details.toContent().id
             if (details.allChapters.isNotEmpty()) {

@@ -41,6 +41,15 @@ interface CloudstreamPlatform {
     /** Tries to clear [challenge]; true when the failed call is worth retrying. */
     suspend fun resolveChallenge(challenge: Throwable, url: String, stage: String): Boolean = false
 
+    /** An episode ended up without links because of [error], which the caller only sees as "no links". */
+    suspend fun linksFailed(error: Throwable) {}
+
+    /**
+     * The site is not being asked for this episode, or not only by this call: its links come with the episode, are
+     * remembered from an earlier answer, or are being loaded by another call right now. Said before the first link.
+     */
+    suspend fun linksAtHand() {}
+
     /** A short description of the cookies sent to [url], for diagnostics. */
     fun cookieSummary(url: String): String = ""
 

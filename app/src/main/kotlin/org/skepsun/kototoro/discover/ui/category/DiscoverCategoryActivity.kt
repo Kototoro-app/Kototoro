@@ -22,16 +22,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.router
+import org.skepsun.kototoro.core.prefs.ListModePolicy
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.filter.ui.FilterCoordinator
+import org.skepsun.kototoro.list.ui.compose.SectionDisplayOptionsSheet
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.bangumiBrowserCategory
 import org.skepsun.kototoro.tracking.discovery.domain.isTrackingDateDrivenCategory
@@ -62,6 +65,8 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
             var titleRes by remember { mutableStateOf(initialTitleRes) }
             var titleText by remember { mutableStateOf(initialTitleText) }
             var showSort by remember { mutableStateOf(false) }
+            val displaySection = ListModePolicy.current.discoverCategorySection
+            var showDisplayOptions by remember { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
             val sortOptions = viewModel.getCurrentSortOptions()
 
@@ -79,6 +84,17 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                             }
                         },
                         actions = {
+                            if (displaySection != null) {
+                                IconButton(
+                                    onClick = { showDisplayOptions = true },
+                                    modifier = Modifier.tvIconButtonRing(),
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_grid),
+                                        contentDescription = getString(R.string.display_options),
+                                    )
+                                }
+                            }
                             if (sortOptions.size > 1) {
                                 IconButton(onClick = { showSort = true }, modifier = Modifier.tvIconButtonRing()) {
                                     Icon(Icons.Outlined.Sort, contentDescription = getString(R.string.sort_by))
@@ -139,6 +155,12 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                         }
                     },
                     confirmButton = {},
+                )
+            }
+            if (displaySection != null && showDisplayOptions) {
+                SectionDisplayOptionsSheet(
+                    section = displaySection,
+                    onDismissRequest = { showDisplayOptions = false },
                 )
             }
             if (showDatePicker) {

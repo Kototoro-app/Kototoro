@@ -450,11 +450,15 @@ class FavouritesRepository @Inject constructor(
     }
 
     internal suspend fun pinSelection(ids: Collection<Long>, pin: Boolean): FavouriteSelectionChange {
-        val change = editSelection(ids, FavouriteCategory.NO_ID) { rows, _ ->
-            rows.edits { it.copy(isPinned = pin) }
-        }
+        val change = pinRows(ids, pin)
         return selectionChange(change, if (pin) R.plurals.selection_pinned else R.plurals.selection_unpinned)
     }
+
+    /** The new time is what lets a pin made here win over a backup or another device that has the old state. */
+    private suspend fun pinRows(ids: Collection<Long>, pin: Boolean): List<FavouriteEdit> =
+        editSelection(ids, FavouriteCategory.NO_ID) { rows, now ->
+            rows.edits { if (it.isPinned == pin) it else it.copy(isPinned = pin, updatedAt = maxOf(now, it.updatedAt + 1)) }
+        }
 
     internal suspend fun moveSelection(
         ids: Collection<Long>, categoryId: Long, folder: String?,
@@ -518,7 +522,11 @@ class FavouritesRepository @Inject constructor(
 
     suspend fun setPinned(mangaIds: Collection<Long>, isPinned: Boolean) {
         if (mangaIds.isEmpty()) return
-        db.getFavouritesDao().setPinned(mangaIds.toList(), isPinned)
+        db.withTransaction {
+            pinRows(mangaIds, isPinned)
+            // Removed rows follow, without a new time that would make the removal look more recent.
+            db.getFavouritesDao().setPinned(mangaIds.toList(), isPinned)
+        }
     }
 
     suspend fun isPinned(mangaIds: Collection<Long>): Boolean {

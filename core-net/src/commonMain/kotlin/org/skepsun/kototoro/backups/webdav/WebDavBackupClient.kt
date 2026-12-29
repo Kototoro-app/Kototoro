@@ -11,16 +11,20 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentLength
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.counted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.io.EOFException
 
 class WebDavEndpoint(
     serverUrl: String,
@@ -93,10 +97,20 @@ class WebDavBackupClient(
         }
     }
 
+    /** Fails unless [readFile], which has to read to the end, got the whole file. */
     suspend fun download(endpoint: WebDavEndpoint, fileName: String, readFile: suspend (ByteReadChannel) -> Unit) {
         request(endpoint, fileName, HttpMethod.Get).execute(transferClient) { response ->
             response.requireSuccess("download")
-            readFile(response.bodyAsChannel())
+            val channel = response.bodyAsChannel().counted()
+            readFile(channel)
+            // A channel closed by an error answers "end of file" to the next read, so a connection lost between two
+            // reads looks like a finished download to [readFile].
+            channel.closedCause?.let { throw it }
+            // The length describes the encoded body, which an engine may have decoded.
+            val expected = response.contentLength().takeIf { response.headers[HttpHeaders.ContentEncoding] == null }
+            if (expected != null && channel.totalBytesRead != expected) {
+                throw EOFException("WebDAV download is incomplete: ${channel.totalBytesRead} of $expected bytes")
+            }
         }
     }
 

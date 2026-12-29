@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.rememberChapterRowActionPrefs
 import org.skepsun.kototoro.core.ui.compose.KototoroMotion
@@ -792,7 +793,7 @@ private fun ChapterSelectionTopBar(
                         )
                     }
                 }
-                if (state.canTranslate) {
+                if (!EditionProfile.isPure && state.canTranslate) {
                     ChapterSelectionActionButton(onClick = state.onTranslate) {
                         Icon(
                             painter = rememberSafePainter(R.drawable.ic_translate),
@@ -800,7 +801,7 @@ private fun ChapterSelectionTopBar(
                         )
                     }
                 }
-                if (state.canCancelTranslation) {
+                if (!EditionProfile.isPure && state.canCancelTranslation) {
                     ChapterSelectionActionButton(onClick = state.onCancelTranslation) {
                         Icon(
                             painter = rememberSafePainter(R.drawable.ic_cancel_multiple),
@@ -1207,19 +1208,21 @@ private fun ChapterOptionsButton(
                     rowActions.setShowDownload(!rowActions.showDownload)
                 },
             )
-            CompactDropdownMenuItem(
-                text = { Text(stringResource(R.string.chapter_show_translate_button)) },
-                leadingIcon = {
-                    DetailsMenuIcon(R.drawable.ic_translate)
-                },
-                trailingIcon = {
-                    MenuSelectionIndicator(selected = rowActions.showTranslate)
-                },
-                onClick = {
-                    expanded = false
-                    rowActions.setShowTranslate(!rowActions.showTranslate)
-                },
-            )
+            if (!EditionProfile.isPure) {
+                CompactDropdownMenuItem(
+                    text = { Text(stringResource(R.string.chapter_show_translate_button)) },
+                    leadingIcon = {
+                        DetailsMenuIcon(R.drawable.ic_translate)
+                    },
+                    trailingIcon = {
+                        MenuSelectionIndicator(selected = rowActions.showTranslate)
+                    },
+                    onClick = {
+                        expanded = false
+                        rowActions.setShowTranslate(!rowActions.showTranslate)
+                    },
+                )
+            }
             CompactDropdownMenuItem(
                 text = { Text(stringResource(R.string.chapter_show_thumbnails)) },
                 leadingIcon = {

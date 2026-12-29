@@ -12,6 +12,7 @@ import org.skepsun.kototoro.backups.external.onlySupportedBy
 import org.skepsun.kototoro.core.edition.PureContentPolicy
 import org.skepsun.kototoro.core.edition.PureWorkClassifier
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 
 class PureContentPolicyTest {
 
@@ -68,6 +69,16 @@ class PureContentPolicyTest {
         val result = payload.onlySupportedBy(PureWorkClassifier { null })
         assertEquals(listOf("MIHON_1"), result.records.map { it.sourceName })
         assertEquals(listOf("Manga"), result.favoriteCategories.map { it.name })
+    }
+
+    @Test
+    fun `scrobbler allowlist keeps manga trackers and rejects video-only trackers`() {
+        assertFalse(PureContentPolicy.isSupportedScrobbler(PublicTrackingSite.TMDB.id))
+        assertFalse(PureContentPolicy.isSupportedScrobbler(PublicTrackingSite.SIMKL.id))
+        for (site in PublicTrackingSite.entries) {
+            assertEquals(site.supports("MANGA"), PureContentPolicy.isSupportedScrobbler(site.id), site.name)
+        }
+        assertTrue(PureContentPolicy.isSupportedScrobbler(999))
     }
 
     private fun PureWorkClassifier(installed: (String) -> ContentType?) = PureWorkClassifier(emptyMap(), installed)

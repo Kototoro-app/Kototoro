@@ -15,6 +15,10 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
+fun interface SearchRequestHook {
+    suspend fun run(repository: ContentRepository, load: suspend () -> List<Content>): List<Content>
+}
+
 class SearchV2Helper @AssistedInject constructor(
     @Assisted private val source: ContentSource,
     private val mangaRepositoryFactory: ContentRepository.Factory,
@@ -22,14 +26,23 @@ class SearchV2Helper @AssistedInject constructor(
     private val settings: AppSettings,
 ) {
 
-    suspend operator fun invoke(query: String, kind: SearchKind, advanced: AdvancedSearchParams? = null): SearchResults? {
+    /**
+     * Null when there is nothing to show. That may also mean the source was never asked, because it is hidden or cannot
+     * search this way; [request] runs around the one real request only, so whoever counts requests hangs in there.
+     */
+    suspend operator fun invoke(
+        query: String,
+        kind: SearchKind,
+        advanced: AdvancedSearchParams? = null,
+        request: SearchRequestHook = SearchRequestHook { _, load -> load() },
+    ): SearchResults? {
         if (settings.isNsfwContentDisabled && source.isNsfw()) {
             return null
         }
         val repository = mangaRepositoryFactory.create(source)
         val listFilter = repository.getFilter(query, kind, advanced) ?: return null
         val sortOrder = repository.getSortOrder(kind)
-        val list = repository.getList(0, sortOrder, listFilter)
+        val list = request.run(repository) { repository.getList(0, sortOrder, listFilter) }
         if (list.isEmpty()) {
             return null
         }

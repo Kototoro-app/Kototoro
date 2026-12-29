@@ -9,7 +9,7 @@ import org.skepsun.kototoro.settings.compose.PureSettingsTabContent
 
 /**
  * Integration seam for the Pure 4th tab (`设置`), delegating directly to the
- * single-page 14-item [PureSettingsTabContent].
+ * single-page 21-item [PureSettingsTabContent].
  */
 @Composable
 fun PureSettingsTabSlot(

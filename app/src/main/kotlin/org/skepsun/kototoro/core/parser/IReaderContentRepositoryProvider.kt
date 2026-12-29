@@ -6,9 +6,11 @@ import org.skepsun.kototoro.ireader.IReaderMangaRepository
 import org.skepsun.kototoro.ireader.model.IReaderMangaSource
 import org.skepsun.kototoro.parsers.model.ContentSource
 import javax.inject.Inject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 class IReaderContentRepositoryProvider @Inject constructor(
     private val contentCache: MemoryContentCache,
+    private val probes: SourceProbeTracker,
 ) : ContentRepositoryProvider {
 
     override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is IReaderMangaSource
@@ -23,6 +25,7 @@ class IReaderContentRepositoryProvider @Inject constructor(
         return IReaderMangaRepository(
             source = source,
             cache = contentCache,
+            probes = probes,
         )
     }
 }

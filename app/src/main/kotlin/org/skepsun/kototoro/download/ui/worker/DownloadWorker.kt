@@ -856,9 +856,9 @@ class DownloadWorker @AssistedInject constructor(
         task: DownloadTask,
     ) {
         if (task.kind == DownloadTaskKind.PREPARE_TRANSLATION &&
-            !settings.isRemoteTranslationAllowed(isNovel = false)
+            (EditionProfile.isPure || !settings.isRemoteTranslationAllowed(isNovel = false))
         ) {
-            Log.w("DownloadWorker", "prepareMangaContent skipped: remote translation endpoint not consented")
+            Log.w("DownloadWorker", "prepareMangaContent skipped: remote translation disabled or not consented")
             publishState(
                 currentState.copy(
                     isIndeterminate = false,
@@ -947,8 +947,8 @@ class DownloadWorker @AssistedInject constructor(
         manga: Content,
         task: DownloadTask,
     ) {
-        if (!settings.isRemoteTranslationAllowed(isNovel = true)) {
-            Log.w("DownloadWorker", "prepareNovelTranslation skipped: remote translation endpoint not consented")
+        if (EditionProfile.isPure || !settings.isRemoteTranslationAllowed(isNovel = true)) {
+            Log.w("DownloadWorker", "prepareNovelTranslation skipped: remote translation disabled or not consented")
             publishState(currentState.copy(isIndeterminate = false, eta = -1L, isStuck = false, isCompleted = true))
             return
         }
