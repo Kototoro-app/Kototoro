@@ -461,10 +461,24 @@ class SourceLibrary(
 
     /**
      * Android's batch pin writes the flag on the favourites rows, so it survives a reload and the shelf can order by
-     * it; works that are not favourites have no row to write and are simply left alone.
+     * it; works that are not favourites have no row to write and are simply left alone. A changed row gets a new time,
+     * which is what lets a pin made here win over a backup or another device that has the old state.
      */
-    suspend fun setPinned(ids: Collection<Long>, isPinned: Boolean) =
-        database.getFavouritesDao().setPinned(ids.toList(), isPinned)
+    suspend fun setPinned(ids: Collection<Long>, isPinned: Boolean) {
+        if (ids.isEmpty()) return
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction {
+                val dao = database.getFavouritesDao()
+                val now = clock()
+                for (chunk in ids.distinct().chunked(900)) {
+                    dao.upsert(dao.findAllActiveByMangaIds(chunk).filter { it.isPinned != isPinned }
+                        .map { it.copy(isPinned = isPinned, updatedAt = maxOf(now, it.updatedAt + 1)) })
+                    // Removed rows follow, without a new time that would make the removal look more recent.
+                    dao.setPinned(chunk, isPinned)
+                }
+            }
+        }
+    }
 
     /** Android's favourites folders: puts [ids] of [categoryId] into [folder], or out of any when it is null. */
     suspend fun setFolder(categoryId: Long, ids: Collection<Long>, folder: String?, now: Long) {

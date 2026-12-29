@@ -164,7 +164,7 @@ class LibraryBackup(
                 require(targetMangaId in database.getMangaDao()) { localizeError("备份收藏缺少对应作品") }
                 val remote = candidate.copy(mangaId = targetMangaId, categoryId = category)
                 val local = database.getFavouritesDao().find(remote.mangaId, remote.categoryId)
-                // Pinning does not change the time, so an equal one does not mean an equal row.
+                // Not every app version gives a pin a new time, so rows of the same time can differ.
                 val preferRemote = local == null || remote.updatedAt > local.updatedAt ||
                     (!keepsLocal && remote.updatedAt == local.updatedAt)
                 if (preferRemote) database.getFavouritesDao().upsert(remote)
@@ -188,15 +188,17 @@ class LibraryBackup(
                     percent = normalizeBackupPercent(row.percent),
                 )
                 val local = database.getHistoryDao().findIncludingDeleted(remote.mangaId)
-                val preferRemote = local == null ||
-                    remote.updatedAt > local.updatedAt ||
-                    (
-                        !keepsLocal && remote.updatedAt == local.updatedAt &&
-                            !(
-                                MihonModelRules.isLegacyChapterIdShape(remote.chapterId) &&
-                                    !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
-                                )
+                val preferRemote = when {
+                    local == null -> true
+                    // Only a later reading undoes a deletion. Android before 1.3.14 did not give the deleted row a new
+                    // updatedAt.
+                    local.deletedAt != 0L -> remote.updatedAt > maxOf(local.updatedAt, local.deletedAt)
+                    remote.updatedAt != local.updatedAt -> remote.updatedAt > local.updatedAt
+                    else -> !keepsLocal && !(
+                        MihonModelRules.isLegacyChapterIdShape(remote.chapterId) &&
+                            !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
                         )
+                }
                 if (preferRemote) database.getHistoryDao().upsertSync(remote)
                 restored++
             }
