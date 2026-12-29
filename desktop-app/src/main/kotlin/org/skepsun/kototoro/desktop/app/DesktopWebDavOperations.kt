@@ -410,13 +410,14 @@ internal class DesktopWebDavOperations(
         list(connection).filter { it.namespace == RemoteNamespace.V3 }
 
     /**
-     * Merges the backups of [files] (newest first) that this library does not have yet, oldest first so that the newest
-     * one has the last word. Older ones can hold data the newest lacks when a device uploaded without merging. One that
-     * is in this library already is not restored again, because it would undo what the user changed since.
+     * Merges the backups of [files] (newest first) that this library does not have yet. The newest one goes first and
+     * has the last word: the older ones then only add what is still missing, each before the ones older than itself.
+     * They can hold data the newest lacks when a device uploaded without merging. One that is in this library already
+     * is not restored again, because it would undo what the user changed since.
      *
-     * Only the newest one can fail the sync. An older one that cannot be merged stays on the server, because the
-     * cleanup leaves alone what is not merged. It is tried again after all the others, so that a few broken ones cannot
-     * take up every pass.
+     * Only the newest one can fail the sync, after the older ones had their turn. An older one that cannot be merged
+     * stays on the server, because the cleanup leaves alone what is not merged. It is tried again after all the others,
+     * so that a few broken ones cannot take up every pass.
      */
     private suspend fun merge(
         connection: DesktopWebDavConnection,
@@ -433,7 +434,8 @@ internal class DesktopWebDavOperations(
             .take(MAX_BACKUPS_PER_PASS).toSet()
         // The rest of a long backlog is left for the next syncs.
         (if (isFirstPass) files else candidates + skipped).mapTo(progress.handled) { it.name }
-        for (file in files.asReversed()) {
+        var newestFailure: Exception? = null
+        for (file in files) {
             if (file !in candidates) continue
             try {
                 progress.rows += merge(connection, file, keepsLocal = file != newest)
@@ -443,9 +445,10 @@ internal class DesktopWebDavOperations(
                 throw error
             } catch (error: Exception) {
                 syncState.addFailed(directory, file.name)
-                if (file == newest) throw error
+                if (file == newest) newestFailure = error
             }
         }
+        newestFailure?.let { throw it }
     }
 
     private fun isUnknown(connection: DesktopWebDavConnection, file: WebDavBackupFile, progress: Progress) =

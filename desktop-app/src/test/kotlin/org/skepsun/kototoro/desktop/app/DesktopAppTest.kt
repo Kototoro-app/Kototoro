@@ -338,5 +338,20 @@ class DesktopAppTest {
         probe("drive-extensions", directory.resolve("中文 drive extensions"), 120)
     }
 
+    @Test
+    fun `WebDAV backups install an extension with the switches of the newest one`() {
+        probe("webdav-sync-switches", directory.resolve("中文 webdav switches"), 120)
+    }
+
+    @Test
+    fun `a WebDAV merge leaves alone an extension the user installs meanwhile`() {
+        probe("webdav-sync-install", directory.resolve("中文 webdav install"), 120)
+    }
+
+    @Test
+    fun `deleting the broken newest WebDAV backup ends the pause without a restart`() {
+        probe("webdav-sync-pause", directory.resolve("中文 webdav pause"), 120)
+    }
+
     private fun probe(mode: String, root: Path, seconds: Long = 60) = DesktopProbes.run(mode, root, seconds)
 }

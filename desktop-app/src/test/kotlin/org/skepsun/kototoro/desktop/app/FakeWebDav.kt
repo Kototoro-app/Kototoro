@@ -102,7 +102,7 @@ internal class FakeWebDav : AutoCloseable {
 
     fun count(method: String): Int = synchronized(requests) { requests.count { it.startsWith("$method ") } }
 
-    private fun listing(directory: String): String = synchronized(this) {
+    internal fun listing(directory: String): String = synchronized(this) {
         files(directory).entries.joinToString("", """<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">""", "</D:multistatus>") {
             val date = DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochSecond(it.value.modified).atOffset(ZoneOffset.UTC))
             """<D:response><D:href>/$directory/${it.key}</D:href><D:propstat><D:prop>

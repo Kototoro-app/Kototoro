@@ -4143,8 +4143,14 @@ class DesktopController(
 
     internal fun webDavDelete(file: WebDavBackupFile) = action {
         if (googleDriveUi.value.enabled) return@action
+        val wasPaused = webDavUi.value.problem != null
         webDav.delete(file)
         mutableState.update { it.copy(message = desktopText("webdav.deleted", file.name)) }
+        // It may have been the backup in the way. Whether it was shows the next look, which would otherwise wait.
+        if (wasPaused) {
+            startAutoBackup()
+            startAutoRestore()
+        }
     }
 
     internal fun previewDownloadCleanup() = action {

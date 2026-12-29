@@ -257,6 +257,35 @@ class DesktopWebDavSyncTest {
     }
 
     @Test
+    fun `of several backups with the same record the newest one counts`() = test {
+        val phone = desktop("phone")
+        phone.add(1)
+        suspend fun upload(percent: Float, vararg pages: Long) {
+            val rows = pages.map { BookmarkEntity(1, it, 11, 3, 0, "", 5, percent) }
+            phone.runtime.database.getBookmarksDao().upsert(rows)
+            server.put(FakeWebDav.name(), phone.archive())
+        }
+        suspend fun WebDavDesktop.bookmarks() =
+            runtime.database.getBookmarksDao().findByMangaId(1).associate { it.pageId to it.percent }
+        upload(0.1f, 11)
+        upload(0.2f, 11)
+        val fresh = desktop("fresh")
+        fresh.configure()
+        fresh.operations.autoRestore()
+        assertEquals(mapOf(11L to 0.2f), fresh.bookmarks())
+
+        // The newest backup was merged before; only the two older ones are new here.
+        upload(0.3f, 11, 12)
+        upload(0.4f, 12)
+        val own = desktop("own")
+        own.configure(autoRestore = false)
+        own.operations.upload()
+        own.configure()
+        own.operations.autoRestore()
+        assertEquals(mapOf(11L to 0.3f, 12L to 0.4f), own.bookmarks())
+    }
+
+    @Test
     fun `without new backups the timer still uploads and restores nothing again`() = test {
         val desktop = desktop("desktop")
         desktop.add(1)

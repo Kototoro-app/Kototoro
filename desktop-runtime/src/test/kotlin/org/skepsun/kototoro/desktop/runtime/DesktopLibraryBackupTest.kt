@@ -475,6 +475,64 @@ class DesktopLibraryBackupTest {
     }
 
     @Test
+    fun `a backup that is not the latest word keeps the works tags pins and positions that are here`() = runBlocking<Unit> {
+        fun work(id: Long, title: String, tag: String) = manga(id).replace("Android 内容", title).dropLast(1) +
+            ""","tags":[{"id":1,"title":"$tag","key":"shared","source":"s"},{"id":${id + 100},"title":"x","key":"k$id","source":"s"}]}"""
+        fun archive(title: String, tag: String, id: Long, pinned: Boolean, page: Int, updated: Long = 20) = zip(
+            "index" to index,
+            "categories" to categories,
+            "projections" to "[${work(id, title, tag)}]",
+            "favourites" to """[{"manga_id":$id,"category_id":1,"created_at":10,"updated_at":$updated,"pinned":$pinned,
+                |"manga":${work(id, title, tag)}}]""".trimMargin(),
+            "history" to history(id, updated).replace(manga(id), work(id, title, tag)).replace("\"page\":2", "\"page\":$page"),
+            "bookmarks" to """[{"manga":${work(id, title, tag)},"bookmarks":[{"manga_id":$id,"page_id":$id,"chapter_id":3,
+                |"page":2,"scroll":0,"image_url":"","created_at":10,"percent":0.5}]}]""".trimMargin(),
+        )
+        val here = archive("here", "here", 7, true, 5)
+        // The same work under another id, which must still end up on the one that is here.
+        val older = archive("older", "older", 8, false, 1)
+        for (keepsLocal in listOf(true, false)) {
+            DesktopRuntime.open(directory.resolve("works-$keepsLocal")).use { runtime ->
+                val database = runtime.database
+                val backups = DesktopLibraryBackup(database)
+                backups.preview(here).use { backups.restore(it) }
+                backups.preview(older).use { backups.restore(it, keepsLocal) }
+
+                val expected = if (keepsLocal) "here" else "older"
+                val work = requireNotNull(database.getMangaDao().find(7))
+                assertNull(database.getMangaDao().find(8))
+                val shared = database.getTagsDao().findByIds(listOf(1)).single().title
+                val pinned = database.getFavouritesDao().findAllActiveEntries().single().isPinned
+                val page = database.getHistoryDao().findIncludingDeleted(7)?.page
+                assertAll(
+                    { assertEquals(expected, work.manga.title) },
+                    { assertEquals(setOf(1L, if (keepsLocal) 107L else 108L), work.tags.map { it.id }.toSet()) },
+                    { assertEquals(expected, shared) },
+                    { assertEquals(keepsLocal, pinned) },
+                    { assertEquals(if (keepsLocal) 5 else 1, page) },
+                )
+                assertEquals(setOf(7L, 8L), database.getBookmarksDao().findByMangaId(7).map { it.pageId }.toSet())
+            }
+        }
+        DesktopRuntime.open(directory.resolve("works-missing")).use { runtime ->
+            val database = runtime.database
+            val backups = DesktopLibraryBackup(database)
+            backups.preview(older).use { backups.restore(it, keepsLocal = true) }
+            assertEquals(setOf("older", "x"), database.getMangaDao().find(8)?.tags?.map { it.title }?.toSet())
+            // Later changes still arrive from a backup that is not the newest.
+            backups.preview(archive("later", "later", 8, true, 9, updated = 30)).use { backups.restore(it, keepsLocal = true) }
+            assertEquals("older", database.getMangaDao().find(8)?.manga?.title)
+            assertTrue(database.getFavouritesDao().findAllActiveEntries().single().isPinned)
+            assertEquals(9, database.getHistoryDao().findIncludingDeleted(8)?.page)
+            // What cannot belong to the work that is here is refused as always.
+            val collision = zip("index" to index, "projections" to "[${manga(8, "OTHER_SOURCE")}]")
+            backups.preview(collision).use {
+                assertThrows(IllegalArgumentException::class.java) { runBlocking { backups.restore(it, keepsLocal = true) } }
+            }
+        }
+    }
+
+    @Test
     fun `a new database forgets which backups were merged into the old one`() = runBlocking<Unit> {
         val root = directory.resolve("replaced")
         val state = DesktopRuntime.open(root).use { runtime ->

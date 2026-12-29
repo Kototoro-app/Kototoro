@@ -126,7 +126,8 @@ class LibraryBackup(
 
     /**
      * Merges [archive] into the library, all of it or nothing. [keepsLocal] is for one that is not the latest word: what
-     * has no time of its own that would tell which side is newer (bookmarks, source states, repositories) is only added.
+     * has no time of its own that would tell which side is newer (works and their tags, bookmarks, source states,
+     * repositories) is only added, and at equal times the row that is here stays.
      */
     suspend fun restore(
         archive: LibraryBackupInput,
@@ -152,7 +153,7 @@ class LibraryBackup(
                 restored++
             }
             archive.rows(BackupSection.CONTENTS, ContentBackup.serializer()) {
-                val resolvedId = saveContent(it, contentIdMap = contentIdMap)
+                val resolvedId = saveContent(it, contentIdMap = contentIdMap, keepsLocal = keepsLocal)
                 anchors += resolvedId
                 restored++
             }
@@ -163,7 +164,10 @@ class LibraryBackup(
                 require(targetMangaId in database.getMangaDao()) { localizeError("备份收藏缺少对应作品") }
                 val remote = candidate.copy(mangaId = targetMangaId, categoryId = category)
                 val local = database.getFavouritesDao().find(remote.mangaId, remote.categoryId)
-                if (local == null || remote.updatedAt >= local.updatedAt) database.getFavouritesDao().upsert(remote)
+                // Pinning does not change the time, so an equal one does not mean an equal row.
+                val preferRemote = local == null || remote.updatedAt > local.updatedAt ||
+                    (!keepsLocal && remote.updatedAt == local.updatedAt)
+                if (preferRemote) database.getFavouritesDao().upsert(remote)
                 restored++
             }
             suspend fun history(row: HistoryEntity) {
@@ -187,7 +191,7 @@ class LibraryBackup(
                 val preferRemote = local == null ||
                     remote.updatedAt > local.updatedAt ||
                     (
-                        remote.updatedAt == local.updatedAt &&
+                        !keepsLocal && remote.updatedAt == local.updatedAt &&
                             !(
                                 MihonModelRules.isLegacyChapterIdShape(remote.chapterId) &&
                                     !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
@@ -198,11 +202,11 @@ class LibraryBackup(
             }
             archive.rows(BackupSection.FAVOURITES, FavouriteBackup.serializer()) {
                 require(it.mangaId == it.manga.id) { localizeError("备份收藏作品编号不一致") }
-                saveContent(it.manga, contentIdMap = contentIdMap); favourite(it.toEntity())
+                saveContent(it.manga, contentIdMap = contentIdMap, keepsLocal = keepsLocal); favourite(it.toEntity())
             }
             archive.rows(BackupSection.HISTORY, HistoryBackup.serializer()) {
                 require(it.mangaId == it.manga.id) { localizeError("备份历史作品编号不一致") }
-                saveContent(it.manga, contentIdMap = contentIdMap); history(it.toEntity())
+                saveContent(it.manga, contentIdMap = contentIdMap, keepsLocal = keepsLocal); history(it.toEntity())
             }
             archive.rows(BackupSection.WORK_FAVOURITES, WorkFavouriteBackup.serializer()) {
                 // Old work state is projected onto its anchor, without restoring the removed entity graph.
@@ -220,6 +224,7 @@ class LibraryBackup(
                     backup.manga,
                     backup.tags.ifEmpty { backup.manga.tags },
                     contentIdMap = contentIdMap,
+                    keepsLocal = keepsLocal,
                 )
                 for (row in backup.bookmarks) {
                     currentCoroutineContext().ensureActive()
@@ -370,6 +375,7 @@ class LibraryBackup(
         backup: ContentBackup,
         tagBackups: Set<TagBackup> = backup.tags,
         contentIdMap: MutableMap<Long, Long>,
+        keepsLocal: Boolean,
     ): Long {
         val raw = backup.toEntity()
         val mappedId = contentIdMap[raw.id]
@@ -401,7 +407,8 @@ class LibraryBackup(
             require(previous == null || (previous.source == tag.source && previous.key == tag.key)) { localizeError("备份标签编号冲突") }
             tag.copy(isPinned = tag.isPinned || previous?.isPinned == true)
         }
-        database.getTagsDao().upsert(stableTags)
+        if (local != null && keepsLocal) return targetId
+        database.getTagsDao().upsert(if (keepsLocal) stableTags.filter { it.id !in oldTags } else stableTags)
         // The Android wire format has no opaque source data/description/chapters; retain existing details.
         database.getMangaDao().upsert(candidate.copy(description = local?.description, sourceData = local?.sourceData), stableTags)
         return targetId

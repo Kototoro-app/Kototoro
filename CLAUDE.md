@@ -653,8 +653,10 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   计时器也会纯本地按间隔备份（`DesktopAutoBackup.Saved`），见计划 §187。
   同一张卡还有 Android 的“启动时自动恢复”（`webdav_auto_restore`，默认关、需要完整目的地）：
   应用打开会话时（以及保存设置后）检查一次，按本地日历日每天至多一次，空列表算“今天已查过”，失败不算（下次再试），
-  见计划 §188。规则与 Android 的 `WebDavAutoRestoreRunner` 一致：开着时定时上传也先合并再上传（从旧到新、每轮最多 5 份，
+  见计划 §188。规则与 Android 的 `WebDavAutoRestoreRunner` 基本一致：开着时定时上传也先合并再上传（每轮最多 5 份，
   上传前重新列目录，最多 3 轮），已合并或本机上传的不再恢复；最新一份损坏或没能恢复时暂停自动上传并在页面显示原因。
+  合并顺序与 Android 不同：先按正常规则合并最新一份，其余从新到旧只补缺（`keepsLocal`），不改本机已有的作品信息、标签、
+  书签和来源开关；收藏与历史按 `updatedAt`，只有更新的才覆盖。
   名单在数据根的 `webdav_sync_state.json`（`DesktopWebDavSyncState`，只存目录哈希，数据库新建时删除），清理只删名单内的备份。
   上传/恢复/删除共用 `DesktopWebDavOperations.exclusive`，整个操作只用取锁时的 `DesktopWebDavConnection`。
   本地副本目录也像 Android 的“备份文件保存目录”（`backups_output_directory`）一样可选：设置里的

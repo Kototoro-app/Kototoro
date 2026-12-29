@@ -64,7 +64,8 @@ internal class DesktopExtensionBackupBridge(
         val packages = plan.packages
         val urls = (plan.repositoryUrls + packages.mapNotNull { it.repoUrl } +
             session.repositories.saved().map { it.indexUrl }).distinct()
-        val present = if (keepsLocal) session.sourceListings().mapTo(HashSet()) { it.source.name } else emptySet()
+        val present = HashSet<String>()
+        if (keepsLocal) session.sourceListings().mapTo(present) { it.source.name }
         val missing = packages.filter { wanted -> session.installedEntries().none { it.id == wanted.pkg } }
         var installed = 0
         val failed = mutableListOf<String>()
@@ -76,10 +77,23 @@ internal class DesktopExtensionBackupBridge(
                     .firstNotNullOfOrNull { catalog ->
                         catalog.extensions.firstOrNull { it.packageName == wanted.pkg }?.let { catalog to it }
                     } ?: run { failed += wanted.pkg; continue }
-                val result = attempt {
-                    installLock.withLock { session.installExtension(catalog, extension, enableSources = true) }
+                val isInstalled = attempt {
+                    installLock.withLock {
+                        // The user may have installed it while the repositories were read or this waited for the lock.
+                        val existing = session.installedEntries().firstOrNull { it.id == wanted.pkg }
+                        if (existing == null) {
+                            session.installExtension(catalog, extension, enableSources = true)
+                        } else if (keepsLocal) {
+                            present += existing.sourceNames
+                        }
+                        existing == null
+                    }
                 }
-                if (result != null) installed++ else failed += wanted.pkg
+                when (isInstalled) {
+                    true -> installed++
+                    false -> Unit
+                    null -> failed += wanted.pkg
+                }
             }
         }
         // Whatever the backup switched off stays off, on the packages that were already here as well.
