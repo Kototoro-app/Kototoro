@@ -187,10 +187,10 @@ struct HeroTopLine<Entry: View, Facts: View, Page: View>: View {
     }
 }
 
-/// The lead's title beside its button. As room runs out the quote goes first, then the button moves under the title.
-/// Titles are measured uncompressed; [wide] layouts let a long title wrap beside the button instead.
+/// The lead's title with its button at the right. A long title takes more lines, and since the lead's text sits on its
+/// bottom edge they grow up over the artwork; the quote goes when the lead is too low for both. At accessibility sizes
+/// the button alone takes most of the width, so it goes under the title.
 struct HeroTitleRow<Title: View, Action: View>: View {
-    var wide = false
     /// Builds the title block, with or without its quote.
     @ViewBuilder let title: (Bool) -> Title
     @ViewBuilder let action: () -> Action
@@ -200,19 +200,17 @@ struct HeroTitleRow<Title: View, Action: View>: View {
         if typeSize.isAccessibilitySize {
             stacked
         } else {
-            ViewThatFits(in: .horizontal) {
+            ViewThatFits(in: .vertical) {
                 beside(quote: true)
                 beside(quote: false)
-                stacked
             }
         }
     }
 
     private func beside(quote: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 12) {
-            title(quote)
-                .frame(idealWidth: wide ? 360 : nil, maxWidth: .infinity, alignment: .leading)
-            action()
+            title(quote).frame(maxWidth: .infinity, alignment: .leading)
+            action().fixedSize()
         }
     }
 
