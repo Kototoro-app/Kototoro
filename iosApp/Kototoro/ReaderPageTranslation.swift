@@ -564,7 +564,7 @@ final class ReaderPageTranslator: ObservableObject {
                     terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
                 }
                 let rawTexts = try await translator.translate(blocks.map(\.text), source: source, target: target,
-                                                              kind: .manga, terms: terms, before: text(before: key))
+                                                              kind: .manga, terms: terms)
                 let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
@@ -592,12 +592,6 @@ final class ReaderPageTranslator: ObservableObject {
             sourceLanguage: sourceCode,
             targetLanguage: target.minimalIdentifier,
             qualityFilterEnabled: true)
-    }
-
-    /// The text recognized on the page before [key], which tells the model what the conversation is about.
-    private func text(before key: String) -> [String] {
-        guard let index = order.firstIndex(of: key), index > 0 else { return [] }
-        return recognized[order[index - 1]]?.map(\.text) ?? []
     }
 
     /// The first page with text tells the source language the session is prepared for.
@@ -797,9 +791,8 @@ struct PageTranslationSettingsView: View {
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
-    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.gemma.rawValue
+    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.standard.rawValue
     // Pages are redone when a download ends and its model is used from then on.
-    @ObservedObject private var gemma = DownloadedModelStore.translation
     @ObservedObject private var plamoSmall = DownloadedModelStore.plamoSmall
     @ObservedObject private var plamoLarge = DownloadedModelStore.plamoLarge
     @ObservedObject private var comicText = DownloadedModelStore.comicText
@@ -903,7 +896,7 @@ struct TranslationSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.translation.offline")
             } footer: {
-                Text("下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。")
+                Text("下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。")
             }
             Section {
                 NavigationLink { ComicTextSettingsView() } label: {

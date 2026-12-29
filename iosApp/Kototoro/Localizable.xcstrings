@@ -2,7 +2,6 @@
   "sourceLanguage": "zh-Hans",
   "strings": {
     "名字与术语": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Names and terms"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名字與術語"}}}},
-    "内存不足，无法载入离线模型。请重启应用后再试，或改用更小的 PLaMo 模型。自行签名安装时，签名需包含「扩展虚拟寻址」和「提高内存上限」权限。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough memory to load the offline model. Restart the app and try again, or use a smaller PLaMo model. If you signed the app yourself, the signature must include the Extended Virtual Addressing and Increased Memory Limit entitlements."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "記憶體不足，無法載入離線模型。請重新啟動應用程式後再試，或改用較小的 PLaMo 模型。自行簽署安裝時，簽署需包含「擴充虛擬定址」和「提高記憶體上限」權限。"}}}},
     "接口与模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API and model"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "介面與模型"}}}},
     "下载与管理离线模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download and manage offline models"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "下載與管理離線模型"}}}},
     "%@（未下载）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ (not downloaded)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%@（未下載）"}}}},
@@ -38,18 +37,18 @@
     "建议保留原译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep the current translation."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "建議保留原譯。"}}}},
     "证据不足，无法确定译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough evidence to decide on a name."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "證據不足，無法確定譯名。"}}}},
     "检查这处译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check this name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查這處譯名"}}}},
-    "下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。": {
+    "下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download a language model to translate on this device, with glossaries. Choose Gemma 4 (about 2.5 GB, needs a device with at least 6 GB of memory) or the smaller PLaMo 3 Translate."
+            "value": "Download a language model to translate on this device, with glossaries. PLaMo 3 Translate comes in two sizes."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選 Gemma 4（約 2.5 GB，需要至少 6 GB 記憶體的裝置）或體積更小的 PLaMo 3 Translate。"
+            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選兩種大小的 PLaMo 3 Translate。"
           }
         }
       }
@@ -70,34 +69,18 @@
         }
       }
     },
-    "Built with PLaMo。整页一起翻译，体积比 Gemma 4 小。个人与非商业用途免费。": {
+    "Built with PLaMo。整页一起翻译。个人与非商业用途免费。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Built with PLaMo. Translates the lines of a page together, and is smaller than Gemma 4. Free for personal and non-commercial use."
+            "value": "Built with PLaMo. Translates the lines of a page together. Free for personal and non-commercial use."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Built with PLaMo。整頁一起翻譯，體積比 Gemma 4 小。個人與非商業用途免費。"
-          }
-        }
-      }
-    },
-    "通用语言模型，整页一起翻译，并参考前文。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A general language model. Translates the lines of a page together, with the text before them as context."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通用語言模型，整頁一起翻譯，並參考前文。"
+            "value": "Built with PLaMo。整頁一起翻譯。個人與非商業用途免費。"
           }
         }
       }

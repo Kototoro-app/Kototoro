@@ -130,13 +130,11 @@ jobs:
         run: |
           set -euo pipefail
           app="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
-          test -f "$app/Frameworks/CLiteRTLM.framework/CLiteRTLM"
           test -f "$app/Frameworks/llama.framework/llama"
           # A debug build keeps its code in a separate library.
           libraries="$(for binary in "$app/Kototoro" "$app/Kototoro.debug.dylib"; do
             if [ -f "$binary" ]; then otool -L "$binary"; fi
           done)"
-          grep '@rpath/CLiteRTLM.framework/CLiteRTLM' <<< "$libraries"
           grep '@rpath/llama.framework/llama' <<< "$libraries"
           test -f "$app/PLAMO_COMMUNITY_LICENSE.txt"
           otool -l "$app/Kototoro" | grep '@executable_path/Frameworks'
