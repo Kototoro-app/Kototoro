@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.backups.data.BackupRepository
 import org.skepsun.kototoro.backups.data.model.BackupEdition
 import org.skepsun.kototoro.backups.data.model.BackupIndex
+import org.skepsun.kototoro.backups.domain.BackupFlowPolicy
 import org.skepsun.kototoro.backups.domain.BackupSection
 import org.skepsun.kototoro.backups.domain.BackupWebDavRestoreCoordinator
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
@@ -22,6 +23,8 @@ import org.skepsun.kototoro.backups.domain.ownBackupEdition
 import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
 import org.skepsun.kototoro.backups.ui.periodical.RemoteNamespace
 import org.skepsun.kototoro.backups.ui.periodical.WebDavBackupUploader
+import org.skepsun.kototoro.backups.webdav.WebDavBackupCatalog
+import org.skepsun.kototoro.backups.webdav.WebDavResource
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.util.CompositeResult
 import java.io.File
@@ -37,6 +40,9 @@ class WebDavAutoRestoreRunnerTest {
     @TempDir
     lateinit var directory: File
 
+    @TempDir
+    lateinit var stateDirectory: File
+
     private class Restored(
         val sections: Set<BackupSection>,
         val mode: BackupRepository.RestoreMode,
@@ -45,7 +51,12 @@ class WebDavAutoRestoreRunnerTest {
 
     private val own = ownBackupEdition
     private val other = BackupEdition.entries.single { it != own }
-    private val settings = mockk<AppSettings>(relaxed = true)
+    private val settings = mockk<AppSettings>(relaxed = true) {
+        every { isBackupWebDavAutoRestoreEnabled } returns true
+        every { backupWebDavServerUrl } returns "https://fixture.test/"
+        every { backupWebDavUsername } returns "fixture"
+        every { backupWebDavPassword } returns "fixture-password"
+    }
     private val uploads = mockk<BackupWebDavUploadCoordinator>(relaxed = true)
     private val restores = mockk<BackupWebDavRestoreCoordinator>(relaxed = true)
     private val remote = LinkedHashMap<BackupFileInfo, () -> ByteArray>()
@@ -60,7 +71,7 @@ class WebDavAutoRestoreRunnerTest {
     }
     private val repository = mockk<BackupRepository>(relaxed = true).also {
         every { it.resolveRestoreSemanticContext(any()) } returns BackupRepository.RestoreSemanticContext(3, 4)
-        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any()) } answers {
+        coEvery { it.restoreBackup(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
             val zip = firstArg<ZipInputStream>()
             zip.nextEntry
             val appId = zip.readBytes().decodeToString().substringAfter("app_id\":\"").substringBefore('"')
@@ -73,9 +84,12 @@ class WebDavAutoRestoreRunnerTest {
     private fun run() = runBlocking {
         val context = mockk<Context>(relaxed = true) {
             every { cacheDir } returns directory
-            every { getExternalFilesDir(any()) } returns directory
+            every { noBackupFilesDir } returns stateDirectory
         }
-        WebDavAutoRestoreRunner(context, settings, repository, uploader, restores, uploads).run()
+        WebDavAutoRestoreRunner(
+            context, settings, repository, uploader, restores, uploads, BackupFlowPolicy(settings),
+            WebDavSyncState(context, settings),
+        ).run()
     }
 
     @Test
@@ -112,13 +126,16 @@ class WebDavAutoRestoreRunnerTest {
     fun `a damaged backup of either edition does not block the other`() {
         for (damaged in BackupEdition.entries) {
             remote.clear(); restored.clear()
+            stateDirectory.listFiles().orEmpty().forEach { it.delete() }
             put(own, 7); put(other, 90)
             val info = remote.keys.single { it.namespace == namespace(damaged) }
             remote[info] = { "not a zip".toByteArray().let { bytes -> brokenArchive(bytes) } }
-            run()
+            assertEquals(damaged == own, runCatching { run() }.isFailure)
             assertEquals(listOf(appId(BackupEdition.entries.single { it != damaged })), restored.map { it.appId })
         }
-        coVerify(exactly = 2) { uploads.uploadAndCommit(any(), any(), any()) }
+        // Over this app's own damaged backup nothing is uploaded.
+        coVerify(exactly = 1) { uploads.uploadAndCommit(any(), any(), any()) }
+        verify(exactly = 1) { settings.backupWebDavLastAutoRestoreCheckTime = any() }
     }
 
     @Test
@@ -163,11 +180,6 @@ class WebDavAutoRestoreRunnerTest {
             download = { info, file -> file.writeBytes(remote.getValue(info)()) },
         )
 
-        val newest = backups.newestOfEach(remote.keys.toList())
-        assertEquals("kototoro-v3-work-v3-c.zip", newest[BackupEdition.PURE]?.info?.name)
-        assertEquals("kototoro-v3-work-v2-b.zip", newest[BackupEdition.FULL]?.info?.name)
-        newest.delete()
-
         val latestFull = backups.newestFor(BackupEdition.FULL, remote.keys.toList(), includeOldGenerations = true)!!
         assertEquals("kototoro-v3-work-v2-b.zip", latestFull.info.name)
         latestFull.delete()
@@ -175,6 +187,16 @@ class WebDavAutoRestoreRunnerTest {
         assertEquals("kototoro-v3-work-v3-c.zip", latestPure.info.name)
         latestPure.delete()
         assertTrue(directory.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `early Pure uploads never bring their settings to the full app`() {
+        listOf(BackupEdition.FULL, BackupEdition.PURE).forEachIndexed { index, edition ->
+            remote[info("kototoro-v3-work-v$index-x.zip", index, RemoteNamespace.V3)] = { archive(appId(edition)) }
+        }
+        run()
+        assertEquals(BackupEdition.entries.map(::appId).toSet(), restored.map { it.appId }.toSet())
+        assertEquals(listOf(appId(own)), restored.filter { BackupSection.SETTINGS in it.sections }.map { it.appId })
     }
 
     @Test
@@ -188,6 +210,20 @@ class WebDavAutoRestoreRunnerTest {
         put(BackupEdition.PURE, 1)
         for (edition in BackupEdition.entries) {
             assertEquals(edition, backups.newestFor(edition, remote.keys.toList(), false)?.edition)
+        }
+    }
+
+    @Test
+    fun `backups of the same second are restored and cleaned up in one order`() {
+        val names = listOf("kototoro-v3-work-v9-a.zip", "kototoro-v3-work-v9-b.zip", "kototoro-v3-work-v10-a.zip")
+        for (answer in listOf(names, names.reversed())) {
+            val cleanup = WebDavBackupCatalog.classify(answer.map { WebDavResource(it, 1000L, 1) })
+            val restore = answer.map { name ->
+                info(name, checkNotNull(cleanup.single { it.name == name }.dataVersion), RemoteNamespace.V3)
+                    .copy(lastModified = Date(1000L))
+            }.newestIn(RemoteNamespace.V3)
+            assertEquals(names.reversed(), restore.map { it.name })
+            assertEquals(cleanup.map { it.name }, restore.map { it.name })
         }
     }
 

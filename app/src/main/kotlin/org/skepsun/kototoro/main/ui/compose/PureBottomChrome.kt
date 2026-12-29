@@ -1,11 +1,8 @@
 package org.skepsun.kototoro.main.ui.compose
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -483,7 +480,7 @@ internal fun PureFloatingBottomBar(
     appSettings: AppSettings? = null,
 ) {
     val navState by state.collectAsStateWithLifecycle()
-    val items = remember(navState.items) {
+    val items = remember(navState.items, navState.itemVisibility) {
         val visible = navState.items.filter { navState.itemVisibility[it.id] != false }
         if (visible.isNotEmpty()) visible else pureMainNavItems
     }
@@ -740,24 +737,16 @@ private fun PureFloatingNavTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pillColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "pure_nav_pill_color",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "pure_nav_content_color",
-    )
+    val pillColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f)
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
     val interactionSource = remember { MutableInteractionSource() }
 
     Column(

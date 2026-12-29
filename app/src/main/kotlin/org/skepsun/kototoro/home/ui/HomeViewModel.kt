@@ -579,30 +579,36 @@ class HomeViewModel @Inject constructor(
 
     fun uploadWebDavNow() {
         viewModelScope.launch(Dispatchers.Default) {
-            val output = org.skepsun.kototoro.backups.domain.BackupUtils.createTempFile(appContext)
             try {
-                val zip = java.util.zip.ZipOutputStream(output.outputStream())
-                try {
-                    repository.createBackup(zip, null)
-                } finally {
-                    zip.close()
-                }
-
-                if (settings.isBackupWebDavKeepLocalCopyEnabled) {
-                    runCatching {
-                        backupStorage.put(output)
-                        backupStorage.trim(settings.periodicalBackupMaxCount)
-                    }.onFailure { it.printStackTraceDebug() }
-                }
-                backupWebDavUploadCoordinator.uploadAndCommit(
-                    file = output,
-                    uploadKind = "manual",
-                )
+                backupWebDavUploadCoordinator.exclusive { createAndUploadBackup() }
             } catch (e: Exception) {
                 e.printStackTraceDebug()
-            } finally {
-                output.delete()
             }
+        }
+    }
+
+    private suspend fun createAndUploadBackup() {
+        val output = org.skepsun.kototoro.backups.domain.BackupUtils.createTempFile(appContext)
+        try {
+            val zip = java.util.zip.ZipOutputStream(output.outputStream())
+            try {
+                repository.createBackup(zip, null)
+            } finally {
+                zip.close()
+            }
+
+            if (settings.isBackupWebDavKeepLocalCopyEnabled) {
+                runCatching {
+                    backupStorage.put(output)
+                    backupStorage.trim(settings.periodicalBackupMaxCount)
+                }.onFailure { it.printStackTraceDebug() }
+            }
+            backupWebDavUploadCoordinator.uploadAndCommit(
+                file = output,
+                uploadKind = "manual",
+            )
+        } finally {
+            output.delete()
         }
     }
 

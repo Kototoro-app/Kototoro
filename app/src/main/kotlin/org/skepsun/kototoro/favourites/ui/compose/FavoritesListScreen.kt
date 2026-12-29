@@ -161,7 +161,9 @@ fun KototoroFavoritesListScreen(
     }
 
     val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
+    // Pure's own scrollbar follows the grid; the list layouts use the shared list with the shared scrollbar.
     val pureGridState = if (isPureEdition) rememberLazyGridState() else null
+    val showPureGridScrollbar = pureGridState != null && listMode.isGrid
 
     Box(modifier = modifier.fillMaxSize()) {
         AppContentListRoute(
@@ -236,7 +238,7 @@ fun KototoroFavoritesListScreen(
             sharedElementInstanceKey = "main_favorites_$categoryId",
             registerFilterCallback = false,
             pullRefreshEnabled = true,
-            showScrollbar = !isPureEdition,
+            showScrollbar = !showPureGridScrollbar,
             pullRefreshAction = { listHost.checkForUpdates() },
             onNavigateToDetails = { item, content, sharedKey ->
                 val folder = if (item.folderSize > 0) listHost.folderOfCard(item.id) else null
@@ -269,7 +271,7 @@ fun KototoroFavoritesListScreen(
             enableItemAnimations = false,
         )
 
-        if (pureGridState != null) {
+        if (pureGridState != null && showPureGridScrollbar) {
             val scrollbarState = rememberScrollbarState(pureGridState)
             UnstyledVerticalScrollbar(
                 scrollbarState = scrollbarState,

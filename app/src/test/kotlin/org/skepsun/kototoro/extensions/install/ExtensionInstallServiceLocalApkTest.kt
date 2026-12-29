@@ -13,16 +13,26 @@ import io.mockk.slot
 import io.mockk.unmockkObject
 import io.mockk.verify
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -189,9 +199,80 @@ class ExtensionInstallServiceLocalApkTest {
         verify(exactly = 0) { packageManager.getPackageArchiveInfo(any<String>(), any<Int>()) }
     }
 
+    @Test
+    fun `retry keeps its archive when it replaces the session of the first attempt`() = runTest {
+        SystemInstallerFixture().use { system ->
+            val extension = mihonExtension(versionCode = 5)
+            val service = service(system.installer)
+            server.enqueue(MockResponse().setBody("first download"))
+            server.enqueue(MockResponse().setBody("second download"))
+            val first = service.installWithSystem(extension)
+            first.awaitUserAction()
+
+            val second = service.installWithSystem(extension)
+            assertNotNull(second.awaitUserAction())
+
+            assertTrue(first.isClosed())
+            val archive = downloads().single()
+            assertEquals("second download", archive.readText())
+            assertEquals("apk", archive.extension)
+
+            system.reportInstalled(extension.pkgName, version = 5)
+            second.awaitCompletion()
+            assertDownloadDiscarded()
+        }
+    }
+
+    @Test
+    fun `download that breaks off leaves no archive behind`() = runTest {
+        server.enqueue(
+            MockResponse().setBody("x".repeat(100_000)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY),
+        )
+
+        val result = runCatching { service().install(mihonExtension(versionCode = 5), ExtensionInstallMode.SYSTEM) }
+
+        assertTrue(result.exceptionOrNull() is IOException, "$result")
+        assertDownloadDiscarded()
+    }
+
+    @Test
+    fun `cancelled download leaves no archive behind`(): Unit = runBlocking {
+        val extension = mihonExtension(versionCode = 5)
+        val service = service()
+        server.enqueue(MockResponse().setBody("x".repeat(100_000)).throttleBody(1_000, 1, TimeUnit.SECONDS))
+        val result = async(Dispatchers.IO) {
+            runCatching { service.install(extension, ExtensionInstallMode.SYSTEM) }
+        }
+        withTimeout(10_000) { service.downloadStates.first { it[extension.pkgName]?.bytesRead ?: 0L > 0L } }
+
+        service.cancelDownload(extension.pkgName)
+
+        assertTrue(result.await().exceptionOrNull() is CancellationException)
+        assertDownloadDiscarded()
+    }
+
+    @Test
+    fun `archives of a killed process are removed later and recent ones kept`() = runTest {
+        val directory = File(cacheDir, "extension-installs").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        File(directory, "stale.apk").apply { writeText("") }.setLastModified(now - 25 * 60 * 60_000L)
+        val recent = File(directory, "recent.apk").apply { writeText("") }
+        recent.setLastModified(now - 60 * 60_000L)
+        server.enqueue(MockResponse().setResponseCode(404))
+
+        runCatching { service().install(mihonExtension(versionCode = 5), ExtensionInstallMode.SYSTEM) }
+
+        assertEquals(listOf(recent), downloads())
+    }
+
     // ---- fixtures ------------------------------------------------------------------------
 
-    private fun service(): ExtensionInstallService {
+    private suspend fun ExtensionInstallService.installWithSystem(extension: RepoAvailableExtension) =
+        (install(extension, ExtensionInstallMode.SYSTEM) as ExtensionInstallResult.RequiresInstaller).session
+
+    private fun service(
+        systemPackageInstaller: SystemPackageInstaller = this.systemPackageInstaller,
+    ): ExtensionInstallService {
         val context = mockk<Context>(relaxed = true) {
             every { this@mockk.cacheDir } returns this@ExtensionInstallServiceLocalApkTest.cacheDir
             every { this@mockk.filesDir } returns this@ExtensionInstallServiceLocalApkTest.filesDir
@@ -275,9 +356,11 @@ class ExtensionInstallServiceLocalApkTest {
     }
 
     private fun assertDownloadDiscarded() {
-        val leftovers = File(cacheDir, "extension-installs").listFiles().orEmpty()
-        assertTrue(leftovers.isEmpty(), "downloaded archive should be deleted, found ${leftovers.toList()}")
+        val leftovers = downloads()
+        assertTrue(leftovers.isEmpty(), "downloaded archive should be deleted, found $leftovers")
     }
+
+    private fun downloads(): List<File> = File(cacheDir, "extension-installs").listFiles().orEmpty().toList()
 
     private fun signature(bytes: ByteArray): Signature = mockk {
         every { toByteArray() } returns bytes

@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import org.skepsun.kototoro.migration.ui.migrationTitle
 import org.skepsun.kototoro.core.ui.compose.ContentSourceIcon
 import org.skepsun.kototoro.migration.domain.RefreshError
+import org.skepsun.kototoro.migration.domain.SourceCommunityHint
 import org.skepsun.kototoro.migration.domain.SourceHealth
 import org.skepsun.kototoro.migration.domain.SourceHealthStatus
 import org.skepsun.kototoro.settings.compose.SettingsTopBarScaffold
@@ -230,7 +231,16 @@ private fun statusSummary(health: SourceHealth): String? = when (health.status) 
     SourceHealthStatus.UNINSTALLED -> stringResource(R.string.migration_health_uninstalled_summary) +
         (health.siteHint?.let { " · ${health.source.name}" } ?: "")
     SourceHealthStatus.BROKEN -> stringResource(R.string.migration_health_broken_summary)
-    SourceHealthStatus.FAILING -> refreshErrorText(RefreshError.parse(health.errorSummary))
+    SourceHealthStatus.FAILING -> {
+        val community = when (health.communityHint) {
+            SourceCommunityHint.OTHERS_FAILING -> stringResource(R.string.migration_health_community_failing)
+            SourceCommunityHint.OTHERS_HEALTHY -> stringResource(R.string.migration_health_community_healthy)
+            null -> null
+        }
+        listOfNotNull(refreshErrorText(RefreshError.parse(health.errorSummary)), community)
+            .joinToString(" · ")
+            .ifEmpty { null }
+    }
     SourceHealthStatus.SUSPICIOUS -> stringResource(R.string.migration_health_suspicious_summary) +
         (refreshErrorText(RefreshError.parse(health.errorSummary))?.let { " · $it" } ?: "")
     SourceHealthStatus.DISABLED ->

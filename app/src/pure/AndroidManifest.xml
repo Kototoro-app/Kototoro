@@ -3,6 +3,11 @@
 	xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:tools="http://schemas.android.com/tools">
 
+	<!-- Pure edition removes TtsService, its only mediaPlayback foreground service. -->
+	<uses-permission
+		android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+		tools:node="remove" />
+
 	<!-- Pure edition is manga-only (JAR + Mihon + local): drop video MIME, TTS, TVBox, and Aniyomi queries. -->
 	<queries tools:node="replace">
 		<intent>
@@ -46,7 +51,32 @@
 			</intent-filter>
 		</activity>
 
+		<activity
+			android:name="org.skepsun.kototoro.scrobbling.common.ui.config.ScrobblerConfigActivity"
+			android:exported="true"
+			android:label="@string/settings"
+			android:launchMode="singleTop"
+			tools:node="replace">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+
+				<data android:scheme="kototoro" />
+				<data android:host="shikimori-auth" />
+				<data android:host="anilist-auth" />
+				<data android:host="mal-auth" />
+				<data android:host="kitsu-auth" />
+				<data android:host="bangumi-auth" />
+				<data android:host="mangaupdates-auth" />
+			</intent-filter>
+		</activity>
+
 		<!-- Prune non-manga Activities/Services so R8 does not treat them as GC roots in Pure. -->
+		<activity
+			android:name="org.skepsun.kototoro.scrobbling.discord.ui.DiscordAuthActivity"
+			tools:node="remove" />
 		<activity
 			android:name="org.skepsun.kototoro.core.parser.tvbox.TVBoxActionHostActivity"
 			tools:node="remove" />

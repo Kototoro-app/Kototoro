@@ -15,7 +15,7 @@ class BackupWebDavUploadCoordinatorTest {
 
 	private val settings = mockk<AppSettings>(relaxed = true)
 	private val uploader = mockk<WebDavBackupUploader>(relaxed = true)
-	private val coordinator = BackupWebDavUploadCoordinator(settings, uploader)
+	private val coordinator = BackupWebDavUploadCoordinator(settings, uploader, mockk(relaxed = true))
 
 	@Test
 	fun `uploadAndCommit uploads next version and persists upload state`() {

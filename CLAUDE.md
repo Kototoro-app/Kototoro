@@ -285,6 +285,16 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   - 线上测试都要显式开启：`-PnostrLiveRelays`，再加 `-PnostrLivePublish=true` 才会真的发布；
     `-PcommunityResolveBackup` 会查询 AniList/Bangumi。
   - 设计与实测记录见 `docs/architecture/community-nostr-plan-2026-11.md`。
+- 来源质量评分（包 `org.skepsun.kototoro.sourcescore`，跨模块；Android standard 已接入，Pure、桌面与 iOS 未启用）：
+  - `core-source`：`ProbeOrigin.User` 协程标记（没有标记就不记录）、探针类型、失败归因 `SourceFailureAttribution`、
+    装饰器 `ProbingSourceRuntime`；这些类型放在这里是因为 `core-domain` 依赖 `core-source`，反向会成环。
+  - `core-domain`：服务端 JSON 模型、来源白名单（与服务端 `source_allowed` 必须一致）、`SourceScoring` 融合/排序/探索位、时区到地区。
+  - `core-db`：`source_probe`（本机日桶）与 `source_score`（下发快照），建表 SQL 在 `SourceScoreTables`；两表不进备份和同步。
+  - `core-net`：`SourceScoreApi`；`core-library`：`SourceScoreService`（拉取、退避、降级）与 `SourceProbeRecorder`（非阻塞落库）。
+  - `app`：只有前台、非无痕的用户请求才标记 `ProbeOrigin.User`（`SourceProbeGate`），来源资格在请求开始和结束时各查一次，
+    中途只要去过非自有域名（`ProbeEligibilityGuard`，由 `MirrorSwitcher` 标记）整次操作都不记；
+    开关、清理与地区切换走进程级 `SourceScoreControl`；`SourceScoreRanker` 只排序，探索位只在探索页显示时加；
+    `source_score_*` 偏好只属于本机，不进 Drive 设置同步和备份。
 - `dex-convert/` - Android DEX/APK → JVM JAR（dex2jar 2.4.38 + `computeFrames` + `dontSanitizeNames`），
   `DexRepair` 在转换前修复 R8 内联构造器（`new-instance T` + 祖先 `<init>`），`ApkManifestReader` 解码二进制清单，
   `ApkExtensionConverter` 产出带文本清单的扩展 JAR；`-PrealApkDirectory` 用真实 APK 验证并逐类链接校验。
@@ -652,9 +662,13 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   手工导出的文件永不删），所以服务器 500 也有可恢复副本；保留开关打开时即使没配服务器，
   计时器也会纯本地按间隔备份（`DesktopAutoBackup.Saved`），见计划 §187。
   同一张卡还有 Android 的“启动时自动恢复”（`webdav_auto_restore`，默认关、需要完整目的地）：
-  应用打开会话时（以及保存设置后）检查一次，按本地日历日每天至多一次，把远端最新的 V3 备份下载后
-  走同一条预览/合并路恢复，并把合并后的快照传回服务器；空列表算“今天已查过”，失败不算（下次再试），
-  见计划 §188。
+  应用打开会话时（以及保存设置后）检查一次，按本地日历日每天至多一次，空列表算“今天已查过”，失败不算（下次再试），
+  见计划 §188。规则与 Android 的 `WebDavAutoRestoreRunner` 基本一致：开着时定时上传也先合并再上传（每轮最多 5 份，
+  上传前重新列目录，最多 3 轮），已合并或本机上传的不再恢复；最新一份损坏或没能恢复时暂停自动上传并在页面显示原因。
+  合并顺序与 Android 不同：先按正常规则合并最新一份，其余从新到旧只补缺（`keepsLocal`），不改本机已有的作品信息、标签、
+  书签和来源开关；收藏与历史按 `updatedAt`，只有更新的才覆盖。
+  名单在数据根的 `webdav_sync_state.json`（`DesktopWebDavSyncState`，只存目录哈希，数据库新建时删除），清理只删名单内的备份。
+  上传/恢复/删除共用 `DesktopWebDavOperations.exclusive`，整个操作只用取锁时的 `DesktopWebDavConnection`。
   本地副本目录也像 Android 的“备份文件保存目录”（`backups_output_directory`）一样可选：设置里的
   `output_directory` 为自选文件夹，空即数据根 `backups`，`desktop-runtime` 的
   `desktopBackupDirectory(chosen, fallback)` 在自选目录失效（空/不存在/不是目录/不可写）时回落到数据根
@@ -760,8 +774,8 @@ KMP/iOS 方案与进度见 `docs/architecture/kmp-ios-plan-2026-10.md`。KMP 模
 - 处理 Cloudflare 挑战和 Cookie 同步
 
 **数据库**：
-- Room 数据库（`MangaDatabase`）在 KMP 模块 `core-db/`，DATABASE_VERSION = 92（`core-db/src/commonMain/.../core/db/MangaDatabase.kt`）；导出的 schema 仍位于 `app/schemas/org.skepsun.kototoro.core.db.MangaDatabase/`（已提交，由 `core-db` 的 Room 插件导出，`app` 的 androidTest 以 assets 读取）
-- 迁移文件 `core-db/src/androidMain/kotlin/org/skepsun/kototoro/core/db/migrations/Migration1To2.kt` 到 `Migration83To84.kt`（另含历史遗留的降级迁移 `Migration24To23.kt`，仍保留在 `getDatabaseMigrations` 列表中，位于 `core-db` 的 `MangaDatabaseMigrations.kt`）；84→85 起的迁移在 commonMain（`Migration84To85.kt` 到 `Migration91To92.kt`，注册在 `sharedDatabaseMigrations()`），Android/Windows/iOS 三端共用
+- Room 数据库（`MangaDatabase`）在 KMP 模块 `core-db/`，DATABASE_VERSION = 98（`core-db/src/commonMain/.../core/db/MangaDatabase.kt`）；导出的 schema 仍位于 `app/schemas/org.skepsun.kototoro.core.db.MangaDatabase/`（已提交，由 `core-db` 的 Room 插件导出，`app` 的 androidTest 以 assets 读取）
+- 迁移文件 `core-db/src/androidMain/kotlin/org/skepsun/kototoro/core/db/migrations/Migration1To2.kt` 到 `Migration83To84.kt`（另含历史遗留的降级迁移 `Migration24To23.kt`，仍保留在 `getDatabaseMigrations` 列表中，位于 `core-db` 的 `MangaDatabaseMigrations.kt`）；84→85 起的迁移在 commonMain（`Migration84To85.kt` 到 `Migration97To98.kt`，注册在 `sharedDatabaseMigrations()`），Android/Windows/iOS 三端共用
 - Android 必须继续使用框架 SQLite 驱动：旧迁移实现的是 `migrate(SupportSQLiteDatabase)`，换成 `BundledSQLiteDriver` 会抛 `NotImplementedError`
 - DAO 的过滤条件使用数据类型 `ListFilterCriteria`（`core-db`）；应用层的 `ListFilterOption`（带资源 id 与图标）在 Repository 边界用 `toCriteria()` 转换
 - 用户状态（收藏/历史/统计/偏好/追踪）直接挂在 `manga` 行上；实体图谱与 work 表已在 v84 移除（`Migration83To84` → `ProjectionOwnershipMigrationResolver`）

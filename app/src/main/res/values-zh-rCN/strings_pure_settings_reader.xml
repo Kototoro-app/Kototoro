@@ -27,8 +27,8 @@
     <string name="pure_settings_cover_tint_summary">根据漫画封面色彩渲染详情页与续读栏氛围</string>
 
     <string name="pure_settings_group_reading_downloads">漫画阅读与下载</string>
-    <string name="pure_settings_reading_direction_title">默认翻页方向</string>
-    <string name="pure_settings_reading_direction_summary">条漫自动识别常开</string>
+    <string name="pure_settings_reading_mode_title">默认阅读模式</string>
+    <string name="pure_settings_reading_mode_summary">用于还没有记录模式的漫画，手动选择或自动识别后都会记录。选左翻或右翻时会自动识别条漫；选条漫则不识别，一律以条漫打开</string>
     <string name="pure_settings_direction_rtl">左翻</string>
     <string name="pure_settings_direction_ltr">右翻</string>
     <string name="pure_settings_double_page_title">横屏 / 折叠屏展开双页</string>
@@ -65,7 +65,9 @@
 
     <string name="pure_reader_mode_sheet_title">阅读模式</string>
     <string name="pure_reader_mode_auto">自动</string>
-    <string name="pure_reader_mode_auto_subtitle">自动识别条漫，其余按默认翻页方向阅读</string>
+    <string name="pure_reader_mode_auto_subtitle">自动识别条漫，其余按默认阅读模式打开</string>
+    <string name="pure_reader_mode_auto_webtoon_subtitle">默认模式为条漫：不识别，清除本作品的已存模式并使用条漫</string>
+    <string name="pure_reader_mode_auto_failed">无法识别阅读模式，已保留当前模式</string>
     <string name="pure_reader_mode_webtoon">条漫</string>
     <string name="pure_reader_mode_webtoon_subtitle">竖向连续滚动阅读</string>
     <string name="pure_reader_mode_rtl">左翻</string>

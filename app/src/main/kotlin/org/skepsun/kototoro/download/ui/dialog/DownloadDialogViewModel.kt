@@ -44,6 +44,9 @@ import org.skepsun.kototoro.video.data.toExternalDownload
 import org.skepsun.kototoro.video.domain.VideoCandidate
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import org.skepsun.kototoro.video.player.MeasuredVideoSize
 import org.skepsun.kototoro.video.player.VideoQualitySizeProber
 import javax.inject.Inject
@@ -328,7 +331,9 @@ class DownloadDialogViewModel @Inject constructor(
         val repo = mangaRepositoryFactory.create(firstManga.source)
 
         runCatchingCancellable {
-            videoCandidates = repo.resolveVideoCandidates(firstChapter)
+            videoCandidates = withUserProbeOrigin(
+                SourceProbeGate.canMarkUserRequest(settings, firstManga.isNsfw()),
+            ) { repo.resolveVideoCandidates(firstChapter) }
             isExternalDownloadAvailable.value = manga.size == 1 && firstManga.chapters?.size == 1 &&
                 videoCandidates.isNotEmpty()
             val qualities = videoCandidates.map { it.title.trim() }.filter(String::isNotEmpty).distinct()
@@ -362,7 +367,9 @@ class DownloadDialogViewModel @Inject constructor(
             ?.toExternalDownload(manga.firstOrNull()?.title.orEmpty())
 
     private suspend fun Content.getDetails(): Content = runCatchingCancellable {
-        mangaRepositoryFactory.create(source).getDetails(this)
+        withUserProbeOrigin(SourceProbeGate.canMarkUserRequest(settings, isNsfw())) {
+            mangaRepositoryFactory.create(source).getDetails(this)
+        }
     }.onFailure { e ->
         e.printStackTraceDebug()
     }.getOrDefault(this)

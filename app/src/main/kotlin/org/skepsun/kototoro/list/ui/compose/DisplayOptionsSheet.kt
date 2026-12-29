@@ -50,6 +50,7 @@ import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.prefs.ListModePolicy
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.glass.GlassDefaults
 import org.skepsun.kototoro.core.ui.compose.gridPosterCardStyle
@@ -102,6 +103,8 @@ fun DisplayOptionsSheet(
     onDismissRequest: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val showGridSizeSlider = supportsGridSizeSlider &&
+        ListModePolicy.current.showsGridSize(supportsModes = supportsDisplayModeMenu, mode = currentListMode)
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings = remember(context.applicationContext) {
         org.skepsun.kototoro.core.prefs.AppSettings(context.applicationContext)
@@ -222,7 +225,7 @@ fun DisplayOptionsSheet(
                             )
                         }
 
-                        if (supportsGridSizeSlider) {
+                        if (showGridSizeSlider) {
                             GridSizeSlider(
                                 title = stringResource(R.string.grid_size),
                                 value = gridSize,
@@ -235,7 +238,7 @@ fun DisplayOptionsSheet(
                             )
                         }
 
-                        if (supportsGridSizeSlider && !gridSizeIsSectionLocal && section == null) {
+                        if (showGridSizeSlider && !gridSizeIsSectionLocal && section == null) {
                             Text(
                                 text = stringResource(R.string.display_options_shared_size_summary),
                                 style = MaterialTheme.typography.bodySmall,
@@ -277,6 +280,39 @@ fun DisplayOptionsSheet(
             }
         }
     }
+}
+
+/**
+ * [DisplayOptionsSheet] reading and writing the options of [section] itself, for pages whose options are just the
+ * layout and the grid size. [defaultListMode] replaces the edition's default on a page that has its own look
+ * until the user picks a layout.
+ */
+@Composable
+internal fun SectionDisplayOptionsSheet(
+    section: ListDisplaySection,
+    defaultListMode: ListMode? = null,
+    supportsExtraInfoToggle: Boolean = true,
+    onDismissRequest: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
+    val listMode by settings.observeAsState(
+        *AppSettings.listModeKeysOf(section).toTypedArray(),
+    ) { chosenListModeOf(section) ?: defaultListMode ?: listModeOf(section) }
+    val gridSize by settings.observeAsState(
+        *AppSettings.gridSizeKeysOf(section).toTypedArray(),
+    ) { gridSizeOf(section) }
+    DisplayOptionsSheet(
+        supportsDisplayModeMenu = true,
+        supportsExtraInfoToggle = supportsExtraInfoToggle,
+        currentListMode = listMode,
+        onListModeSelected = { settings.setListModeOf(section, it) },
+        supportsGridSizeSlider = true,
+        gridSize = gridSize,
+        onGridSizeChange = { settings.setGridSizeOf(section, it) },
+        section = section,
+        onDismissRequest = onDismissRequest,
+    )
 }
 
 @Composable
@@ -358,6 +394,7 @@ internal fun DisplayModeSelector(
     DisplayModeOptions(
         currentListMode = currentListMode,
         onListModeSelected = onListModeSelected,
+        modes = ListModePolicy.current.modes,
         label = { labels[it.ordinal] },
         // Unselected modes show only their icon, so each mode needs one of its own.
         icon = { mode ->

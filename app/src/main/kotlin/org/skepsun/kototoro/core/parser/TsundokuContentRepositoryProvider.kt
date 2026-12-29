@@ -7,6 +7,7 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.tsundoku.TsundokuNovelRepository
 import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
 import javax.inject.Inject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 /**
  * Provider of [TsundokuNovelRepository] for Tsundoku novel sources (T3B.1).
@@ -14,6 +15,7 @@ import javax.inject.Inject
 class TsundokuContentRepositoryProvider @Inject constructor(
     private val contentCache: MemoryContentCache,
     private val refreshReporter: SourceRefreshReporter,
+    private val probes: SourceProbeTracker,
 ) : ContentRepositoryProvider {
 
     override fun supports(source: ContentSource): Boolean = !EditionProfile.isPure && source is TsundokuNovelSource
@@ -26,6 +28,7 @@ class TsundokuContentRepositoryProvider @Inject constructor(
             source = source,
             cache = contentCache,
             refreshReporter = refreshReporter,
+            probes = probes,
         )
     }
 }

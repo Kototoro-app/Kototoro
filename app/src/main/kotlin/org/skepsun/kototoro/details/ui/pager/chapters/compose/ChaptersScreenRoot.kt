@@ -38,6 +38,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.material.snackbar.Snackbar
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.model.getContentType
 import org.skepsun.kototoro.core.model.getLocalizedTitle
 import org.skepsun.kototoro.core.model.isLocal
@@ -94,7 +95,9 @@ fun ChaptersScreenRoot(
     val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle()
     val contentDetails by viewModel.mangaDetails.collectAsStateWithLifecycle()
     val contentType = contentDetails?.toContent()?.source?.getContentType()
-    val canTranslateChapters = contentType != ContentType.VIDEO && contentType != ContentType.HENTAI_VIDEO
+    val canTranslateChapters = !EditionProfile.isPure &&
+        contentType != ContentType.VIDEO &&
+        contentType != ContentType.HENTAI_VIDEO
     // Super resolution upscales page images, so it only applies to downloaded image chapters.
     val isImageContent = canTranslateChapters && contentType != ContentType.NOVEL &&
         contentType != ContentType.HENTAI_NOVEL
@@ -336,7 +339,7 @@ fun ChaptersScreenRoot(
                 canBookmark = selectedItems.isNotEmpty(),
                 isBookmarkRemoveAction = selectedItems.isNotEmpty() && selectedItems.all { it.isBookmarked },
                 canTranslate = canTranslateChapters && selectedItems.isNotEmpty(),
-                canCancelTranslation = activeTranslationChapterIds.isNotEmpty(),
+                canCancelTranslation = !EditionProfile.isPure && activeTranslationChapterIds.isNotEmpty(),
                 canPrepareSuperResolution = isImageContent && resolvedSettings.isReaderSuperResolutionEnabled,
                 onClearSelection = { selectedItemIds.clear() },
                 onSelectAll = {
@@ -400,18 +403,20 @@ fun ChaptersScreenRoot(
         )
     }
 
-    pendingRemoteTranslationConsent?.let { pending ->
-        RemoteTranslationConsentDialog(
-            request = pending.request,
-            onConfirm = {
-                resolvedSettings.recordRemoteTranslationConsent(pending.request.consentKey)
-                pendingRemoteTranslationConsent = null
-                pending.onConfirm()
-            },
-            onDismiss = {
-                pendingRemoteTranslationConsent = null
-            },
-        )
+    if (!EditionProfile.isPure) {
+        pendingRemoteTranslationConsent?.let { pending ->
+            RemoteTranslationConsentDialog(
+                request = pending.request,
+                onConfirm = {
+                    resolvedSettings.recordRemoteTranslationConsent(pending.request.consentKey)
+                    pendingRemoteTranslationConsent = null
+                    pending.onConfirm()
+                },
+                onDismiss = {
+                    pendingRemoteTranslationConsent = null
+                },
+            )
+        }
     }
 
         ChaptersScreen(

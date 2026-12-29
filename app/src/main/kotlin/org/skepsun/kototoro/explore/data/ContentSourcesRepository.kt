@@ -72,6 +72,10 @@ import org.skepsun.kototoro.parsers.network.CloudFlareHelper
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.LocalVideoSource
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.SourceScoreFeature
+import org.skepsun.kototoro.sourcescore.SourceScoreRanker
+import org.skepsun.kototoro.sourcescore.SourceScoreWorker
 import org.skepsun.kototoro.space.data.ContentTypeBackfill
 import org.skepsun.kototoro.sync.google.domain.SourceStateModifiedStore
 
@@ -106,6 +110,8 @@ class ContentSourcesRepository @Inject constructor(
     private val sourceAvailabilityRepository: SourceAvailabilityRepository,
     private val contentTypeBackfill: ContentTypeBackfill,
     private val sourceStateModifiedStore: SourceStateModifiedStore,
+    private val sourceScoreRanker: SourceScoreRanker,
+    private val sourceScoreSyncScheduler: SourceScoreWorker.Scheduler,
 ) {
 
     private val dao get() = db.getSourcesDao()
@@ -307,7 +313,7 @@ class ContentSourcesRepository @Inject constructor(
         normalizeAllEnabledFlagIfNeeded()
         assimilateNewSources()
         reconcileLocks()
-        val order = settings.sourcesSortOrder
+        val order = sortOrder()
         val disabledNames = if (!settings.isAllSourcesEnabled) dao.findAll().filter { !it.isEnabled }.mapToSet { it.source } else emptySet<String>()
 
         return dao.findAll(!settings.isAllSourcesEnabled, order).toSources(settings.isNsfwContentDisabled, order)
@@ -352,6 +358,72 @@ class ContentSourcesRepository @Inject constructor(
 
                 canonicalizeSourcesByName(list)
             }
+            .let { result ->
+                if (order == SourcesSortOrder.RECOMMENDED) rankSources(result.inManualOrder()) else result
+            }
+    }
+
+    /** Called when a page that shows or asks sources opens: update the board and request a background sync. */
+    fun onPageOpened() {
+        if (!SourceScoreFeature.isAvailable) return
+        processLifecycleScope.launch(Dispatchers.IO) {
+            runCatchingCancellable { sourceScoreRanker.refresh() }
+        }
+        sourceScoreSyncScheduler.enqueue()
+    }
+
+    /**
+     * Pinned first, then the system language, then higher rank; the reader's own order decides the rest. Never with
+     * exploration.
+     */
+    suspend fun sortSearchSources(sources: List<ContentSource>): List<ContentSource> {
+        val ordered = when (sortOrder()) {
+            SourcesSortOrder.MANUAL, SourcesSortOrder.RECOMMENDED -> sources.inManualOrder()
+            else -> sources
+        }
+        return sourceScoreRanker.searchOrder(ordered, pinnedSourceNames(), sourceScoreRanker.board())
+    }
+
+    /**
+     * Pinned first, then by score, for lists that ask the best source first (alternatives, migration). Keeps the order
+     * of [sources] where nothing is known; never with exploration.
+     */
+    suspend fun rankSources(sources: List<ContentSource>): List<ContentSource> =
+        sourceScoreRanker.recommendedSources(sources, pinnedSourceNames(), sourceScoreRanker.board())
+
+    /**
+     * What the Explore page does to each list it shows. In the recommended order little-tried sources get their places
+     * there; emits again when the scores change.
+     */
+    fun observeExploration(): Flow<(List<ContentSourceInfo>) -> List<ContentSourceInfo>> =
+        combine(observeSortOrder(), sourceScoreRanker.revision) { order, _ ->
+            { sources ->
+                if (order == SourcesSortOrder.RECOMMENDED) sourceScoreRanker.exploreRecommended(sources) else sources
+            }
+        }
+
+    private suspend fun List<ContentSource>.inManualOrder(): List<ContentSource> {
+        val pinned = pinnedSourceNames()
+        return manualSourceOrder(this, dao.findAll().associate { it.source to it.sortKey }, { it.name }) { it.name in pinned }
+    }
+
+    /** Scores do not exist in Pure, so an order that came with synced settings means the reader's own there. */
+    private fun sortOrder(): SourcesSortOrder = settings.sourcesSortOrder.let {
+        if (it == SourcesSortOrder.RECOMMENDED && !SourceScoreFeature.isAvailable) SourcesSortOrder.MANUAL else it
+    }
+
+    private suspend fun pinnedSourceNames(): Set<String> {
+        val pinned = dao.findAllPinned().mapTo(HashSet()) { it.source }
+        if (!EditionProfile.isPure) {
+            runCatching {
+                jsonSourceManager.observeEnabledJsonSources().first()
+                    .filter { it.isPinned }
+                    .mapTo(pinned) { it.id }
+            }
+            // The same as in the list of enabled sources, where external ones always count as pinned.
+            getExternalSources().mapTo(pinned) { it.name }
+        }
+        return pinned
     }
 
     fun observeTvBoxRepositorySelection(): StateFlow<TVBoxRepositorySelection> = tvBoxRepositorySelection
@@ -1060,10 +1132,18 @@ class ContentSourcesRepository @Inject constructor(
             sources.filter { it.mangaSource.isVisibleForTvBoxRepository(selection.activeId) }
         }
         .combine(dao.observeAll()) { sources, positions ->
-            if (settings.sourcesSortOrder != SourcesSortOrder.MANUAL) sources else {
-                val keys = positions.associate { it.source to it.sortKey }
-                sources.sortedWith(compareBy<ContentSourceInfo> { !it.isPinned }
-                    .thenBy { keys[it.name] ?: Int.MAX_VALUE })
+            when (sortOrder()) {
+                // The scores rank what is not pinned; everything else about the order is still the reader's.
+                SourcesSortOrder.MANUAL, SourcesSortOrder.RECOMMENDED ->
+                    manualSourceOrder(sources, positions.associate { it.source to it.sortKey }, { it.name }) { it.isPinned }
+                else -> sources
+            }
+        }
+        .combine(sourceScoreRanker.revision) { sources, _ ->
+            if (sortOrder() == SourcesSortOrder.RECOMMENDED) {
+                sourceScoreRanker.recommended(sources)
+            } else {
+                sources
             }
         }
 
@@ -1725,7 +1805,7 @@ class ContentSourcesRepository @Inject constructor(
     )
 
     private fun observeSortOrder() = settings.observeAsFlow(AppSettings.KEY_SOURCES_ORDER) {
-        sourcesSortOrder
+        sortOrder()
     }
 
     private fun observeAllEnabled() = settings.observeAsFlow(AppSettings.KEY_SOURCES_ENABLED_ALL) {
@@ -1889,3 +1969,14 @@ private fun ContentSource.isVisibleForTvBoxRepository(activeId: String?): Boolea
         else -> true
     }
 }
+
+/**
+ * The order the reader arranged, over sources of every kind: pinned first, then by the position saved for each. One
+ * without a position stays behind those with one.
+ */
+internal fun <T> manualSourceOrder(
+    sources: List<T>,
+    positions: Map<String, Int>,
+    nameOf: (T) -> String,
+    isPinned: (T) -> Boolean,
+): List<T> = sources.sortedWith(compareBy<T> { !isPinned(it) }.thenBy { positions[nameOf(it)] ?: Int.MAX_VALUE })

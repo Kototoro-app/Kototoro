@@ -4,6 +4,7 @@ import org.skepsun.kototoro.core.model.ContentTypeFamily
 import org.skepsun.kototoro.core.model.contentFamily
 import org.skepsun.kototoro.extensions.repo.ExternalExtensionType
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
 
 /**
  * The single answer to "may this work or source live in Kototoro Pure's library?", used by every restore, import and
@@ -53,6 +54,11 @@ object PureContentPolicy {
             ?: contentType.knownFamily()
             ?: recordedType.knownFamily()
         return family != ContentTypeFamily.NOVEL && family != ContentTypeFamily.VIDEO
+    }
+
+    fun isSupportedScrobbler(scrobblerId: Int): Boolean {
+        val site = PublicTrackingSite.entries.find { it.id == scrobblerId } ?: return true
+        return site.supports("MANGA")
     }
 
     private fun String?.knownFamily(): ContentTypeFamily? =

@@ -17,6 +17,18 @@ import org.skepsun.kototoro.core.ui.theme.buildMaterialKolorScheme
 
 private const val DETAILS_COVER_MONET_TRANSITION_MS = 320
 
+internal fun resolveDetailsColorSchemeAnimationEnabled(
+    useCoverAdaptiveAccent: Boolean,
+    isPureEdition: Boolean,
+    reducedVisualEffects: Boolean,
+): Boolean = useCoverAdaptiveAccent && !isPureEdition && !reducedVisualEffects
+
+internal fun resolvePanoramaDownsampleBlur(
+    isWideAdaptiveLayout: Boolean,
+    isIosStyle: Boolean,
+    isPureEdition: Boolean,
+): Boolean = isWideAdaptiveLayout || isIosStyle || isPureEdition
+
 /**
  * Resolves the Details screen's [ColorScheme]:
  * - In Pure edition (`useCoverAdaptiveAccent = true`), builds a complete MaterialKolor HCT
