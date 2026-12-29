@@ -868,16 +868,11 @@ struct BrowseHomeView: View {
             } facts: {
                 if let score = item.score, item.scoreMax > 0 {
                     let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
-                    HStack(spacing: 3) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                        Text(verbatim: value)
-                            .font(.caption.weight(.bold).monospacedDigit())
-                    }
+                    StarScore(value: value)
+                        .font(.caption.weight(.bold))
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(.ultraThinMaterial, in: .capsule)
                     .fixedSize()
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(String(localized: "评分 \(value)"))
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
@@ -1822,18 +1817,12 @@ private struct ImmersiveTrackingPoster: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             if overlaid, let formattedScore {
-                HStack(spacing: 2) {
-                    Image(systemName: "star.fill")
-                        .font(.caption2.weight(.bold))
-                        .imageScale(.small)
-                        .foregroundStyle(.yellow)
-                    Text(verbatim: formattedScore)
-                        .font((compactBadge ? Font.caption2.weight(.bold) : Font.caption.weight(.bold)).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
+                StarScore(value: formattedScore, spacing: 2)
+                    .font((compactBadge ? Font.caption2 : Font.caption).weight(.bold))
+                    .foregroundStyle(.white)
                 .padding(.horizontal, compactBadge ? 5 : 7)
                 .padding(.vertical, compactBadge ? 2 : 3)
-                .background(.black.opacity(0.58), in: .capsule)
+                .background(CoverMark.neutral, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .padding(compactBadge ? 5 : 7)
                 .allowsHitTesting(false)
@@ -1904,19 +1893,13 @@ private struct CompactCoverWall: View {
                             }
                             .overlay(alignment: .topTrailing) {
                                 if !below, let score {
-                                    HStack(spacing: 1.5) {
-                                        Image(systemName: "star.fill")
-                                            .font(.caption2.weight(.bold))
-                                            .imageScale(.small)
-                                            .foregroundStyle(.yellow)
-                                        Text(verbatim: score)
-                                            .font(.caption2.weight(.bold).monospacedDigit())
-                                            .foregroundStyle(.white)
-                                    }
-                                    .padding(.horizontal, 4.5)
-                                    .padding(.vertical, 2)
-                                    .background(.black.opacity(0.58), in: .capsule)
-                                    .padding(4)
+                                    StarScore(value: score, spacing: 2)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4.5)
+                                        .padding(.vertical, 2)
+                                        .background(CoverMark.neutral, in: .capsule)
+                                        .padding(4)
                                 }
                             }
                             .clipShape(shape)
@@ -2258,18 +2241,12 @@ private struct ImmersiveTrackingCard: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             if overlaid, let formattedScore {
-                HStack(spacing: 2.5) {
-                    Image(systemName: "star.fill")
-                        .font(.caption2.weight(.bold))
-                        .imageScale(.small)
-                        .foregroundStyle(.yellow)
-                    Text(verbatim: formattedScore)
-                        .font((isFeatured ? Font.caption.weight(.bold) : Font.caption2.weight(.bold)).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
+                StarScore(value: formattedScore, spacing: 2)
+                    .font((isFeatured ? Font.caption : Font.caption2).weight(.bold))
+                    .foregroundStyle(.white)
                 .padding(.horizontal, isFeatured ? 7 : 6)
                 .padding(.vertical, 3)
-                .background(.black.opacity(0.58), in: .capsule)
+                .background(CoverMark.neutral, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .padding(isFeatured ? 8 : 6)
                 .allowsHitTesting(false)

@@ -408,7 +408,7 @@ struct GridCard: View {
             if let note = item.updateNote {
                 Text(note)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.primary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .accessibilityIdentifier("content.updateNote")
             }
@@ -488,32 +488,6 @@ private struct ContentRow: View {
     }
 }
 
-private struct CardProgressBar: View {
-    let progress: Float
-    var body: some View {
-        ProgressView(value: Double(min(max(progress, 0), 1)))
-            .progressViewStyle(CardProgressStyle())
-            .frame(height: 3)
-    }
-}
-
-/// A thin capsule over artwork: the system linear style offers neither this height nor a light track.
-private struct CardProgressStyle: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Capsule().fill(.white.opacity(0.35))
-            .overlay { LeadingCapsule(fraction: configuration.fractionCompleted ?? 0).fill(Color.accentColor) }
-    }
-}
-
-/// A capsule over the leading [fraction] of its frame; shapes mirror themselves in right-to-left layouts.
-private struct LeadingCapsule: Shape {
-    let fraction: Double
-    func path(in rect: CGRect) -> Path {
-        guard fraction > 0 else { return Path() }
-        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height))
-    }
-}
-
 /// Cover in a fixed frame (2:3 poster or 16:9 movie, cropped to fill), drawn like Android's poster: a hairline rim, a
 /// soft shadow and a book spine on posters, with the reading progress along the bottom and the card badges.
 private struct CoverFrame: View {
@@ -543,7 +517,7 @@ private struct CoverFrame: View {
             }
             .overlay(alignment: .bottom) {
                 if showsProgress, let progress = item.progress, !item.isFinished {
-                    CardProgressBar(progress: progress)
+                    CoverProgressBar(progress: progress)
                         .padding(.horizontal, 6).padding(.bottom, 5)
                         .accessibilityElement()
                         .accessibilityLabel(String(localized: "已读 \(Int(progress * 100))%"))
@@ -552,18 +526,20 @@ private struct CoverFrame: View {
             .overlay(alignment: .topTrailing) {
                 if let counter = item.counter {
                     // A list row without its own badge spells the new chapters out in its status line.
-                    BadgeView(text: counter).padding(5).accessibilityLabel("\(counter) 个新章节")
+                    NewChapterBadge(text: counter).padding(5).accessibilityLabel("\(counter) 个新章节")
                         .accessibilityHidden(!showsMarks && item.badge == nil)
                 } else if showsMarks && item.isFinished {
-                    MarkIcon(symbol: "checkmark", tint: .green).padding(5).accessibilityLabel("已读完")
+                    CoverMark(symbol: "checkmark").padding(5).accessibilityLabel("已读完")
                 }
             }
             .overlay(alignment: .topLeading) {
                 if showsMarks && (item.marks.favourite || item.marks.downloaded) {
                     VStack(spacing: 4) {
-                        if item.marks.favourite { MarkIcon(symbol: "heart.fill", tint: .pink).accessibilityLabel("已收藏") }
+                        if item.marks.favourite {
+                            CoverMark(symbol: "heart.fill", tint: .pink.opacity(0.92)).accessibilityLabel("已收藏")
+                        }
                         if item.marks.downloaded {
-                            MarkIcon(symbol: "arrow.down", tint: .blue).accessibilityLabel("已下载")
+                            CoverMark(symbol: "arrow.down").accessibilityLabel("已下载")
                         }
                     }
                     .padding(5)
@@ -571,17 +547,12 @@ private struct CoverFrame: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if showsMarks && item.marks.adult {
-                    Text("18+")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4).padding(.vertical, 1.5)
-                        .background(Color.red.opacity(0.85), in: .rect(cornerRadius: 4, style: .continuous))
+                    AdultBadge(onCover: true)
                         // A corner mark, so it stops growing before it covers the artwork.
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.trailing, 5)
                         .padding(.bottom, max(bottomMarkInset,
                                               showsProgress && item.progress != nil && !item.isFinished ? 12 : 5))
-                        .accessibilityLabel("成人内容")
                 }
             }
             .clipShape(shape)
@@ -593,38 +564,8 @@ private struct CoverFrame: View {
     }
 }
 
-/// A small mark on the cover: a glyph on a tinted circle that stays legible over any artwork.
-private struct MarkIcon: View {
-    let symbol: String
-    let tint: Color
-    /// Grows with Dynamic Type, but stays a corner mark that leaves the cover visible.
-    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 18
-    var body: some View {
-        let side = min(self.side, 28)
-        Image(systemName: symbol)
-            .font(.system(size: side / 2, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: side, height: side)
-            .background(tint.opacity(0.92), in: .circle)
-            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-    }
-}
-
-private struct BadgeView: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.bold).monospacedDigit())
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.red.opacity(0.92), in: .capsule)
-            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-}
-
-/// Android's status line of list rows: a tonal "N new chapters" pill, then the reading state and the other marks
-/// spelled out.
+/// Android's status line of list rows: the new chapters in words (the cover carries the red count), then the reading
+/// state and the other marks spelled out.
 private struct ContentStatusLine: View {
     let item: ContentItem
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -643,12 +584,10 @@ private struct ContentStatusLine: View {
                 if newChapters > 0 {
                     Text("\(newChapters) 个新章节")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.14), in: .capsule)
+                        .foregroundStyle(.primary)
                 }
                 if item.marks.adult {
-                    Text("18+").font(.caption2.weight(.heavy)).foregroundStyle(.red)
+                    AdultBadge()
                 }
                 if !parts.isEmpty {
                     Text(parts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)

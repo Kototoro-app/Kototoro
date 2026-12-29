@@ -781,9 +781,7 @@ struct SourceWorkDetailsView: View {
                                 HStack(spacing: 8) {
                                     if let year = rec.year { Text(verbatim: String(year.intValue)) }
                                     if let score = rec.score, rec.scoreMax > 0 {
-                                        Label(String(format: "%.1f", score.floatValue / rec.scoreMax * 10),
-                                              systemImage: "star.fill")
-                                            .foregroundStyle(.orange)
+                                        StarScore(value: String(format: "%.1f", score.floatValue / rec.scoreMax * 10))
                                     }
                                 }
                                 .font(.caption).foregroundStyle(.secondary)

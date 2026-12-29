@@ -405,7 +405,7 @@ struct DownloadedModelSection<Footer: View>: View {
                 ProgressView()
             }
         case .installed:
-            Label("已下载", systemImage: "checkmark.circle").foregroundStyle(.green)
+            Label("已下载", systemImage: ChapterOfflineMark.downloaded.icon).foregroundStyle(.secondary)
             Button("删除模型", role: .destructive) { deleting = true }
                 .accessibilityIdentifier("\(identifier).delete")
         }

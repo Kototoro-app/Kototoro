@@ -475,9 +475,9 @@ private struct DownloadRingButton: View {
 
 private struct DownloadDoneMark: View {
     var body: some View {
-        Image(systemName: "checkmark.circle.fill")
+        Image(systemName: ChapterOfflineMark.downloaded.icon)
             .font(.title3)
-            .foregroundStyle(.green)
+            .foregroundStyle(.secondary)
             .frame(width: 44, height: 44)
             .accessibilityLabel("已下载")
     }
