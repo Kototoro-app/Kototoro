@@ -31,10 +31,10 @@ struct CoverMark: View {
     private let symbol: String
     private let tint: Color
     /// Grows with Dynamic Type, but stays a corner mark that leaves the cover visible.
-    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 18
+    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 20
 
     /// The backing of everything on a cover that has no colour of its own, scores included.
-    static let neutral = Color.black.opacity(0.58)
+    static let neutral = Color.black.opacity(0.66)
 
     init(symbol: String, tint: Color = CoverMark.neutral) {
         self.symbol = symbol
@@ -48,6 +48,8 @@ struct CoverMark: View {
             .foregroundStyle(.white)
             .frame(width: side, height: side)
             .background(tint, in: .circle)
+            // A dark circle alone disappears in busy or dark artwork; the ring keeps its edge.
+            .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
             .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
     }
 }
