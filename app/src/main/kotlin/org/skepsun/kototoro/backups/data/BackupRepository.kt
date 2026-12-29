@@ -890,6 +890,9 @@ class BackupRepository @Inject constructor(
                     }
 
                     BackupSection.SCROBBLING -> sectionInput.readJsonArray<ScrobblingBackup>(serializer()).restoreToDb("SCROBBLING") {
+                        if (EditionProfile.isPure && !PureContentPolicy.isSupportedScrobbler(it.scrobbler)) {
+                            return@restoreToDb
+                        }
                         if (it.scrobbler == 11) {
                             require(it.mediaType in setOf("manga", "anime")) { "Invalid ComicK backup media type" }
                             require(org.skepsun.kototoro.tracking.discovery.ComicKTitleId.encode(

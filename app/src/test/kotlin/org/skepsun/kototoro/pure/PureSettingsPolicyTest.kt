@@ -9,14 +9,18 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.reader.ui.compose.PureReaderModeChoice
 import org.skepsun.kototoro.reader.ui.compose.ReaderTopChrome
 import org.skepsun.kototoro.reader.ui.compose.resolvePureReaderModeChoice
 import org.skepsun.kototoro.reader.ui.compose.resolveReaderTopChrome
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerUserStats
 import org.skepsun.kototoro.settings.PureSettingsPolicy
 import org.skepsun.kototoro.settings.SettingsDestination
+import org.skepsun.kototoro.settings.formatStatsSummary
 import org.skepsun.kototoro.settings.search.SettingsItem
 import org.skepsun.kototoro.settings.search.SettingsSearchHelper
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourceKind
@@ -121,6 +125,13 @@ class PureSettingsPolicyTest {
         PureSettingsPolicy.filterSearchItems(listOf(hiddenRow), isPure = true) shouldBe emptyList()
         PureSettingsPolicy.filterSearchItems(listOf(hiddenRow), isPure = false) shouldBe listOf(hiddenRow)
 
+        val deadPureRows = listOf(
+            SettingsItem("sync_server_address", "Server", listOf("Sync"), SettingsDestination.SyncSettings),
+            SettingsItem("about_app_translation", "Weblate", emptyList(), SettingsDestination.AboutSettings),
+        )
+        PureSettingsPolicy.filterSearchItems(deadPureRows, isPure = true) shouldBe emptyList()
+        PureSettingsPolicy.filterSearchItems(deadPureRows, isPure = false) shouldBe deadPureRows
+
         val pureFiltered = PureSettingsPolicy.filterSearchItems(sampleItems, isPure = true)
         pureFiltered.map { it.key } shouldContainExactlyInAnyOrder listOf(
             "proxy",
@@ -204,5 +215,36 @@ class PureSettingsPolicyTest {
         resolvePureReaderModeChoice(ReaderMode.WEBTOON, isAutoModeSelected = false) shouldBe PureReaderModeChoice.WEBTOON
         resolvePureReaderModeChoice(ReaderMode.REVERSED, isAutoModeSelected = false) shouldBe PureReaderModeChoice.RTL
         resolvePureReaderModeChoice(ReaderMode.STANDARD, isAutoModeSelected = false) shouldBe PureReaderModeChoice.LTR
+    }
+
+    @Test
+    fun `tracking account stats summary hides anime fields in Pure`() {
+        fun firstFormatArg(call: io.mockk.MockKAnswerScope<*, *>): Any? {
+            val raw = call.args[1]
+            return if (raw is Array<*>) raw.firstOrNull() else raw
+        }
+        val context = mockk<Context> {
+            every { getString(R.string.manga_count_short, any()) } answers { "manga:${firstFormatArg(this)}" }
+            every { getString(R.string.chapters_read_short, any()) } answers { "chapters:${firstFormatArg(this)}" }
+            every { getString(R.string.mean_score_short, any()) } answers { "score:${firstFormatArg(this)}" }
+            every { getString(R.string.anime_count_short, any()) } answers { "anime:${firstFormatArg(this)}" }
+            every { getString(R.string.episodes_watched_short, any()) } answers { "episodes:${firstFormatArg(this)}" }
+            every { getString(R.string.statistics_pending_short) } returns "pending"
+        }
+        val stats = ScrobblerUserStats(
+            animeCount = 42,
+            mangaCount = 18,
+            episodesWatched = 500,
+            chaptersRead = 1200,
+            animeMeanScore = 8.0,
+            mangaMeanScore = 8.5,
+        )
+
+        formatStatsSummary(context, ScrobblerService.MAL, stats, isPure = true) shouldBe
+            "manga:18 · chapters:1200 · score:8.5"
+        formatStatsSummary(context, ScrobblerService.ANILIST, stats, isPure = true) shouldBe
+            "manga:18 · chapters:1200 · score:8.5"
+        formatStatsSummary(context, ScrobblerService.MAL, stats, isPure = false) shouldBe
+            "anime:42 · episodes:500 · score:8\nmanga:18 · chapters:1200 · score:8.5"
     }
 }

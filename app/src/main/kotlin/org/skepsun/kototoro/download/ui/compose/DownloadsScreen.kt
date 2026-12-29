@@ -72,8 +72,12 @@ fun AppDownloadsRoute(
     val items by viewModel.items.collectAsStateWithLifecycle(emptyList())
     val queueRevision by viewModel.queueRevisions.collectAsStateWithLifecycle()
     var translationQueueId by remember { mutableStateOf<java.util.UUID?>(null) }
-    val translationWork = items.filterIsInstance<DownloadItemModel>()
-        .firstOrNull { it.id == translationQueueId && !it.workState.isFinished }
+    val translationWork = if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+        null
+    } else {
+        items.filterIsInstance<DownloadItemModel>()
+            .firstOrNull { it.id == translationQueueId && !it.workState.isFinished }
+    }
     if (translationWork != null) {
         val chapters by produceState<List<QueuedTranslationChapter>?>(null, translationWork.id) {
             value = viewModel.translationQueueChapters(translationWork)
@@ -320,7 +324,11 @@ fun AppDownloadsRoute(
                             onPauseClick = { viewModel.pause(setOf(item.id.mostSignificantBits)) },
                             onResumeClick = { viewModel.resume(setOf(item.id.mostSignificantBits)) },
                             onCancelClick = { viewModel.cancel(setOf(item.id.mostSignificantBits)) },
-                            onManageTranslation = if (item.taskKind == DownloadTaskKind.TRANSLATE && !item.workState.isFinished) {
+                            onManageTranslation = if (
+                                !org.skepsun.kototoro.core.edition.EditionProfile.isPure &&
+                                item.taskKind == DownloadTaskKind.TRANSLATE &&
+                                !item.workState.isFinished
+                            ) {
                                 { translationQueueId = item.id }
                             } else null,
                             onTogglePriority = if (item.taskKind == DownloadTaskKind.DOWNLOAD && !item.workState.isFinished) {

@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.main.ui.compose
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.AsyncImage
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
@@ -167,8 +166,8 @@ private fun PureRecordsPosterCard(
         titleBottomInset = if (titleOnCover && (item.progress ?: 0f) > 0f) ContentCardBottomProgressBarHeight else 0.dp,
         cellContentPadding = PaddingValues(0.dp),
         cover = {
-            Image(
-                painter = rememberAsyncImagePainter(item.content.coverUrl),
+            AsyncImage(
+                model = item.content.coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

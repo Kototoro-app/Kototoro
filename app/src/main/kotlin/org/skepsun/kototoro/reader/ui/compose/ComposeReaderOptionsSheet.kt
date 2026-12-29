@@ -333,11 +333,15 @@ internal fun ComposeReaderOptionsPanel(
                 modifier = Modifier.padding(10.dp),
             )
         },
-        extraSettingsTabs = listOf(
-            ReaderOptionsTab(translationTabLabel) {
-                ReaderTranslationOptionsPage(state, callbacks, translationTaskPanelContent)
-            },
-        ),
+        extraSettingsTabs = if (LocalUiEditionPolicy.current.hideAiAndCommunity) {
+            emptyList()
+        } else {
+            listOf(
+                ReaderOptionsTab(translationTabLabel) {
+                    ReaderTranslationOptionsPage(state, callbacks, translationTaskPanelContent)
+                },
+            )
+        },
         onBackOverride = { destination ->
             destination == ReaderMenuDestination.NAVIGATE && handleChapterPanelBackOverride(
                 chapterPanelTabId = chapterPanelTabId,

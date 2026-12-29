@@ -8,6 +8,7 @@ import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.os.AppShortcutManager
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
@@ -73,6 +74,7 @@ internal fun handleDetailsAction(
         is DetailsAction.ShareLink -> appRouter.shareLink(action.link, action.title)
 
         DetailsAction.Translate -> {
+            if (EditionProfile.isPure) return
             val hasCache = viewModel.hasTranslationCache.value
             viewModel.translateTitleAndDescription(forceRefresh = hasCache)
             snackbarHost.makeSnackbar(
@@ -81,7 +83,7 @@ internal fun handleDetailsAction(
             ).show()
         }
 
-        DetailsAction.ToggleTranslation -> viewModel.toggleTranslationDisplay()
+        DetailsAction.ToggleTranslation -> if (!EditionProfile.isPure) viewModel.toggleTranslationDisplay()
         DetailsAction.FindSimilar -> viewModel.getContentOrNull()?.let { appRouter.openSearch(it.title) }
         DetailsAction.OpenAlternatives -> viewModel.getContentOrNull()?.let(appRouter::openAlternatives)
         DetailsAction.OpenOnlineVariant -> viewModel.remoteContent.value?.let(appRouter::openDetails)

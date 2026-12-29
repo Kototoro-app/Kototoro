@@ -107,7 +107,7 @@ internal fun rememberCoverDominantColor(
         )
         val request = ImageRequest.Builder(context)
             .data(coverUrl)
-            .size(192, 192)
+            .size(64, 64)
             .allowHardware(false)
             .apply {
                 if (probeCacheKey != null) {
@@ -118,8 +118,8 @@ internal fun rememberCoverDominantColor(
             .build()
         val extracted = runCatching {
             val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching null
-            val imageBitmap = result.image.toBitmap().asImageBitmap()
             withContext(Dispatchers.Default) {
+                val imageBitmap = result.image.toBitmap().asImageBitmap()
                 CoverDominantColor.extract(imageBitmap)
             }
         }.getOrNull()

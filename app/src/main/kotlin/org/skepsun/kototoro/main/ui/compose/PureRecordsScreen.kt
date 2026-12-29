@@ -3,9 +3,6 @@ package org.skepsun.kototoro.main.ui.compose
 import android.view.View
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.AsyncImage
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.prefs.AppSettings
@@ -784,11 +781,6 @@ private fun PureRecordsDailyBarChart(
                 } else {
                     0.12f
                 }
-                val animatedFraction by animateFloatAsState(
-                    targetValue = targetHeightFraction,
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                    label = "records_bar_height",
-                )
                 val barColor = when {
                     isSelected -> MaterialTheme.colorScheme.primary
                     hasActivity && selectedDate == null -> MaterialTheme.colorScheme.primary
@@ -806,7 +798,7 @@ private fun PureRecordsDailyBarChart(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(animatedFraction)
+                            .fillMaxHeight(targetHeightFraction)
                             .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
                             .background(barColor),
                     )
@@ -1046,9 +1038,7 @@ private fun PureRecordsDualColumnDateGroupSection(
     }
 
     Box(
-        modifier = modifier.animateContentSize(
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        ),
+        modifier = modifier,
     ) {
         // Continuous center vertical timeline axis behind both lanes
         Box(
@@ -1458,8 +1448,8 @@ private fun PureRecordsFoldedUpdatesToggleRow(
                     ) {
                         val coverUrl = item.content.coverUrl
                         if (!coverUrl.isNullOrBlank()) {
-                            Image(
-                                painter = rememberAsyncImagePainter(coverUrl),
+                            AsyncImage(
+                                model = coverUrl,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -1755,8 +1745,8 @@ internal fun PureRecordsCoverThumb(
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (!coverUrl.isNullOrBlank()) {
-            Image(
-                painter = rememberAsyncImagePainter(coverUrl),
+            AsyncImage(
+                model = coverUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

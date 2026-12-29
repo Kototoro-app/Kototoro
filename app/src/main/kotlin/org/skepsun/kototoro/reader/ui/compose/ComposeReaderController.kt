@@ -323,16 +323,18 @@ internal class ComposeReaderController(
             selectionDialog?.let { state ->
                 ComposeReaderSelectionDialog(state = state, onDismiss = ::hideSelectionDialog)
             }
-            glossaryBook?.let { book ->
-                val glossary: BookGlossaryViewModel = hiltViewModel()
-                BookGlossarySheet(
-                    book = book,
-                    viewModel = glossary,
-                    onSearchText = { glossary.searchText(viewModel.getCurrentChapterPages().orEmpty().map { it.id }) },
-                    onRetranslatePage = chromeCallbacks.options.onRetranslatePage,
-                    onRetranslateChapter = chromeCallbacks.options.onRetranslateChapter,
-                    onDismiss = { glossaryBook = null },
-                )
+            if (!org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+                glossaryBook?.let { book ->
+                    val glossary: BookGlossaryViewModel = hiltViewModel()
+                    BookGlossarySheet(
+                        book = book,
+                        viewModel = glossary,
+                        onSearchText = { glossary.searchText(viewModel.getCurrentChapterPages().orEmpty().map { it.id }) },
+                        onRetranslatePage = chromeCallbacks.options.onRetranslatePage,
+                        onRetranslateChapter = chromeCallbacks.options.onRetranslateChapter,
+                        onDismiss = { glossaryBook = null },
+                    )
+                }
             }
         }
     }
@@ -469,6 +471,7 @@ internal class ComposeReaderController(
     }
 
     fun showGlossary(book: GlossaryBook? = viewModel.glossaryBook()) {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
         glossaryBook = book
     }
 

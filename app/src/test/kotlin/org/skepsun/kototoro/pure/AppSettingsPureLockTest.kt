@@ -156,6 +156,12 @@ class AppSettingsPureLockTest {
         store[AppSettings.KEY_DETAILS_SUMMARY_CARDS] = false
         store[AppSettings.KEY_READER_HIDE_MENU_BLUR] = false
         store[AppSettings.KEY_READER_TRANSLATION_ENABLED] = true
+        store[AppSettings.KEY_READER_TRANSLATION_SHOW_TRANSLATED] = true
+        store[AppSettings.KEY_CHAPTER_TRANSLATE_BUTTON] = true
+        store[AppSettings.KEY_DETAILS_TRANSLATE_BUTTON] = true
+        store[AppSettings.KEY_BOOK_GLOSSARY_AUTO_FILL] = true
+        store[AppSettings.KEY_PRESET_GLOSSARY] = true
+        store[AppSettings.KEY_READER_CONTROLS] = setOf("TRANSLATE", "BOOKMARK")
         store[AppSettings.KEY_READER_SUPER_RESOLUTION_ENABLED] = true
         store[AppSettings.KEY_SUGGESTIONS] = false
         store[AppSettings.KEY_SUGGESTIONS_DISABLED_SOURCES] = true
@@ -190,6 +196,12 @@ class AppSettingsPureLockTest {
         settings.isDetailsSummaryCardsEnabled shouldBe true
         settings.isReaderMenuBlurHidden shouldBe true
         settings.isReaderTranslationEnabled shouldBe false
+        settings.isReaderTranslationShowTranslated shouldBe false
+        settings.isChapterTranslateButtonVisible shouldBe false
+        settings.isDetailsTranslateButtonVisible shouldBe false
+        settings.isBookGlossaryAutoFillEnabled shouldBe false
+        settings.isPresetGlossaryEnabled shouldBe false
+        settings.readerControls shouldNotContain org.skepsun.kototoro.core.prefs.ReaderControl.TRANSLATE
         settings.isReaderSuperResolutionEnabled shouldBe false
         settings.isSuggestionsEnabled shouldBe true
         settings.isSuggestionsIncludeDisabledSources shouldBe false
