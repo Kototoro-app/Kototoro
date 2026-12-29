@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.isLocal
+import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.os.NetworkState
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.source.MihonModelRules
@@ -23,6 +24,8 @@ import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.domain.PageTextHistory
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.model.getMergeKey
 import org.skepsun.kototoro.core.model.mergeRepeated
@@ -59,9 +62,26 @@ class ChaptersLoader @Inject constructor(
     @Volatile
     var isChaptersReversed: Boolean = false
 
+    @Volatile
+    private var readerIncognito: (() -> Boolean?)? = null
+
+    /** The work's own rating; its source alone does not tell. */
+    @Volatile
+    private var isNsfwContent: Boolean = false
+
+    /**
+     * Makes this the loader of a reader. [incognito] is asked at every request, since the reader may still be deciding;
+     * while it answers null nothing is recorded.
+     */
+    fun setReaderSession(incognito: () -> Boolean?) {
+        readerIncognito = incognito
+    }
+
     suspend fun init(manga: ContentDetails) = mutex.withLock {
         mangaId = manga.id
-        mangaUrl = manga.toContent().url
+        val content = manga.toContent()
+        mangaUrl = content.url
+        isNsfwContent = content.isNsfw()
         chapters.clear()
         manga.allChapters.forEach {
             chapters.put(it.id, it)
@@ -244,7 +264,14 @@ class ChaptersLoader @Inject constructor(
                     org.skepsun.kototoro.local.data.input.LocalContentParser(localUri).getPages(localChapter)
                 } else {
                     val repo = mangaRepositoryFactory.create(chapter.source)
-                    val remotePages = repo.getPages(chapter)
+                    val session = readerIncognito
+                    val allowProbe = SourceProbeGate.canMarkUserRequest(
+                        settings = settings,
+                        isNsfw = isNsfwContent || chapter.source.isNsfw(),
+                        sessionIncognito = session?.invoke(),
+                        readerSession = session != null,
+                    )
+                    val remotePages = withUserProbeOrigin(allowProbe) { repo.getPages(chapter) }
                     if (remotePages.size == 1 && chapter.isPageEbookChapter(remotePages)) {
                         val pageUri = remotePages[0].url.toUri()
                         if (

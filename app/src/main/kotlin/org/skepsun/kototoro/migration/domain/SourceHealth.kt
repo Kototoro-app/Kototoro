@@ -37,6 +37,8 @@ data class TrackSignal(val lastResult: Int?, val lastCheckTime: Long?, val lastE
 
 data class SourceVerdict(val status: SourceHealthStatus, val errorSummary: String?)
 
+enum class SourceCommunityHint { OTHERS_FAILING, OTHERS_HEALTHY }
+
 data class SourceHealth(
     val source: ContentSource,
     val status: SourceHealthStatus,
@@ -45,6 +47,8 @@ data class SourceHealth(
     /** Website of the entries, shown instead of an opaque id when the source is gone. */
     val siteHint: String? = null,
     val lockedOff: Boolean = false,
+    /** Explanation only; never changes [status]. */
+    val communityHint: SourceCommunityHint? = null,
 ) {
     val favouriteCount: Int get() = contentIds.size
 }

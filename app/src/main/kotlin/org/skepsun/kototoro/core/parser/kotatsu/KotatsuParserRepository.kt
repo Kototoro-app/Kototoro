@@ -1,6 +1,10 @@
 package org.skepsun.kototoro.core.parser.kotatsu
 
+import kotlinx.coroutines.CoroutineScope
 import okhttp3.Interceptor
+import org.skepsun.kototoro.sourcescore.ContentProbeOperation
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 import okhttp3.Response
 import org.koitharu.kotatsu.parsers.MangaParser as KTMangaParser
 import org.skepsun.kototoro.core.cache.MemoryContentCache
@@ -23,7 +27,9 @@ class KotatsuParserRepository(
     private val kotatsuSource: KotatsuParserSource,
     private val loaderContext: org.skepsun.kototoro.parsers.ContentLoaderContext,
     cache: MemoryContentCache,
-) : CachingContentRepository(cache), Interceptor {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope), Interceptor {
 
     override val source: org.skepsun.kototoro.parsers.model.ContentSource
         get() = kotatsuSource
@@ -67,9 +73,22 @@ class KotatsuParserRepository(
             chapter.url.startsWith("epub:", ignoreCase = true)
         ) return null
 
-        val page = getPages(chapter, nextChapterUrl).singleOrNull() ?: return null
-        val html = resolveKotatsuNovelHtml(chapter.url, page.url) { getPageUrl(page) } ?: return null
-        return NovelChapterContent(html)
+        return ContentProbeOperation.run {
+            // Measured on their own: they are the answer when there is more than one, and the caller then gets them from
+            // the cache, where nothing is measured.
+            val page = getPages(chapter, nextChapterUrl).singleOrNull() ?: return@run null
+            measureContent(
+                success = { content: NovelChapterContent? ->
+                    when {
+                        content == null -> null
+                        content.html.isBlank() && content.images.isEmpty() -> SourceProbeOutcome.EMPTY
+                        else -> SourceProbeOutcome.OK
+                    }
+                },
+            ) {
+                resolveKotatsuNovelHtml(chapter.url, page.url) { getPageUrl(page) }?.let(::NovelChapterContent)
+            }
+        }
     }
 
     override suspend fun getFilterOptions(): ContentListFilterOptions =
@@ -90,6 +109,10 @@ class KotatsuParserRepository(
     }
 
     override fun intercept(chain: Interceptor.Chain): Response = parser.intercept(chain)
+
+    override fun isProbeEligible(): Boolean = domain in parser.configKeyDomain.presetValues
+
+    override fun mayRequireLogin(): Boolean = parser.authorizationProvider != null
 
     fun getConfig() = loaderContext.getConfig(source) as org.skepsun.kototoro.core.prefs.SourceSettings
 

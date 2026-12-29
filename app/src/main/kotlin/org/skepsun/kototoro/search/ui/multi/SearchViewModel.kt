@@ -26,6 +26,7 @@ import org.skepsun.kototoro.core.jsonsource.SourceTypeIdentifier
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.UnknownContentSource
 import org.skepsun.kototoro.core.model.getLocale
+import org.skepsun.kototoro.core.model.isNsfw
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
@@ -53,6 +54,12 @@ import org.skepsun.kototoro.search.domain.matches
 import org.skepsun.kototoro.search.domain.searchContentKindsFromNames
 import org.skepsun.kototoro.search.domain.sourceTypesFromNames
 import org.skepsun.kototoro.search.domain.sourceTypesFromTags
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.SourceProbeSubject
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.domain.ProbeOrigin
+import org.skepsun.kototoro.sourcescore.domain.SourceOp
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 import java.util.Locale
 
 private const val MAX_PARALLELISM = 4
@@ -78,6 +85,7 @@ class SearchViewModel @AssistedInject constructor(
     private val globalFavoritesState: GlobalFavoritesState,
     private val historyRepository: HistoryRepository,
     private val favouritesRepository: FavouritesRepository,
+    private val probeTracker: SourceProbeTracker,
 ) : BaseViewModel() {
 
     @AssistedFactory
@@ -167,6 +175,7 @@ class SearchViewModel @AssistedInject constructor(
     )
 
     init {
+        runCatching { sourcesRepository.onPageOpened() }
         if (currentQuery.isNotBlank() || currentAdvancedQuery != null) {
             doSearch()
         }
@@ -436,7 +445,8 @@ class SearchViewModel @AssistedInject constructor(
         } else {
             null
         }
-        return filterSourcesByType(sources, filters).filter { preset == null || it.name in preset.sources }
+        val filtered = filterSourcesByType(sources, filters).filter { preset == null || it.name in preset.sources }
+        return sourcesRepository.sortSearchSources(filtered)
     }
 
     private inline fun updateSearchState(generation: Long, transform: (SearchResultsState) -> SearchResultsState) {
@@ -446,8 +456,17 @@ class SearchViewModel @AssistedInject constructor(
     // impl
 
     private suspend fun searchSource(source: ContentSource): SearchResultsListModel? = runCatchingCancellable {
-        val searchHelper = searchHelperFactory.create(source)
-        searchHelper(query, kind, advancedQuery)
+        val origin = if (SourceProbeGate.canMarkUserRequest(appSettings, source.isNsfw())) ProbeOrigin.User else null
+        searchHelperFactory.create(source).invoke(query, kind, advancedQuery) { repository, load ->
+            probeTracker.measure(
+                subject = repository as? SourceProbeSubject,
+                op = SourceOp.SEARCH,
+                origin = origin,
+                // No match is a good answer to a search.
+                success = { SourceProbeOutcome.OK },
+                block = load,
+            )
+        }
     }.fold(
         onSuccess = { result ->
             if (result == null || result.manga.isEmpty()) {

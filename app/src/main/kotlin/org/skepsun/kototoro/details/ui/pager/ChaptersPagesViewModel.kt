@@ -78,6 +78,9 @@ import org.skepsun.kototoro.video.data.ExternalVideoDownload
 import org.skepsun.kototoro.video.data.toExternalDownload
 import org.skepsun.kototoro.video.domain.resolveDownloadVideoCandidate
 import org.skepsun.kototoro.video.domain.resolveVideoCandidates
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.sourcescore.SourceProbeGate
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
 import org.skepsun.kototoro.video.ui.VideoChaptersViewModel
 import java.time.Instant
@@ -615,7 +618,9 @@ abstract class ChaptersPagesViewModel(
             videoQualitySizes.value = emptyMap()
             // A failure reaches the error snackbar (which can offer to solve a challenge) and an empty result
             // gets its own message: offering a lone "Default" here would only queue a download that fails (#920).
-            val candidates = repo.resolveVideoCandidates(chapter)
+            val candidates = withUserProbeOrigin(
+                SourceProbeGate.canMarkUserRequest(settings, manga.isNsfw()),
+            ) { repo.resolveVideoCandidates(chapter) }
             if (candidates.isEmpty()) {
                 onShowMessage.call(R.string.video_download_no_streams)
                 return@launchJob

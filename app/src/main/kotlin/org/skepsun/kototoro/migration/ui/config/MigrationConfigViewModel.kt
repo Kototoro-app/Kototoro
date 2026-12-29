@@ -67,10 +67,10 @@ class MigrationConfigViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             val contents = ids.toList().mapNotNull { contentDataRepository.findContentById(it, withChapters = false) }
             val originNames = contents.mapTo(LinkedHashSet()) { it.source.name }
-            val enabled = sourcesRepository.getEnabledSources()
+            val enabled = sourcesRepository.rankSources(sourcesRepository.getEnabledSources())
             val pinned = sourcesRepository.getPinnedSources().mapTo(HashSet()) { it.name }
             val migrationDao = database.getMigrationDao()
-            // Sources the user already relies on come first: pinned, then by favourite count.
+            // Sources the user already relies on come first: pinned, then by favourite count, then by score.
             val usage = migrationDao.findLibraryRows().groupingBy { it.source }.eachCount()
             val contentFamilies = assignFamilies(
                 contents.associate {

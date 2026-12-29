@@ -17,6 +17,7 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.SearchV2Helper
+import org.skepsun.kototoro.sourcescore.isSameLanguage
 import java.util.Locale
 import javax.inject.Inject
 
@@ -70,13 +71,13 @@ class AlternativesUseCase @Inject constructor(
         sourcesRepository.getDisabledSources()
     } else {
         sourcesRepository.getEnabledSources()
-    }.sortedByDescending { it.priority(ref) }
+    }.let { sourcesRepository.rankSources(it.toList()) }.sortedByDescending { it.priority(ref) }
 
     private fun ContentSource.priority(ref: ContentSource): Int {
         var res = 0
-        if (this.getLocale() == ref.getLocale()) {
+        if (isSameLanguage(this.getLocale(), ref.getLocale())) {
             res += 4
-        } else if (this.getLocale() == Locale.getDefault()) {
+        } else if (isSameLanguage(this.getLocale(), Locale.getDefault())) {
             res += 2
         }
         if (this.getContentType() == ref.getContentType()) {

@@ -50,6 +50,7 @@ import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
 import org.skepsun.kototoro.core.ui.glass.GlassTuningScope
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.core.prefs.VideoSuperResolutionMode
@@ -1823,6 +1824,29 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     var incognitoModeForNsfw: TriStateOption
         get() = prefs.getEnumValue(KEY_INCOGNITO_NSFW, TriStateOption.ASK)
         set(value) = prefs.edit { putEnumValue(KEY_INCOGNITO_NSFW, value) }
+
+    /** Whether the public source score snapshot may be downloaded; off until the reader opts in. */
+    var isSourceScoreDownloadEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SOURCE_SCORE_DOWNLOAD, false)
+        set(value) = prefs.edit { putBoolean(KEY_SOURCE_SCORE_DOWNLOAD, value) }
+
+    /** Whether scores of adult sources may be used (the snapshot still holds only what it holds). */
+    var isSourceScoreAdultEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SOURCE_SCORE_ADULT, false)
+        set(value) = prefs.edit { putBoolean(KEY_SOURCE_SCORE_ADULT, value) }
+
+    /** The region whose public snapshot is asked for; defaults to the system time zone's region. */
+    var sourceScoreRegion: SourceScoreRegion
+        get() = SourceScoreRegion.of(prefs.getString(KEY_SOURCE_SCORE_REGION, null))
+            ?: SourceScoreRegion.ofTimeZone(java.util.TimeZone.getDefault().id)
+        set(value) = prefs.edit { putString(KEY_SOURCE_SCORE_REGION, value.name) }
+
+    /** Device-local state of the score downloader, encoded by `SourceScoreSyncState`. */
+    var sourceScoreSyncState: String?
+        get() = prefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
+        set(value) = prefs.edit {
+            if (value == null) remove(KEY_SOURCE_SCORE_SYNC_STATE) else putString(KEY_SOURCE_SCORE_SYNC_STATE, value)
+        }
 
     var isIncognitoModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_INCOGNITO_MODE, false)
@@ -3666,6 +3690,11 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             KEY_BACKUP_WEBDAV_LAST_UPLOAD_KIND,
             KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME,
             KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME,
+            // Consent and region belong to the device they were chosen on.
+            KEY_SOURCE_SCORE_DOWNLOAD,
+            KEY_SOURCE_SCORE_ADULT,
+            KEY_SOURCE_SCORE_REGION,
+            KEY_SOURCE_SCORE_SYNC_STATE,
         )
 
         const val KEY_APP_PASSWORD = "app_password"
@@ -4024,6 +4053,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DETAILS_PANORAMA_SCROLL_LINKED = "details_panorama_scroll_linked"
         const val KEY_32BIT_COLOR = "enhanced_colors"
         const val KEY_SOURCES_ORDER = "sources_sort_order"
+        const val KEY_SOURCE_SCORE_DOWNLOAD = "source_score_download"
+        const val KEY_SOURCE_SCORE_ADULT = "source_score_adult"
+        const val KEY_SOURCE_SCORE_REGION = "source_score_region"
+        const val KEY_SOURCE_SCORE_SYNC_STATE = "source_score_sync_state"
         const val KEY_CF_BRIGHTNESS = "cf_brightness"
         const val KEY_CF_CONTRAST = "cf_contrast"
         const val KEY_CF_INVERTED = "cf_inverted"

@@ -362,6 +362,12 @@ class HistoryRepository @Inject constructor(
 
     suspend fun clear() {
         db.getHistoryDao().clear()
+        val recorder = org.skepsun.kototoro.sourcescore.SourceProbeRuntime.recorder
+        if (recorder != null) {
+            if (!recorder.clear()) Log.w("HistoryRepository", "Source statistics are still to be removed")
+        } else {
+            db.getSourceProbeDao().clear()
+        }
     }
 
     suspend fun delete(manga: Content) {

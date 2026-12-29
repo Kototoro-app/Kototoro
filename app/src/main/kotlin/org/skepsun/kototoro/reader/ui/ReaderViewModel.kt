@@ -66,6 +66,7 @@ import org.skepsun.kototoro.core.util.ext.requireValue
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.details.domain.DetailsInteractor
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.space.domain.awaitCompletion
 import org.skepsun.kototoro.details.ui.pager.EmptyContentReason
@@ -374,6 +375,7 @@ class ReaderViewModel @Inject constructor(
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
 
     init {
+        chaptersLoader.setReaderSession { isIncognitoMode.value }
         initIncognitoMode()
         observeTranslationLayerState()
         observeTranslationDebugLogs()
@@ -1366,13 +1368,22 @@ class ReaderViewModel @Inject constructor(
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
                 }
-                detailsLoadUseCase(intent, force = false, preferLocalWhenOffline = true).collect(collector)
+                detailsLoadUseCase(
+                    intent = intent,
+                    force = false,
+                    preferLocalWhenOffline = true,
+                    request = DetailsRequest.Reader(isIncognitoMode.value),
+                ).collect(collector)
                 // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
                 val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
                 if (readingState.value == null && exception == null && requestedChapterId != null &&
                     loadedDetails?.toContent()?.findChapterById(requestedChapterId) == null
                 ) {
-                    detailsLoadUseCase(intent, force = true).collect(collector)
+                    detailsLoadUseCase(
+                        intent = intent,
+                        force = true,
+                        request = DetailsRequest.Reader(isIncognitoMode.value),
+                    ).collect(collector)
                 }
             } catch (e: CancellationException) {
                 throw e

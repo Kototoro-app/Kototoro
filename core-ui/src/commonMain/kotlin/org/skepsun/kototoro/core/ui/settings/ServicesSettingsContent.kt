@@ -7,8 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -34,6 +41,20 @@ data class ServicesSettingsUiState(
     val missingChapterIndicators: Boolean? = null,
     /** Community ratings and comments; null on hosts that do not have them yet, which hides the rows. */
     val community: CommunityServicesState? = null,
+    /** Public source scores and local probe statistics; null on hosts that do not have them yet. */
+    val sourceScore: SourceScoreServicesState? = null,
+)
+
+data class SourceScoreRegionOption(val id: String, val label: String)
+
+data class SourceScoreServicesState(
+    val downloadEnabled: Boolean,
+    val adultEnabled: Boolean,
+    val regionId: String,
+    val regionLabel: String,
+    val regionOptions: List<SourceScoreRegionOption> = emptyList(),
+    val status: String? = null,
+    val canClearLocalStats: Boolean = true,
 )
 
 data class CommunityServicesState(
@@ -83,9 +104,26 @@ fun ServicesSettingsContent(
     onCommunityShareSourcesChange: (Boolean) -> Unit = {},
     onCommunityRecoveryKeyClick: () -> Unit = {},
     onCommunityNicknameClick: (() -> Unit)? = null,
+    onSourceScoreDownloadChange: (Boolean) -> Unit = {},
+    onSourceScoreAdultChange: (Boolean) -> Unit = {},
+    onSourceScoreRegionChange: (String) -> Unit = {},
+    onSourceScoreClearStatsClick: () -> Unit = {},
 ) {
     @Composable
     fun onOff(value: Boolean): String = if (value) uiString("enabled") else uiString("disabled")
+    var showRegionDialog by remember { mutableStateOf(false) }
+    val sourceScoreState = state.sourceScore
+    if (showRegionDialog && sourceScoreState != null && sourceScoreState.regionOptions.isNotEmpty()) {
+        PreferenceChoiceDialog(
+            title = uiString("source_score_region"),
+            selected = sourceScoreState.regionId,
+            options = sourceScoreState.regionOptions.map { PreferenceChoice(it.id, it.label) },
+            onSelect = onSourceScoreRegionChange,
+            onDismiss = { showRegionDialog = false },
+            enabled = enabled,
+            tagPrefix = "services-source-score-region",
+        )
+    }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(contentPadding).testTag("services-settings-content"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -137,6 +175,68 @@ fun ServicesSettingsContent(
                 SettingsValueRow(discordSettings.title, discordSettings.summary, null, enabled,
                     discordSettings.onClick, testTag = "services-discord",
                     leadingIcon = icons.discord)
+            }
+        }
+        val sourceScore = state.sourceScore
+        if (sourceScore != null) {
+            SettingsSectionHeader(uiString("source_score"))
+            SettingsGroup {
+                SettingsSwitchRow(
+                    uiString("source_score_download"),
+                    uiString("source_score_download_summary"),
+                    sourceScore.downloadEnabled,
+                    enabled,
+                    onSourceScoreDownloadChange,
+                    testTag = "services-source-score-download",
+                )
+                SettingsRowDivider()
+                SettingsSwitchRow(
+                    uiString("source_score_adult"),
+                    uiString("source_score_adult_summary"),
+                    sourceScore.adultEnabled,
+                    enabled && sourceScore.downloadEnabled,
+                    onSourceScoreAdultChange,
+                    testTag = "services-source-score-adult",
+                )
+                SettingsRowDivider()
+                SettingsValueRow(
+                    uiString("source_score_region"),
+                    uiString("source_score_region_summary"),
+                    sourceScore.regionLabel,
+                    enabled && sourceScore.downloadEnabled,
+                    { showRegionDialog = true },
+                    testTag = "services-source-score-region",
+                )
+                SettingsRowDivider()
+                SettingsGroupRow {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .testTag("services-source-score-status")
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = uiString("source_score_status"),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = sourceScore.status ?: uiString("source_score_status_not_downloaded"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                SettingsRowDivider()
+                SettingsValueRow(
+                    uiString("source_score_clear_stats"),
+                    uiString("source_score_clear_stats_summary"),
+                    null,
+                    enabled && sourceScore.canClearLocalStats,
+                    onSourceScoreClearStatsClick,
+                    testTag = "services-source-score-clear",
+                )
             }
         }
         val community = state.community

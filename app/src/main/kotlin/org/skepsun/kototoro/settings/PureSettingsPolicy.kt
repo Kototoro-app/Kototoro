@@ -10,6 +10,9 @@ import kotlin.reflect.KClass
  * Pure exposes a focused single-page settings screen with a tight allowlist of sub-destinations;
  * any blocked legacy/multi-media/AI/glass/Spaces destination redirects cleanly back to
  * [SettingsDestination.Root].
+ *
+ * [SettingsDestination.ServicesSettings] is left out, and the source scores with it: they could not be turned off or
+ * cleared here, so `SourceScoreFeature` keeps them from measuring, downloading and sorting anything in Pure.
  */
 object PureSettingsPolicy {
 

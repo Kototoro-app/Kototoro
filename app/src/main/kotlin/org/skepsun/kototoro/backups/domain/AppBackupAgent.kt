@@ -144,6 +144,8 @@ class AppBackupAgent : BackupAgent() {
                     sourceAvailabilityRepository = SourceAvailabilityRepository(appSettings),
                     contentTypeBackfill = org.skepsun.kototoro.space.data.ContentTypeBackfill(db),
                     sourceStateModifiedStore = entryPoint.sourceStateModifiedStore(),
+                    sourceScoreRanker = entryPoint.sourceScoreRanker(),
+                    sourceScoreSyncScheduler = entryPoint.sourceScoreWorkerScheduler(),
                 ),
                 savedFiltersRepository = SavedFiltersRepository(
                     context = applicationContext,
@@ -270,6 +272,8 @@ class AppBackupAgent : BackupAgent() {
                         sourceAvailabilityRepository = SourceAvailabilityRepository(appSettings),
                         contentTypeBackfill = org.skepsun.kototoro.space.data.ContentTypeBackfill(db),
                         sourceStateModifiedStore = entryPoint.sourceStateModifiedStore(),
+                        sourceScoreRanker = entryPoint.sourceScoreRanker(),
+                        sourceScoreSyncScheduler = entryPoint.sourceScoreWorkerScheduler(),
                     ),
                     savedFiltersRepository = SavedFiltersRepository(
                         context = applicationContext,

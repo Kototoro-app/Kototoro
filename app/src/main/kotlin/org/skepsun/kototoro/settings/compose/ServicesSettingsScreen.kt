@@ -42,6 +42,10 @@ fun ServicesSettingsScreen(
     onCommunityRecoveryKeyClick: () -> Unit = {},
     onCommunityNicknameClick: (() -> Unit)? = null,
     onMissingChapterIndicatorsChange: (Boolean) -> Unit = {},
+    onSourceScoreDownloadChange: (Boolean) -> Unit = {},
+    onSourceScoreAdultChange: (Boolean) -> Unit = {},
+    onSourceScoreRegionChange: (String) -> Unit = {},
+    onSourceScoreClearStatsClick: () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -84,6 +88,10 @@ fun ServicesSettingsScreen(
             onCommunityShareSourcesChange = onCommunityShareSourcesChange,
             onCommunityRecoveryKeyClick = onCommunityRecoveryKeyClick,
             onCommunityNicknameClick = onCommunityNicknameClick,
+            onSourceScoreDownloadChange = onSourceScoreDownloadChange,
+            onSourceScoreAdultChange = onSourceScoreAdultChange,
+            onSourceScoreRegionChange = onSourceScoreRegionChange,
+            onSourceScoreClearStatsClick = onSourceScoreClearStatsClick,
         )
     }
 }
