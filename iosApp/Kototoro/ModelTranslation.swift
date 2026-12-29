@@ -3,18 +3,13 @@ import SwiftUI
 
 /// A language model that translates instead of the system: the AI interface or the model on the device.
 protocol ModelTranslator {
-    /// Translations of [texts], in the same order; a text without one comes back empty. [before] is what was said
-    /// before them, and [terms] gives the fixed translations for a request's texts.
+    /// Translations of [texts], in the same order; a text without one comes back empty. [terms] gives the fixed
+    /// translations for a request's texts.
     func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language, kind: AITranslationKind,
-                   terms: AITranslationTerms?, before: [String]) async throws -> [String]
+                   terms: AITranslationTerms?) async throws -> [String]
 }
 
-extension AITranslationClient: ModelTranslator {
-    func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language, kind: AITranslationKind,
-                   terms: AITranslationTerms?, before: [String]) async throws -> [String] {
-        try await translate(texts, source: source, target: target, kind: kind, terms: terms)
-    }
-}
+extension AITranslationClient: ModelTranslator {}
 
 /// What manga pages and novels are translated with. One that is chosen but not ready falls back to the system.
 enum ModelTranslation {
@@ -37,8 +32,7 @@ enum ModelTranslation {
         switch engine {
         case .system: nil
         case .api: AITranslationSettings.configuration.map { AITranslationClient(configuration: $0) }
-        case .offline:
-            OfflineTranslationModel.selected.isPlamo ? PlamoTranslator(choice: .selected) : OfflineTranslator()
+        case .offline: PlamoTranslator(choice: .selected)
         }
     }
 
@@ -56,13 +50,7 @@ enum ModelTranslation {
 extension OfflineTranslationModel {
     /// Lets the engine finish its current answer on its own queue, then frees it before the next model loads.
     func releaseEngine() {
-        Task {
-            if isPlamo {
-                await LlamaLanguageModel.shared.release()
-            } else {
-                await OfflineLanguageModel.shared.release()
-            }
-        }
+        Task { await LlamaLanguageModel.shared.release() }
     }
 }
 
@@ -72,18 +60,17 @@ struct TranslationEngineControls: View {
     @AppStorage(AITranslationSettings.consentKey) private var consented = false
     @AppStorage(AITranslationSettings.providerKey) private var provider = AITranslationSettings.defaultProvider
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
-    @AppStorage(OfflineTranslationModel.selectedKey) private var selected = OfflineTranslationModel.gemma.rawValue
+    @AppStorage(OfflineTranslationModel.selectedKey) private var selected = OfflineTranslationModel.standard.rawValue
     @AppStorage(AITranslationSettings.styleKey) private var styleID = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var customStyles = Data()
     // Redraws the choices when a download ends.
-    @ObservedObject private var gemma = DownloadedModelStore.translation
     @ObservedObject private var plamoSmall = DownloadedModelStore.plamoSmall
     @ObservedObject private var plamoLarge = DownloadedModelStore.plamoLarge
     @State private var sheet: TranslationModelSheet?
     /// The model to go back to when the one that was chosen instead is not downloaded after all.
     @State private var previous: OfflineTranslationModel?
 
-    private var choice: OfflineTranslationModel { OfflineTranslationModel(rawValue: selected) ?? .gemma }
+    private var choice: OfflineTranslationModel { OfflineTranslationModel(rawValue: selected) ?? .standard }
 
     var body: some View {
         // Read here so that a change in the settings page draws the choices again.
@@ -151,7 +138,6 @@ struct TranslationEngineControls: View {
     }
 
     private func useOffline() {
-        if !choice.isPlamo { OfflineLanguageModel.shared.forgetFailures() }
         ModelTranslation.engine = .offline
     }
 
@@ -234,14 +220,14 @@ struct RecognitionModelPicker: View {
 
 /// Settings → Translation → Offline model: the language models that translate on the device, one of them at a time.
 struct OfflineTranslationSettingsView: View {
-    @AppStorage(OfflineTranslationModel.selectedKey) private var selected = OfflineTranslationModel.gemma.rawValue
+    @AppStorage(OfflineTranslationModel.selectedKey) private var selected = OfflineTranslationModel.standard.rawValue
 
     var body: some View {
-        let choice = OfflineTranslationModel(rawValue: selected) ?? .gemma
+        let choice = OfflineTranslationModel(rawValue: selected) ?? .standard
         OfflineModelForm(choice: choice, selection: $selected).id(choice)
             .onChange(of: selected) { oldValue, newValue in
-                let old = OfflineTranslationModel(rawValue: oldValue) ?? .gemma
-                let new = OfflineTranslationModel(rawValue: newValue) ?? .gemma
+                let old = OfflineTranslationModel(rawValue: oldValue) ?? .standard
+                let new = OfflineTranslationModel(rawValue: newValue) ?? .standard
                 if old != new { old.releaseEngine() }
             }
     }
@@ -267,10 +253,7 @@ private struct OfflineModelForm: View {
             Section {
                 Toggle("使用离线模型翻译", isOn: Binding(
                     get: { enabled && store.state == .installed },
-                    set: { on in
-                        if on, !choice.isPlamo { OfflineLanguageModel.shared.forgetFailures() }
-                        ModelTranslation.engine = on ? .offline : .system
-                    }))
+                    set: { ModelTranslation.engine = $0 ? .offline : .system }))
                     .disabled(store.state != .installed)
                     .accessibilityIdentifier("settings.translation.offline.enabled")
             } footer: {
@@ -288,15 +271,11 @@ private struct OfflineModelForm: View {
             } header: {
                 Text("选择模型")
             } footer: {
-                if choice.isPlamo {
-                    Text("Built with PLaMo。整页一起翻译，体积比 Gemma 4 小。个人与非商业用途免费。")
-                } else {
-                    Text("通用语言模型，整页一起翻译，并参考前文。")
-                }
+                Text("Built with PLaMo。整页一起翻译。个人与非商业用途免费。")
             }
             DownloadedModelSection(store: store, identifier: "settings.translation.offline",
                                    isSupported: choice.isSupported,
-                                   beforeDownload: choice.isPlamo ? { licensing = $0 } : nil,
+                                   beforeDownload: { licensing = $0 },
                                    deleting: $deleting) {
                 Text("只在 Wi-Fi 下下载，离开应用后会继续。翻译时会占用较多内存并增加耗电，应用退到后台时暂停。")
             }

@@ -17,6 +17,7 @@ struct KototoroApp: App {
         BackgroundSync.shared.register()
         BackgroundUpdates.shared.register()
         VideoTransfers.shared.reconnect()
+        RetiredGemma.remove()
     }
 
     var body: some Scene {

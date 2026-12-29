@@ -811,7 +811,7 @@ struct NovelReaderView: View {
     @AppStorage(NovelTranslationSettings.sourceKey) private var translationSource = ""
     @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
-    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.gemma.rawValue
+    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.standard.rawValue
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
     @AppStorage(ReplaceRulesRevision.key) private var replaceRulesRevision = 0

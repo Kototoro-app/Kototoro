@@ -9,6 +9,12 @@ struct ReviewPage {
     let lines: [IosReviewLine]
 }
 
+/// Lets a check be given up while the model answers.
+final class NameReviewJob {
+    private(set) var isStopped = false
+    func stop() { isStopped = true }
+}
+
 /// One read-only sheet. Its identity also distinguishes a return to the same chapter, page and rendering.
 @MainActor
 final class ReaderNameReview: ObservableObject, Identifiable {
@@ -27,7 +33,7 @@ final class ReaderNameReview: ObservableObject, Identifiable {
     private let space = activeSpace
     private var page: ReviewPage?
     private var review: IosNameReview?
-    private var job: OfflineModelJob?
+    private var job: NameReviewJob?
     private var task: Task<Void, Never>?
 
     private static var activeSpace: String? {
@@ -67,7 +73,7 @@ final class ReaderNameReview: ObservableObject, Identifiable {
             let prepared = try await library.glossary.prepareNameReview(
                 content: model.content, revision: id.uuidString, source: page.source, target: page.target,
                 lines: page.lines, incognito: model.incognito, pure: SourceReaderModel.pureBuild,
-                gemmaReady: model.translator.reviewModelReady)
+                gemmaReady: model.translator.reviewModel != nil)
             guard !Task.isCancelled, isCurrent else { prepared.close(); invalidate(); return }
             review = prepared
             prepared.observeGlossary { [weak self] in self?.invalidate() }
@@ -90,15 +96,12 @@ final class ReaderNameReview: ObservableObject, Identifiable {
     }
 
     func check() {
-        guard job == nil, let review, candidate != nil else { return }
+        guard job == nil, let review, candidate != nil, let bridge = model?.translator.reviewModel else { return }
         guard isCurrent else { invalidate(); return }
         let index = selection
-        let request = OfflineModelJob(reviewLimit: review.maxOutputTokens)
+        let request = NameReviewJob()
         job = request
         phase = .checking
-        let bridge = OfflineModelBridge(job: request) { [weak self] in
-            self?.job === request && self?.selection == index && self?.isCurrent == true
-        }
         // Kotlin/Native's suspend export can finish after Swift cancellation. Let that call release its
         // shared single-flight guard before asking about a different bubble.
         let previous = task
