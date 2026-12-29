@@ -9,12 +9,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -503,7 +505,9 @@ class AppSettingsSourceScoreUploadTest {
                 .toList()
         }
         withTimeout(5_000) {
-            while (fixture.localPrefs.listenerCount == 0) delay(5)
+            // One listener is the persistent forwarder from local score prefs initialization;
+            // the second is the observe() flow's own callbackFlow registration.
+            while (fixture.localPrefs.listenerCount < 2) delay(5)
         }
 
         settings.isSourceScoreDownloadEnabled = true
@@ -526,15 +530,28 @@ class AppSettingsSourceScoreUploadTest {
         }
 
         suspend fun <T> awaitChange(flow: kotlinx.coroutines.flow.Flow<T>, mutate: () -> Unit): T {
-            withTimeout(5_000) {
-                while (fixture.localPrefs.listenerCount != 0) delay(5)
+            // Wait for the initial emission so a dropped callback cannot be masked by a snapshot that
+            // already contains the mutation, then keep applying the mutation until the merged flow
+            // has attached its local change collector.
+            val initialEmitted = CompletableDeferred<Unit>()
+            val next = async(Dispatchers.IO) {
+                flow
+                    .onEach { if (!initialEmitted.isCompleted) initialEmitted.complete(Unit) }
+                    .drop(1)
+                    .first()
             }
-            val next = async(Dispatchers.IO) { flow.drop(1).first() }
-            withTimeout(5_000) {
-                while (fixture.localPrefs.listenerCount == 0) delay(5)
+            withTimeout(5_000) { initialEmitted.await() }
+            try {
+                return withTimeout(5_000) {
+                    while (!next.isCompleted) {
+                        mutate()
+                        delay(20)
+                    }
+                    next.await()
+                }
+            } finally {
+                next.cancel()
             }
-            mutate()
-            return withTimeout(5_000) { next.await() }
         }
 
         assertTrue(
@@ -575,6 +592,42 @@ class AppSettingsSourceScoreUploadTest {
             changed.clear()
             settings.isSourceScoreAdultEnabled = true
             assertFalse(AppSettings.KEY_SOURCE_SCORE_ADULT in changed)
+        } finally {
+            settings.unsubscribe(listener)
+        }
+    }
+
+    @Test
+    fun `observeChanges and subscribe receive local score changes without touching local preferences first`() = runBlocking {
+        val fixture = Fixture()
+        val settings = fixture.newSettings()
+        val changed = mutableListOf<String?>()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> changed += key }
+        settings.subscribe(listener)
+        try {
+            val received = async(Dispatchers.IO) {
+                settings.observeChanges()
+                    .filterNotNull()
+                    .first { it == AppSettings.KEY_SOURCE_SCORE_ADULT }
+            }
+            withTimeout(5_000) {
+                while (fixture.defaultPrefs.listenerCount < 2) delay(5)
+            }
+            assertEquals(
+                0,
+                fixture.localPrefs.listenerCount,
+                "observeChanges must not initialize the local score preference files",
+            )
+            settings.isSourceScoreDownloadEnabled = true
+            withTimeout(5_000) {
+                while (!received.isCompleted) {
+                    settings.isSourceScoreAdultEnabled = !settings.isSourceScoreAdultEnabled
+                    delay(20)
+                }
+            }
+            assertEquals(AppSettings.KEY_SOURCE_SCORE_ADULT, received.await())
+            assertTrue(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD in changed)
+            assertTrue(AppSettings.KEY_SOURCE_SCORE_ADULT in changed)
         } finally {
             settings.unsubscribe(listener)
         }

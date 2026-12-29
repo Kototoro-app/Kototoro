@@ -22,6 +22,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -217,12 +218,22 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 
+    private val localKeyChanges = MutableSharedFlow<String?>(extraBufferCapacity = 64)
+    private val localListeners =
+        java.util.concurrent.CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
+    private var uploadLocalChangeListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var sourceScoreLocalChangeListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
     /**
      * Upload consent, start day and withdrawal state never leave this device. Keeping them in their own file lets
      * Android's full/cloud/device-transfer backup rules exclude them explicitly, like the sealed key file.
      */
     private val uploadPrefs by lazy {
-        context.getSharedPreferences(PREFS_SOURCE_SCORE_UPLOAD_LOCAL, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_SOURCE_SCORE_UPLOAD_LOCAL, Context.MODE_PRIVATE).also { localPrefs ->
+            val listener = localChangeForwarder(localPrefs, UPLOAD_LOCAL_KEYS)
+            uploadLocalChangeListener = listener
+            localPrefs.registerOnSharedPreferenceChangeListener(listener)
+        }
     }
 
     /**
@@ -230,8 +241,23 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      * file lets Android's full/cloud/device-transfer backup rules exclude them explicitly, like [uploadPrefs].
      */
     private val sourceScoreLocalPrefs by lazy {
-        context.getSharedPreferences(PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE).also { localPrefs ->
+            val listener = localChangeForwarder(localPrefs, SOURCE_SCORE_LOCAL_KEYS)
+            sourceScoreLocalChangeListener = listener
+            localPrefs.registerOnSharedPreferenceChangeListener(listener)
+        }
     }
+
+    private fun localChangeForwarder(
+        source: SharedPreferences,
+        allowedKeys: Set<String>,
+    ): SharedPreferences.OnSharedPreferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key in allowedKeys) {
+                localKeyChanges.tryEmit(key)
+                localListeners.forEach { listener -> listener.onSharedPreferenceChanged(source, key) }
+            }
+        }
 
     /**
      * Per-source sort order stored in the same file as [SourceSettings]. Repositories that are not
@@ -3493,21 +3519,15 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     fun subscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        uploadPrefs.registerOnSharedPreferenceChangeListener(listener)
-        sourceScoreLocalPrefs.registerOnSharedPreferenceChangeListener(listener)
+        localListeners.add(listener)
     }
 
     fun unsubscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
-        uploadPrefs.unregisterOnSharedPreferenceChangeListener(listener)
-        sourceScoreLocalPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        localListeners.remove(listener)
     }
 
-    fun observeChanges(): Flow<String?> = merge(
-        prefs.observeChanges(),
-        uploadPrefs.observeChanges().filter { it in UPLOAD_LOCAL_KEYS },
-        sourceScoreLocalPrefs.observeChanges().filter { it in SOURCE_SCORE_LOCAL_KEYS },
-    )
+    fun observeChanges(): Flow<String?> = merge(prefs.observeChanges(), localKeyChanges)
 
     fun observe(vararg keys: String): Flow<String?> {
         val uploadKeys = keys.filter { it in UPLOAD_LOCAL_KEYS }.toSet()
