@@ -97,6 +97,29 @@ struct HeroPagerScroll<Item, Page: View>: View {
     }
 }
 
+extension View {
+    /// Veils a lead's artwork with the page's colour where text lies on it, the large title at the top and the work's
+    /// facts at the bottom, and lets it fade into the page below. The text has no plate of its own, and a cover can be
+    /// as dark or as bright as the text: half a veil already keeps `.primary` text above 4.5:1 on either.
+    /// The artwork starts under the navigation bar, [topInset] above the lead's [heroHeight].
+    func heroArtworkVeil(topInset: CGFloat, heroHeight: CGFloat) -> some View {
+        let title = min(0.4, topInset / max(1, topInset + heroHeight))
+        let page = Color(uiColor: .systemBackground)
+        return overlay {
+            LinearGradient(stops: [
+                .init(color: page.opacity(0.7), location: 0),
+                .init(color: page.opacity(0.55), location: title),
+                .init(color: page.opacity(0.1), location: title + 0.08),
+                .init(color: page.opacity(0.1), location: max(title + 0.08, 0.48)),
+                .init(color: page.opacity(0.55), location: 0.58),
+                .init(color: page.opacity(0.8), location: 0.75),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
+                             startPoint: .top, endPoint: .bottom))
+    }
+}
+
 /// The lead's top line: the section and the page position keep the first line; score and year move under it when
 /// there is no room for all of them.
 struct HeroTopLine<Entry: View, Facts: View, Page: View>: View {

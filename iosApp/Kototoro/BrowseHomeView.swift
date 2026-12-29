@@ -798,7 +798,7 @@ struct BrowseHomeView: View {
             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
         }
         .font(.caption.weight(.bold))
-        .foregroundStyle(.tint)
+        .foregroundStyle(.primary)
         if let targetSection = heroTargetSection(for: item) {
             NavigationLink {
                 TrackingDiscoveryView(
@@ -871,14 +871,12 @@ struct BrowseHomeView: View {
                 if let score = item.score, item.scoreMax > 0 {
                     let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
                     StarScore(value: value)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium))
                         .fixedSize()
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .fixedSize()
                 }
             } page: {
@@ -889,8 +887,7 @@ struct BrowseHomeView: View {
             }
             if let date = releaseDateLabel(item) {
                 Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
                     .accessibilityIdentifier("browse.hero.releaseDate")
             }
             HeroTitleRow(wide: sizeClass == .regular) { showsQuote in
@@ -912,14 +909,14 @@ struct BrowseHomeView: View {
                     if !item.tags.isEmpty {
                         Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(1)
                             .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
                     if showsQuote, let quote {
                         Text(verbatim: quote)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(2)
                             .frame(minWidth: 0, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
                     }
@@ -967,12 +964,7 @@ struct BrowseHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .overlay {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-        }
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
-                             startPoint: .top, endPoint: .bottom))
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight)
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -1472,8 +1464,7 @@ struct HeroPageBadge: View {
 
     var body: some View {
         Text(verbatim: "\(index + 1)/\(count)")
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(.caption.weight(.medium).monospacedDigit())
             .fixedSize()
             .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
     }
