@@ -871,10 +871,9 @@ struct BrowseHomeView: View {
                 if let score = item.score, item.scoreMax > 0 {
                     let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
                     StarScore(value: value)
-                        .font(.caption.weight(.bold))
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .fixedSize()
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
@@ -942,7 +941,7 @@ struct BrowseHomeView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
                 .accessibilityLabel(String(localized: "查看《\(item.title)》详情"))
                 .accessibilityIdentifier(isCurrent ? "browse.hero.details" : "browse.hero.details.\(item.key)")
             }
@@ -1473,11 +1472,9 @@ struct HeroPageBadge: View {
 
     var body: some View {
         Text(verbatim: "\(index + 1)/\(count)")
-            .font(.caption2.weight(.semibold).monospacedDigit())
+            .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
             .fixedSize()
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(.ultraThinMaterial, in: .capsule)
             .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
     }
 }

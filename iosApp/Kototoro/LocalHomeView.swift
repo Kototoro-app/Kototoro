@@ -187,7 +187,7 @@ struct LocalHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.tint).lineLimit(2)
+                Text(entry.label).font(.caption.weight(.bold)).foregroundStyle(.secondary).lineLimit(2)
                 if pages.count > 1 {
                     Spacer(minLength: 0)
                     HeroPageBadge(index: index, count: pages.count)
@@ -232,7 +232,7 @@ struct LocalHomeView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .frame(minHeight: 32)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glass)
                         .accessibilityLabel(String(localized: "查看《\(entry.content.title)》详情"))
                         .accessibilityIdentifier(isCurrent ? "local.hero.details" : "local.hero.details.\(entry.key)")
                     }

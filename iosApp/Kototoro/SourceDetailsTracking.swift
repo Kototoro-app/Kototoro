@@ -620,7 +620,7 @@ struct TrackingWorkLanding: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     title(centered: false)
-                    siteChip
+                    siteEntry
                     quickActions
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -652,7 +652,7 @@ struct TrackingWorkLanding: View {
                     }
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                siteChip
+                siteEntry
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
             quickActions
@@ -729,16 +729,10 @@ struct TrackingWorkLanding: View {
         }
     }
 
-    /// The associated site, as the details page's tracking chip: it opens the work on the site.
-    @ViewBuilder private var siteChip: some View {
-        let label = HStack(spacing: 5) {
-            Image(systemName: "checkmark.seal.fill").font(.caption2)
-            Text("已关联 · \(displayed.siteTitle)").font(.caption.weight(.medium))
-            if URL(string: displayed.url) != nil { Image(systemName: "arrow.up.right").font(.caption2.weight(.bold)) }
-        }
-        .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(Color.accentColor.opacity(0.12), in: .capsule)
-        .foregroundStyle(Color.accentColor)
+    /// The associated site, as the details page's tracking entry: it opens the work on the site.
+    @ViewBuilder private var siteEntry: some View {
+        let label = DetailsEntryLabel(title: String(localized: "已关联 · \(displayed.siteTitle)"), symbol: "link",
+                                      trailing: URL(string: displayed.url) == nil ? nil : "arrow.up.right")
         if let url = URL(string: displayed.url), !displayed.url.isEmpty {
             Link(destination: url) { label }.accessibilityIdentifier("tracking.work.site")
         } else {
@@ -936,8 +930,10 @@ struct TrackingSourcesSection: View {
                     HStack(spacing: 6) {
                         Text(match.sourceTitle)
                         if match.exact {
-                            Text("标题一致").padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Color.green.opacity(0.15), in: .capsule).foregroundStyle(.green)
+                            HStack(spacing: 3) {
+                                Image(systemName: "checkmark").imageScale(.small)
+                                Text("标题一致")
+                            }
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -1244,9 +1240,7 @@ private struct TrackingEpisodesPreviewSection: View {
                                     if unaired {
                                         Text(isVideo ? "未播" : "未发布")
                                             .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.orange)
-                                            .padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
                                 Text(verbatim: episode.title.isEmpty ? String(localized: "暂无标题") : episode.title)
@@ -1325,9 +1319,7 @@ private struct TrackingEpisodesSheet: View {
                                     if unaired {
                                         Text(isVideo ? "未播" : "未发布")
                                             .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.orange)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                            .foregroundStyle(.secondary)
                                     }
                                     Spacer(minLength: 0)
                                     if let airDate = episode.airDate, !airDate.isEmpty {
