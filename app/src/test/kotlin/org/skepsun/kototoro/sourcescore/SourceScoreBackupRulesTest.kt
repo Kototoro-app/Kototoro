@@ -28,7 +28,7 @@ class SourceScoreBackupRulesTest {
     }
 
     @Test
-    fun `both backup and device transfer exclude upload consent state and sealed key`() {
+    fun `both backup and device transfer exclude local score state, upload state and sealed key`() {
         val file = xmlFile("backup_rules.xml")
         val document = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder()
@@ -43,13 +43,15 @@ class SourceScoreBackupRulesTest {
                 .map { it.getAttribute("domain") to it.getAttribute("path") }
             assertTrue(("sharedpref" to "source_score_upload_local.xml") in excluded, "$section must exclude upload state")
             assertTrue(("sharedpref" to "source_score_upload_key.xml") in excluded, "$section must exclude sealed key")
+            assertTrue(("sharedpref" to "source_score_local.xml") in excluded, "$section must exclude local score state")
         }
     }
 
     @Test
-    fun `full backup content excludes upload consent state and sealed key`() {
+    fun `full backup content excludes local score state, upload state and sealed key`() {
         val excluded = excludes(xmlFile("backup_content.xml"))
         assertTrue(("sharedpref" to "source_score_upload_local.xml") in excluded)
         assertTrue(("sharedpref" to "source_score_upload_key.xml") in excluded)
+        assertTrue(("sharedpref" to "source_score_local.xml") in excluded)
     }
 }

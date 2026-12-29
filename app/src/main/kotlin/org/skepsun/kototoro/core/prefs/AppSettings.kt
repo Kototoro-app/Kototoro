@@ -226,6 +226,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     }
 
     /**
+     * Score download/adult consent, region and sync state belong to this device only. Keeping them in their own
+     * file lets Android's full/cloud/device-transfer backup rules exclude them explicitly, like [uploadPrefs].
+     */
+    private val sourceScoreLocalPrefs by lazy {
+        context.getSharedPreferences(PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE)
+    }
+
+    /**
      * Per-source sort order stored in the same file as [SourceSettings]. Repositories that are not
      * backed by a JAR parser keep `defaultSortOrder` in memory only, so the filter UI persists it here.
      */
@@ -1842,23 +1850,23 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Whether the public source score snapshot may be downloaded; off until the reader opts in. */
     var isSourceScoreDownloadEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SOURCE_SCORE_DOWNLOAD, false)
-        set(value) = prefs.edit { putBoolean(KEY_SOURCE_SCORE_DOWNLOAD, value) }
+        get() = sourceScoreLocalPrefs.getBoolean(KEY_SOURCE_SCORE_DOWNLOAD, false)
+        set(value) = sourceScoreLocalPrefs.edit { putBoolean(KEY_SOURCE_SCORE_DOWNLOAD, value) }
 
     /** Whether scores of adult sources may be used (the snapshot still holds only what it holds). */
     var isSourceScoreAdultEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SOURCE_SCORE_ADULT, false)
-        set(value) = prefs.edit { putBoolean(KEY_SOURCE_SCORE_ADULT, value) }
+        get() = sourceScoreLocalPrefs.getBoolean(KEY_SOURCE_SCORE_ADULT, false)
+        set(value) = sourceScoreLocalPrefs.edit { putBoolean(KEY_SOURCE_SCORE_ADULT, value) }
 
     /** The region whose public snapshot is asked for; defaults to the system time zone's region. */
     var sourceScoreRegion: SourceScoreRegion
-        get() = SourceScoreRegion.of(prefs.getString(KEY_SOURCE_SCORE_REGION, null))
+        get() = SourceScoreRegion.of(sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_REGION, null))
             ?: SourceScoreRegion.ofTimeZone(java.util.TimeZone.getDefault().id)
-        set(value) = prefs.edit { putString(KEY_SOURCE_SCORE_REGION, value.name) }
+        set(value) = sourceScoreLocalPrefs.edit { putString(KEY_SOURCE_SCORE_REGION, value.name) }
 
     /** Device-local state of the score downloader, encoded by `SourceScoreSyncState`. */
     var sourceScoreSyncState: String?
-        get() = prefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
+        get() = sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
         set(value) {
             updateSourceScoreSyncState(value)
         }
@@ -1886,12 +1894,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Commits the downloader's device-local state, restoring the old value in memory when the commit fails. */
     fun updateSourceScoreSyncState(value: String?): Boolean {
-        val before = prefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
-        val editor = prefs.edit()
+        val before = sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
+        val editor = sourceScoreLocalPrefs.edit()
         if (value == null) editor.remove(KEY_SOURCE_SCORE_SYNC_STATE) else editor.putString(KEY_SOURCE_SCORE_SYNC_STATE, value)
         val committed = editor.commit()
         if (!committed) {
-            val restore = prefs.edit()
+            val restore = sourceScoreLocalPrefs.edit()
             if (before == null) restore.remove(KEY_SOURCE_SCORE_SYNC_STATE) else restore.putString(KEY_SOURCE_SCORE_SYNC_STATE, before)
             restore.commit()
         }
@@ -1954,51 +1962,59 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     }
 
     /**
-     * Older builds kept the upload switch, start day and bookkeeping in the default preference file. They never leave
-     * this device and must not be backed up or inherited: remove them once, and when a usable local key and recent
-     * upload/withdraw days exist, conservatively carry the withdrawal queue into the local upload file first.
+     * Older builds kept the upload switch, start day and bookkeeping, as well as the score download/adult switches,
+     * region and sync state, in the default preference file. They never leave this device and must not be backed up
+     * or inherited: remove them once. For the upload keys, when a usable local key and recent upload/withdraw days
+     * exist, conservatively carry the withdrawal queue into the local upload file first; the score download/adult
+     * keys are only deleted so an old system backup cannot silently turn those switches on.
      *
-     * Returns true only after the three legacy keys are confirmed absent from the default preference file and any
-     * required local migration was committed. On a failed local migration or failed removal commit the original
-     * legacy records are kept for the next retry and false is returned; the system backup gate relies on this.
+     * Returns true only after the legacy keys are confirmed absent from the default preference file. On a failed
+     * local migration or failed removal commit the original legacy records are kept for the next retry and false is
+     * returned; the system backup gate relies on this.
      */
     fun migrateLegacySourceScoreUploadPrefs(): Boolean {
-        val legacyKeys = listOf(KEY_SOURCE_SCORE_UPLOAD, KEY_SOURCE_SCORE_UPLOAD_SINCE, KEY_SOURCE_SCORE_UPLOAD_STATE)
-        if (legacyKeys.none { prefs.contains(it) }) return true
-        val legacyState = runCatching {
-            SourceScoreUploadState.decode(prefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
-        }.getOrDefault(SourceScoreUploadState())
-        val today = SourceScoreDays.today(System.currentTimeMillis())
-        val range = (today - 7L)..(today - 1L)
-        val legacyDays = LinkedHashSet<Long>().apply {
-            addAll(legacyState.withdrawDays.filter { it in range })
-            addAll(legacyState.uploadedDays.filter { it in range })
-            addAll(legacyState.attemptedDays.filter { it in range })
-        }
-        if (legacyDays.isNotEmpty() && hasUsableLocalUploadKey()) {
-            val existingState = SourceScoreUploadState.decode(uploadPrefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
-            val existingEnabled = if (EditionProfile.isPure) false else uploadPrefs.getBoolean(KEY_SOURCE_SCORE_UPLOAD, false)
-            val existingSince = uploadPrefs.getLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, 0L)
-            val merged = existingState.copy(
-                withdrawDays = LinkedHashSet<Long>().apply {
-                    addAll(existingState.withdrawDays.filter { it in range })
-                    addAll(legacyDays)
-                },
-                attemptedDays = LinkedHashSet<Long>().apply {
-                    addAll(existingState.attemptedDays.filter { it in range })
-                    addAll(legacyState.attemptedDays.filter { it in range })
-                },
-                lastSubmittedAt = maxOf(existingState.lastSubmittedAt, legacyState.lastSubmittedAt),
-                lastSubmittedDay = maxOf(existingState.lastSubmittedDay, legacyState.lastSubmittedDay),
-                nextAttemptAt = maxOf(existingState.nextAttemptAt, legacyState.nextAttemptAt),
-            )
-            val migrated = commitUploadPrefs { editor ->
-                editor.putBoolean(KEY_SOURCE_SCORE_UPLOAD, existingEnabled && !EditionProfile.isPure)
-                editor.putLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, if (existingEnabled) existingSince else 0L)
-                editor.putString(KEY_SOURCE_SCORE_UPLOAD_STATE, merged.encode())
+        val uploadLegacyKeys = listOf(KEY_SOURCE_SCORE_UPLOAD, KEY_SOURCE_SCORE_UPLOAD_SINCE, KEY_SOURCE_SCORE_UPLOAD_STATE)
+        val localLegacyKeys = SOURCE_SCORE_LOCAL_KEYS.toList()
+        val uploadKeysPresent = uploadLegacyKeys.filter { prefs.contains(it) }
+        val localKeysPresent = localLegacyKeys.filter { prefs.contains(it) }
+        if (uploadKeysPresent.isEmpty() && localKeysPresent.isEmpty()) return true
+        if (uploadKeysPresent.isNotEmpty()) {
+            val legacyState = runCatching {
+                SourceScoreUploadState.decode(prefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
+            }.getOrDefault(SourceScoreUploadState())
+            val today = SourceScoreDays.today(System.currentTimeMillis())
+            val range = (today - 7L)..(today - 1L)
+            val legacyDays = LinkedHashSet<Long>().apply {
+                addAll(legacyState.withdrawDays.filter { it in range })
+                addAll(legacyState.uploadedDays.filter { it in range })
+                addAll(legacyState.attemptedDays.filter { it in range })
             }
-            if (!migrated) return false
+            if (legacyDays.isNotEmpty() && hasUsableLocalUploadKey()) {
+                val existingState = SourceScoreUploadState.decode(uploadPrefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
+                val existingEnabled = if (EditionProfile.isPure) false else uploadPrefs.getBoolean(KEY_SOURCE_SCORE_UPLOAD, false)
+                val existingSince = uploadPrefs.getLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, 0L)
+                val merged = existingState.copy(
+                    withdrawDays = LinkedHashSet<Long>().apply {
+                        addAll(existingState.withdrawDays.filter { it in range })
+                        addAll(legacyDays)
+                    },
+                    attemptedDays = LinkedHashSet<Long>().apply {
+                        addAll(existingState.attemptedDays.filter { it in range })
+                        addAll(legacyState.attemptedDays.filter { it in range })
+                    },
+                    lastSubmittedAt = maxOf(existingState.lastSubmittedAt, legacyState.lastSubmittedAt),
+                    lastSubmittedDay = maxOf(existingState.lastSubmittedDay, legacyState.lastSubmittedDay),
+                    nextAttemptAt = maxOf(existingState.nextAttemptAt, legacyState.nextAttemptAt),
+                )
+                val migrated = commitUploadPrefs { editor ->
+                    editor.putBoolean(KEY_SOURCE_SCORE_UPLOAD, existingEnabled && !EditionProfile.isPure)
+                    editor.putLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, if (existingEnabled) existingSince else 0L)
+                    editor.putString(KEY_SOURCE_SCORE_UPLOAD_STATE, merged.encode())
+                }
+                if (!migrated) return false
+            }
         }
+        val legacyKeys = uploadKeysPresent + localKeysPresent
         val before = legacyKeys.associateWith { key -> prefs.all[key] }
         val removed = prefs.edit().apply { legacyKeys.forEach(::remove) }.commit()
         if (!removed) {
@@ -3478,27 +3494,36 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
     fun subscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         uploadPrefs.registerOnSharedPreferenceChangeListener(listener)
+        sourceScoreLocalPrefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     fun unsubscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
         uploadPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        sourceScoreLocalPrefs.unregisterOnSharedPreferenceChangeListener(listener)
     }
 
     fun observeChanges(): Flow<String?> = merge(
         prefs.observeChanges(),
         uploadPrefs.observeChanges().filter { it in UPLOAD_LOCAL_KEYS },
+        sourceScoreLocalPrefs.observeChanges().filter { it in SOURCE_SCORE_LOCAL_KEYS },
     )
 
     fun observe(vararg keys: String): Flow<String?> {
         val uploadKeys = keys.filter { it in UPLOAD_LOCAL_KEYS }.toSet()
+        val localKeys = keys.filter { it in SOURCE_SCORE_LOCAL_KEYS }.toSet()
         val defaultFlow = prefs.observeChanges().filter { key -> key == null || key in keys }
         val uploadFlow = if (uploadKeys.isEmpty()) {
             emptyFlow()
         } else {
             uploadPrefs.observeChanges().filter { key -> key == null || key in uploadKeys }
         }
-        return merge(defaultFlow, uploadFlow)
+        val localFlow = if (localKeys.isEmpty()) {
+            emptyFlow()
+        } else {
+            sourceScoreLocalPrefs.observeChanges().filter { key -> key == null || key in localKeys }
+        }
+        return merge(defaultFlow, uploadFlow, localFlow)
             .onStart { emit(null) }
             .flowOn(Dispatchers.IO)
     }
@@ -3878,6 +3903,16 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
         /** The device-local upload preference file; excluded explicitly in all three Android backup rule files. */
         const val PREFS_SOURCE_SCORE_UPLOAD_LOCAL = "source_score_upload_local"
+
+        /** The device-local score switch/region/state preference file; excluded like the upload file. */
+        const val PREFS_SOURCE_SCORE_LOCAL = "source_score_local"
+
+        val SOURCE_SCORE_LOCAL_KEYS: Set<String> = setOf(
+            KEY_SOURCE_SCORE_DOWNLOAD,
+            KEY_SOURCE_SCORE_ADULT,
+            KEY_SOURCE_SCORE_REGION,
+            KEY_SOURCE_SCORE_SYNC_STATE,
+        )
 
         val UPLOAD_LOCAL_KEYS: Set<String> = setOf(
             KEY_SOURCE_SCORE_UPLOAD,

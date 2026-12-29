@@ -9,11 +9,22 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -22,6 +33,7 @@ import org.skepsun.kototoro.backups.domain.prepareBackupSettings
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.sourcescore.SourceScoreKeyStore
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreDays
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadState
 
 class AppSettingsSourceScoreUploadTest {
@@ -30,48 +42,61 @@ class AppSettingsSourceScoreUploadTest {
         private val disk: MutableMap<String, Any?>,
     ) : SharedPreferences {
         private val memory: MutableMap<String, Any?> = HashMap(disk)
+        private val listeners = java.util.Collections.synchronizedSet(
+            LinkedHashSet<SharedPreferences.OnSharedPreferenceChangeListener>(),
+        )
         var failCommit: Boolean = false
+        val listenerCount: Int get() = synchronized(listeners) { listeners.size }
 
         private inner class EditorImpl : SharedPreferences.Editor {
             private val operations = mutableListOf<(MutableMap<String, Any?>) -> Unit>()
+            private val changedKeys = LinkedHashSet<String>()
 
             override fun putString(key: String, value: String?): SharedPreferences.Editor {
                 operations += { it[key] = value }
+                changedKeys += key
                 return this
             }
 
             override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor {
                 operations += { it[key] = values?.toSet() }
+                changedKeys += key
                 return this
             }
 
             override fun putInt(key: String, value: Int): SharedPreferences.Editor {
                 operations += { it[key] = value }
+                changedKeys += key
                 return this
             }
 
             override fun putLong(key: String, value: Long): SharedPreferences.Editor {
                 operations += { it[key] = value }
+                changedKeys += key
                 return this
             }
 
             override fun putFloat(key: String, value: Float): SharedPreferences.Editor {
                 operations += { it[key] = value }
+                changedKeys += key
                 return this
             }
 
             override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor {
                 operations += { it[key] = value }
+                changedKeys += key
                 return this
             }
 
             override fun remove(key: String): SharedPreferences.Editor {
                 operations += { it.remove(key) }
+                changedKeys += key
                 return this
             }
 
             override fun clear(): SharedPreferences.Editor {
                 operations += { it.clear() }
+                changedKeys += memory.keys
                 return this
             }
 
@@ -79,6 +104,10 @@ class AppSettingsSourceScoreUploadTest {
                 operations.forEach { it(memory) }
                 if (failCommit) return false
                 operations.forEach { it(disk) }
+                val snapshot = synchronized(listeners) { listeners.toList() }
+                snapshot.forEach { listener ->
+                    changedKeys.forEach { key -> listener.onSharedPreferenceChanged(this@FakeSharedPreferences, key) }
+                }
                 return true
             }
 
@@ -98,8 +127,12 @@ class AppSettingsSourceScoreUploadTest {
         override fun getBoolean(key: String, defValue: Boolean): Boolean = memory[key] as? Boolean ?: defValue
         override fun contains(key: String): Boolean = memory.containsKey(key)
         override fun edit(): SharedPreferences.Editor = EditorImpl()
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+            synchronized(listeners) { listeners += listener }
+        }
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+            synchronized(listeners) { listeners -= listener }
+        }
     }
 
     private inner class Fixture(seed: Map<String, MutableMap<String, Any?>> = emptyMap()) {
@@ -108,6 +141,7 @@ class AppSettingsSourceScoreUploadTest {
         }
         val defaultPrefs = FakeSharedPreferences(disk.getOrPut("default") { mutableMapOf() })
         val uploadPrefs = FakeSharedPreferences(disk.getOrPut(AppSettings.PREFS_SOURCE_SCORE_UPLOAD_LOCAL) { mutableMapOf() })
+        val localPrefs = FakeSharedPreferences(disk.getOrPut(AppSettings.PREFS_SOURCE_SCORE_LOCAL) { mutableMapOf() })
         val keyPrefs = FakeSharedPreferences(disk.getOrPut(SourceScoreKeyStore.PREFS) { mutableMapOf() })
 
         fun newContext(): Context {
@@ -121,6 +155,7 @@ class AppSettingsSourceScoreUploadTest {
                 every { getSharedPreferences(any(), any()) } answers {
                     when (firstArg<String>()) {
                         AppSettings.PREFS_SOURCE_SCORE_UPLOAD_LOCAL -> uploadPrefs
+                        AppSettings.PREFS_SOURCE_SCORE_LOCAL -> localPrefs
                         SourceScoreKeyStore.PREFS -> keyPrefs
                         else -> defaultPrefs
                     }
@@ -350,5 +385,198 @@ class AppSettingsSourceScoreUploadTest {
         assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE))
         assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE))
         assertFalse(restarted.disk.getValue("default").containsKey(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE))
+    }
+
+    @Test
+    fun `legacy download adult region and sync keys are deleted without being inherited`() {
+        val fixture = Fixture()
+        val defaultRegion = SourceScoreRegion.ofTimeZone(java.util.TimeZone.getDefault().id)
+        val legacyRegion = SourceScoreRegion.entries.first { it != defaultRegion }
+        fixture.defaultPrefs.edit()
+            .putBoolean(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD, true)
+            .putBoolean(AppSettings.KEY_SOURCE_SCORE_ADULT, true)
+            .putString(AppSettings.KEY_SOURCE_SCORE_REGION, legacyRegion.name)
+            .putString(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, """{"state":"legacy"}""")
+            .putString("reader_mode", "PAGED")
+            .commit()
+
+        val settings = fixture.newSettings()
+
+        listOf(
+            AppSettings.KEY_SOURCE_SCORE_DOWNLOAD,
+            AppSettings.KEY_SOURCE_SCORE_ADULT,
+            AppSettings.KEY_SOURCE_SCORE_REGION,
+            AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+        ).forEach { key ->
+            assertFalse(fixture.defaultPrefs.contains(key), "$key must be removed from the default preferences")
+            assertFalse(fixture.disk.getValue("default").containsKey(key), "$key must be removed from disk")
+        }
+        assertEquals("PAGED", fixture.defaultPrefs.getString("reader_mode", null))
+        assertFalse(settings.isSourceScoreDownloadEnabled, "an old system backup must not turn download on")
+        assertFalse(settings.isSourceScoreAdultEnabled, "an old system backup must not turn adult scores on")
+        assertNotEquals(legacyRegion, settings.sourceScoreRegion)
+        assertEquals(defaultRegion, settings.sourceScoreRegion)
+        assertNull(settings.sourceScoreSyncState)
+        assertTrue(fixture.localPrefs.all.isEmpty(), "legacy values are deleted, not migrated")
+        assertTrue(settings.migrateLegacySourceScoreUploadPrefs(), "legacy cleanup must be idempotent")
+    }
+
+    @Test
+    fun `failed deletion of legacy local score keys restores memory and blocks backup admission`() {
+        val fixture = Fixture()
+        fixture.defaultPrefs.edit()
+            .putBoolean(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD, true)
+            .putBoolean(AppSettings.KEY_SOURCE_SCORE_ADULT, true)
+            .putString(AppSettings.KEY_SOURCE_SCORE_REGION, SourceScoreRegion.EU.name)
+            .putString(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, """{"state":"legacy"}""")
+            .commit()
+        fixture.defaultPrefs.failCommit = true
+
+        val settings = fixture.newSettings()
+
+        assertFalse(settings.migrateLegacySourceScoreUploadPrefs())
+        listOf(
+            AppSettings.KEY_SOURCE_SCORE_DOWNLOAD,
+            AppSettings.KEY_SOURCE_SCORE_ADULT,
+            AppSettings.KEY_SOURCE_SCORE_REGION,
+            AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+        ).forEach { key ->
+            assertTrue(fixture.defaultPrefs.contains(key), "$key must be restored in memory after the failed commit")
+            assertTrue(fixture.disk.getValue("default").containsKey(key), "$key must stay on disk for retry")
+        }
+        assertFalse(settings.isSourceScoreDownloadEnabled)
+        assertFalse(settings.isSourceScoreAdultEnabled)
+        assertNull(fixture.localPrefs.getString(AppSettings.KEY_SOURCE_SCORE_REGION, null))
+        assertNull(prepareBackupSettings(fixture.newContext()), "backup must stay blocked while legacy keys remain")
+
+        fixture.defaultPrefs.failCommit = false
+        val restarted = Fixture(fixture.disk)
+        assertNotNull(prepareBackupSettings(restarted.newContext()))
+        assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD))
+        assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_ADULT))
+        assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_REGION))
+        assertFalse(restarted.defaultPrefs.contains(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE))
+        assertFalse(restarted.disk.getValue("default").containsKey(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE))
+    }
+
+    @Test
+    fun `M2 score settings are stored only in the excluded local preference file`() {
+        val fixture = Fixture()
+        val settings = fixture.newSettings()
+        settings.isSourceScoreDownloadEnabled = true
+        settings.isSourceScoreAdultEnabled = true
+        settings.sourceScoreRegion = SourceScoreRegion.NA
+        assertTrue(settings.updateSourceScoreSyncState("""{"state":"local"}"""))
+
+        listOf(
+            AppSettings.KEY_SOURCE_SCORE_DOWNLOAD,
+            AppSettings.KEY_SOURCE_SCORE_ADULT,
+            AppSettings.KEY_SOURCE_SCORE_REGION,
+            AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+        ).forEach { key ->
+            assertFalse(fixture.defaultPrefs.contains(key), "$key must not stay in the backed-up file")
+            assertTrue(fixture.localPrefs.contains(key), "$key must live in source_score_local.xml")
+            assertFalse(settings.getAllValues().containsKey(key))
+        }
+
+        val recreated = Fixture(fixture.disk).newSettings()
+        assertTrue(recreated.isSourceScoreDownloadEnabled)
+        assertTrue(recreated.isSourceScoreAdultEnabled)
+        assertEquals(SourceScoreRegion.NA, recreated.sourceScoreRegion)
+        assertEquals("""{"state":"local"}""", recreated.sourceScoreSyncState)
+    }
+
+    @Test
+    fun `observe reports changes of all four local score keys`() = runBlocking {
+        val fixture = Fixture()
+        val settings = fixture.newSettings()
+        val keys = listOf(
+            AppSettings.KEY_SOURCE_SCORE_DOWNLOAD,
+            AppSettings.KEY_SOURCE_SCORE_ADULT,
+            AppSettings.KEY_SOURCE_SCORE_REGION,
+            AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+        )
+        val received = async(Dispatchers.IO) {
+            settings.observe(*keys.toTypedArray())
+                .filterNotNull()
+                .take(keys.size)
+                .toList()
+        }
+        withTimeout(5_000) {
+            while (fixture.localPrefs.listenerCount == 0) delay(5)
+        }
+
+        settings.isSourceScoreDownloadEnabled = true
+        settings.isSourceScoreAdultEnabled = true
+        settings.sourceScoreRegion = SourceScoreRegion.NA
+        assertTrue(settings.updateSourceScoreSyncState("""{"state":"changed"}"""))
+
+        val observed = withTimeout(5_000) { received.await() }
+        assertEquals(keys.toSet(), observed.toSet())
+    }
+
+    @Test
+    fun `observeAsFlow emits changes of all four local score keys`() = runBlocking {
+        val fixture = Fixture()
+        val settings = fixture.newSettings()
+        val targetRegion = if (settings.sourceScoreRegion == SourceScoreRegion.NA) {
+            SourceScoreRegion.EU
+        } else {
+            SourceScoreRegion.NA
+        }
+
+        suspend fun <T> awaitChange(flow: kotlinx.coroutines.flow.Flow<T>, mutate: () -> Unit): T {
+            withTimeout(5_000) {
+                while (fixture.localPrefs.listenerCount != 0) delay(5)
+            }
+            val next = async(Dispatchers.IO) { flow.drop(1).first() }
+            withTimeout(5_000) {
+                while (fixture.localPrefs.listenerCount == 0) delay(5)
+            }
+            mutate()
+            return withTimeout(5_000) { next.await() }
+        }
+
+        assertTrue(
+            awaitChange(settings.observeAsFlow(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD) { isSourceScoreDownloadEnabled }) {
+                settings.isSourceScoreDownloadEnabled = true
+            },
+        )
+        assertTrue(
+            awaitChange(settings.observeAsFlow(AppSettings.KEY_SOURCE_SCORE_ADULT) { isSourceScoreAdultEnabled }) {
+                settings.isSourceScoreAdultEnabled = true
+            },
+        )
+        assertEquals(
+            targetRegion,
+            awaitChange(settings.observeAsFlow(AppSettings.KEY_SOURCE_SCORE_REGION) { sourceScoreRegion }) {
+                settings.sourceScoreRegion = targetRegion
+            },
+        )
+        assertEquals(
+            """{"state":"changed"}""",
+            awaitChange(settings.observeAsFlow(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE) { sourceScoreSyncState }) {
+                assertTrue(settings.updateSourceScoreSyncState("""{"state":"changed"}"""))
+            },
+        )
+    }
+
+    @Test
+    fun `subscribe forwards local score preference callbacks and unsubscribe stops them`() {
+        val fixture = Fixture()
+        val settings = fixture.newSettings()
+        val changed = mutableListOf<String?>()
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> changed += key }
+        settings.subscribe(listener)
+        try {
+            settings.isSourceScoreDownloadEnabled = true
+            assertTrue(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD in changed)
+            settings.unsubscribe(listener)
+            changed.clear()
+            settings.isSourceScoreAdultEnabled = true
+            assertFalse(AppSettings.KEY_SOURCE_SCORE_ADULT in changed)
+        } finally {
+            settings.unsubscribe(listener)
+        }
     }
 }

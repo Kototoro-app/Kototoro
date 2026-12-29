@@ -52,7 +52,7 @@ object SourceProbeRuntime {
 @InstallIn(SingletonComponent::class)
 object SourceScoreModule {
 
-    private const val DEFAULT_BASE_URL = "https://score.kototoro.app"
+    internal const val DEFAULT_BASE_URL = "https://129-225-148-40.sslip.io"
 
     @Provides
     @Singleton

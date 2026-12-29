@@ -117,7 +117,15 @@ class AppSettingsBackupRestoreCompatTest {
 			AppSettings.KEY_SOURCE_SCORE_REGION to "EU",
 			AppSettings.KEY_SOURCE_SCORE_SYNC_STATE to "local",
 		)
-		every { preferences.all } returns local.toMutableMap()
+		val localPrefs = mockk<SharedPreferences>(relaxed = true)
+		every { localPrefs.getBoolean(any(), any()) } answers {
+			(local[firstArg()] as? Boolean) ?: secondArg()
+		}
+		every { localPrefs.getString(any(), any()) } answers {
+			(local[firstArg()] as? String) ?: secondArg()
+		}
+		every { context.getSharedPreferences(AppSettings.PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE) } returns localPrefs
+		every { preferences.all } returns mutableMapOf()
 		val settings = AppSettings(context)
 
 		settings.upsertAll(
@@ -143,5 +151,10 @@ class AppSettingsBackupRestoreCompatTest {
 		local.keys.forEach { key ->
 			verify(exactly = 0) { editor.remove(key) }
 		}
+		verify(exactly = 0) { localPrefs.edit() }
+		settings.isSourceScoreDownloadEnabled shouldBe true
+		settings.isSourceScoreAdultEnabled shouldBe true
+		settings.sourceScoreRegion.name shouldBe "EU"
+		settings.sourceScoreSyncState shouldBe "local"
 	}
 }

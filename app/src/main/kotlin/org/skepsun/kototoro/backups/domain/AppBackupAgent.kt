@@ -41,9 +41,10 @@ class AppBackupAgent : BackupAgent() {
     ) = Unit
 
     override fun onFullBackup(data: FullBackupDataOutput) {
-        // Building settings runs the device-local upload preference migration before system backup snapshots
-        // shared_prefs, so retired legacy keys cannot be carried off the device by this backup. If the legacy keys
-        // could not be removed reliably, abort the whole backup rather than expose the default preference file.
+        // Building settings runs the device-local score preference migration before system backup snapshots
+        // shared_prefs, so retired legacy keys (upload consent and download/adult/region/state) cannot be carried
+        // off the device by this backup. If they could not be removed reliably, abort the whole backup rather than
+        // expose the default preference file.
         val appSettings = prepareBackupSettings(applicationContext) ?: return
         super.onFullBackup(data)
         val db = MangaDatabase(context = applicationContext)
@@ -316,8 +317,8 @@ class AppBackupAgent : BackupAgent() {
 }
 
 /**
- * Gate for [AppBackupAgent.onFullBackup]: returns the settings instance only when the device-local upload preference
- * migration confirmed that no legacy consent/upload/withdrawal keys remain in the default preference file.
+ * Gate for [AppBackupAgent.onFullBackup]: returns the settings instance only when the device-local score preference
+ * migration confirmed that no legacy score keys remain in the default preference file.
  */
 @VisibleForTesting
 internal fun prepareBackupSettings(context: Context): AppSettings? {

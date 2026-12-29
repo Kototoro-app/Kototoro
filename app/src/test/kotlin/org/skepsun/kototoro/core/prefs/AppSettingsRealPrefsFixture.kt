@@ -88,12 +88,13 @@ internal class TestSharedPreferences(
     override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
 }
 
-/** Real AppSettings backed by [TestSharedPreferences], including separate upload/key preference files. */
+/** Real AppSettings backed by [TestSharedPreferences], including separate local score/upload/key preference files. */
 internal class AppSettingsRealPrefsFixture(seed: Map<String, MutableMap<String, Any?>> = emptyMap()) {
     val disk = mutableMapOf<String, MutableMap<String, Any?>>().apply {
         seed.forEach { (name, values) -> put(name, values.toMutableMap()) }
     }
     val defaultPrefs = TestSharedPreferences(disk.getOrPut("default") { mutableMapOf() })
+    val localPrefs = TestSharedPreferences(disk.getOrPut(AppSettings.PREFS_SOURCE_SCORE_LOCAL) { mutableMapOf() })
     val uploadPrefs = TestSharedPreferences(disk.getOrPut(AppSettings.PREFS_SOURCE_SCORE_UPLOAD_LOCAL) { mutableMapOf() })
     val keyPrefs = TestSharedPreferences(disk.getOrPut(SourceScoreKeyStore.PREFS) { mutableMapOf() })
 
@@ -108,6 +109,7 @@ internal class AppSettingsRealPrefsFixture(seed: Map<String, MutableMap<String, 
             every { getSharedPreferences(any(), any()) } answers {
                 when (firstArg<String>()) {
                     AppSettings.PREFS_SOURCE_SCORE_UPLOAD_LOCAL -> uploadPrefs
+                    AppSettings.PREFS_SOURCE_SCORE_LOCAL -> localPrefs
                     SourceScoreKeyStore.PREFS -> keyPrefs
                     else -> defaultPrefs
                 }

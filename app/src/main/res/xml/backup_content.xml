@@ -21,6 +21,10 @@
 	<exclude
 		domain="sharedpref"
 		path="source_score_upload_key.xml" />
+	<!-- Score download/adult switches, region and sync state stay on this device. -->
+	<exclude
+		domain="sharedpref"
+		path="source_score_local.xml" />
 	<exclude domain="database" />
 	<exclude domain="device_database" />
 	<exclude domain="external" />

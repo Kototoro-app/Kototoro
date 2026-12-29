@@ -34,6 +34,11 @@ class SourceScoreModuleTest {
     }
 
     @Test
+    fun `the default score service base url points at the configured deployment`() {
+        assertEquals("https://129-225-148-40.sslip.io", SourceScoreModule.DEFAULT_BASE_URL)
+    }
+
+    @Test
     fun `the score client drops shared cache cookies and logging or challenge interceptors`() {
         val tempDir = Files.createTempDirectory("score-cache").toFile()
         try {
