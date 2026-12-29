@@ -2,6 +2,7 @@ package org.skepsun.kototoro.cloudstream.runtime
 
 import android.util.Log
 import com.lagradost.cloudstream3.MainPageRequest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
@@ -25,6 +26,9 @@ import org.skepsun.kototoro.parsers.model.ContentListFilterOptions
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.SortOrder
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
+import org.skepsun.kototoro.sourcescore.SwallowedProbeFailure
+import org.skepsun.kototoro.sourcescore.domain.SourceProbeOutcome
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Headers
 
@@ -38,7 +42,9 @@ class CloudstreamContentRepository(
     private val webViewExecutor: WebViewExecutor,
     private val cookieJar: MutableCookieJar,
     private val settings: AppSettings,
-) : CachingContentRepository(cache) {
+    probes: SourceProbeTracker? = null,
+    workScope: CoroutineScope? = null,
+) : CachingContentRepository(cache, probes, workScope) {
     private val catalog = CloudstreamCatalog(source, AndroidCloudstreamPlatform())
 
     override val listPagingMode: ContentRepository.ListPagingMode = ContentRepository.ListPagingMode.PAGE_INDEX
@@ -48,6 +54,8 @@ class CloudstreamContentRepository(
     override var defaultSortOrder: SortOrder = SortOrder.RELEVANCE
 
     override val filterCapabilities: ContentListFilterCapabilities = catalog.filterCapabilities
+
+    override fun isProbeEligible(): Boolean = CloudstreamRequestScope.siteOverride(source) == null
 
     override suspend fun getList(offset: Int, order: SortOrder?, filter: ContentListFilter?): List<Content> =
         catalog.getList(offset, filter)
@@ -61,12 +69,20 @@ class CloudstreamContentRepository(
 
     /** Complete snapshot for download preflight and the worker, not a best-effort UI event stream. */
     internal suspend fun getPlaybackLinks(chapter: ContentChapter): List<CloudstreamPlaybackEvent.Link> =
-        catalog.getPlaybackLinks(chapter)
+        measureContent({ links: List<CloudstreamPlaybackEvent.Link> ->
+            if (links.any { it.isPlayable() }) SourceProbeOutcome.OK else SourceProbeOutcome.EMPTY
+        }) {
+            catalog.getPlaybackLinks(chapter)
+        }
 
     internal fun getPlaybackEvents(
         chapter: ContentChapter,
         clearCache: Boolean = false,
-    ): Flow<CloudstreamPlaybackEvent> = catalog.playbackEvents(chapter, clearCache)
+    ): Flow<CloudstreamPlaybackEvent> = measureContentFlow(catalog.playbackEvents(chapter, clearCache)) {
+        it is CloudstreamPlaybackEvent.Link && it.isPlayable()
+    }
+
+    private fun CloudstreamPlaybackEvent.Link.isPlayable(): Boolean = page.url.isNotBlank()
 
     override suspend fun getFilterOptions(): ContentListFilterOptions = catalog.getFilterOptions()
 
@@ -108,6 +124,10 @@ class CloudstreamContentRepository(
                 "cookies=${cookieSummary(url)}")
             return resolved
         }
+
+        override suspend fun linksFailed(error: Throwable) = SwallowedProbeFailure.report(error)
+
+        override suspend fun linksAtHand() = SwallowedProbeFailure.reportReplay()
 
         override fun cookieSummary(url: String): String {
             val httpUrl = url.toHttpUrlOrNull() ?: return "invalid-url"

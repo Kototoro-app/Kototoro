@@ -50,6 +50,7 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.remotelist.ui.RemoteListViewModel
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 import org.skepsun.kototoro.space.domain.SpaceContentPolicy
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.space.ui.SpaceBindableViewModel
@@ -79,6 +80,7 @@ class LocalListViewModel @Inject constructor(
     private val librarySearchQueries: LibrarySearchQueries,
     private val spaceContentPolicy: SpaceContentPolicy,
     spaceBrowseScope: SpaceBrowseScope,
+    probeTracker: SourceProbeTracker,
 ) : RemoteListViewModel(
     savedStateHandle = savedStateHandle,
     mangaRepositoryFactory = mangaRepositoryFactory,
@@ -93,6 +95,7 @@ class LocalListViewModel @Inject constructor(
     detailsLoadUseCase = detailsLoadUseCase,
     localStorageChanges = localStorageChanges,
     favouritesRepository = favouritesRepository,
+    probeTracker = probeTracker,
 ), SharedPreferences.OnSharedPreferenceChangeListener, QuickFilterListener, SpaceBindableViewModel {
 
     override fun displaySection() = org.skepsun.kototoro.list.ui.ListDisplaySection.LOCAL

@@ -112,20 +112,14 @@ class DesktopWebDavRoundTripTest {
                 assertEquals(result.name, listed.latest?.name)
 
                 val file = requireNotNull(listed.latest)
-                val downloaded = operations.download(file)
-                try {
-                    assertTrue(Files.exists(downloaded))
-                    val preview = DesktopLibraryBackup(second.database).preview(downloaded)
-                    val processed = preview.use { archive ->
-                        assertEquals(1, archive.counts[BackupSection.FAVOURITES])
-                        assertNotNull(archive.index)
-                        // Restoring is the existing merge, not a second implementation.
-                        DesktopLibraryBackup(second.database).restore(archive)
-                    }
-                    assertTrue(processed > 0)
-                } finally {
-                    Files.deleteIfExists(downloaded)
+                val processed = operations.preview(file).use { archive ->
+                    assertEquals(1, archive.counts[BackupSection.FAVOURITES])
+                    assertEquals(file.name, archive.filename)
+                    assertNotNull(archive.index)
+                    // Restoring is the existing merge, not a second implementation.
+                    DesktopLibraryBackup(second.database).restore(archive)
                 }
+                assertTrue(processed > 0)
                 assertEquals(
                     listOf(content.id),
                     DesktopLibrary(second.database) { null }.favourites().map { it.id },

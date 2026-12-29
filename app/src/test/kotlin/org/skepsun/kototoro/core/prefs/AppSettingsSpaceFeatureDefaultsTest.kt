@@ -13,6 +13,7 @@ import io.mockk.unmockkStatic
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 
 class AppSettingsSpaceFeatureDefaultsTest {
 
@@ -41,11 +42,13 @@ class AppSettingsSpaceFeatureDefaultsTest {
 	@Test
 	fun `space feature gates are enabled when preferences are absent`() {
 		val settings = AppSettings(context)
+		// Pure has no Spaces: every gate is locked off.
+		val expected = !EditionProfile.isPure
 
-		settings.isEntitySpaceEnabled shouldBe true
-		settings.isSpaceSwitcherEnabled shouldBe true
-		settings.isSpacePersistentNavigationEnabled shouldBe true
-		settings.isSpaceImmersiveSwitchEnabled shouldBe true
-		settings.isSpaceRoutePreferencesEnabled shouldBe true
+		settings.isEntitySpaceEnabled shouldBe expected
+		settings.isSpaceSwitcherEnabled shouldBe expected
+		settings.isSpacePersistentNavigationEnabled shouldBe expected
+		settings.isSpaceImmersiveSwitchEnabled shouldBe expected
+		settings.isSpaceRoutePreferencesEnabled shouldBe expected
 	}
 }

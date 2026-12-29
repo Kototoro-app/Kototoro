@@ -79,8 +79,12 @@ import org.skepsun.kototoro.community.data.CommunityDao
 import org.skepsun.kototoro.community.data.CommunityOutboxEntity
 import org.skepsun.kototoro.community.data.CommunityRatingEntity
 import org.skepsun.kototoro.community.data.CommunityResolutionEntity
+import org.skepsun.kototoro.sourcescore.data.SourceProbeDao
+import org.skepsun.kototoro.sourcescore.data.SourceProbeEntity
+import org.skepsun.kototoro.sourcescore.data.SourceScoreDao
+import org.skepsun.kototoro.sourcescore.data.SourceScoreEntity
 
-const val DATABASE_VERSION = 96
+const val DATABASE_VERSION = 98
 
 @Database(
     entities = [
@@ -103,6 +107,7 @@ const val DATABASE_VERSION = 96
         DictionaryRule::class,
         TranslationDictionaryEntity::class,
         CommunityRatingEntity::class, CommunityOutboxEntity::class, CommunityResolutionEntity::class,
+        SourceProbeEntity::class, SourceScoreEntity::class,
         // EpubChapterEntity::class,
     ],
     version = DATABASE_VERSION,
@@ -187,6 +192,10 @@ abstract class MangaDatabase : RoomDatabase() {
     abstract fun getTranslationDictionaryDao(): TranslationDictionaryDao
 
     abstract fun getCommunityDao(): CommunityDao
+
+    abstract fun getSourceProbeDao(): SourceProbeDao
+
+    abstract fun getSourceScoreDao(): SourceScoreDao
 
     // abstract fun getEpubChapterDao(): EpubChapterDao
 }

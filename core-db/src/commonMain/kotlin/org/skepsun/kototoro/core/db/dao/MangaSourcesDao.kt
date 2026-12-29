@@ -160,5 +160,6 @@ abstract class MangaSourcesDao {
         SourcesSortOrder.POPULARITY -> "(SELECT COUNT(*) FROM manga WHERE source = sources.source) DESC"
         SourcesSortOrder.MANUAL -> "sort_key ASC"
         SourcesSortOrder.LAST_USED -> "used_at DESC"
+        SourcesSortOrder.RECOMMENDED -> "sort_key ASC"
     }
 }

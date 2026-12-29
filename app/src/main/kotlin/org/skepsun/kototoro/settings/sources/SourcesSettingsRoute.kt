@@ -4,7 +4,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -13,9 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.viewModels
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.router
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.TriStateOption
@@ -24,6 +30,7 @@ import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.explore.data.titleResId
 import org.skepsun.kototoro.settings.SettingsActivity
+import org.skepsun.kototoro.settings.SourceScoreSettingsViewModel
 import org.skepsun.kototoro.settings.compose.SourcesSettingsPage
 import org.skepsun.kototoro.settings.compose.AdultContentFilterTarget
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
@@ -31,6 +38,7 @@ import org.skepsun.kototoro.settings.compose.ExtensionInstallBehaviorItem
 import org.skepsun.kototoro.settings.compose.SourcesSettingsScreen
 import org.skepsun.kototoro.settings.compose.SourcesSettingsUiState
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
+import org.skepsun.kototoro.settings.sources.unified.UnifiedAddRepoDeepLinkParser
 import org.skepsun.kototoro.settings.sources.unified.UnifiedSourceKind
 import javax.inject.Inject
 
@@ -45,6 +53,11 @@ fun SourcesSettingsRoute(
     val isLinksEnabled = viewModel.isLinksEnabled.collectAsStateWithLifecycle().value
     val installedJarNames by viewModel.installedJarNames.collectAsStateWithLifecycle()
     val sourcesSortOrder = settings.observeAsState(AppSettings.KEY_SOURCES_ORDER) { sourcesSortOrder }.value
+    val isSourceScoreDownloadEnabled =
+        settings.observeAsState(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD) { isSourceScoreDownloadEnabled }.value
+    val sourceScoreViewModel: SourceScoreSettingsViewModel = hiltViewModel()
+    LaunchedEffect(Unit) { sourceScoreViewModel.onPageOpened() }
+    var showRecommendedPrompt by remember { mutableStateOf(false) }
     val isSourcesGridMode = settings.observeAsState(AppSettings.KEY_SOURCES_GRID) { isSourcesGridMode }.value
     val isSourcesGroupedByLanguage =
         settings.observeAsState(AppSettings.KEY_SOURCES_GROUPED_BY_LANGUAGE) { isSourcesGroupedByLanguage }.value
@@ -110,7 +123,7 @@ fun SourcesSettingsRoute(
             stringResource(R.string.extension_install_and_enable),
         ),
     )
-    val extensionInstallBehaviors = extensionInstallBehaviorTypes.map { kind ->
+    val extensionInstallBehaviors = extensionInstallBehaviorTypes().map { kind ->
         ExtensionInstallBehaviorItem(
             type = kind.name,
             title = stringResource(kind.installBehaviorTitleResId()),
@@ -153,7 +166,13 @@ fun SourcesSettingsRoute(
         sortOrderOptions = sortOrderOptions,
         incognitoOptions = incognitoOptions,
         extensionInstallPolicyOptions = extensionInstallPolicyOptions,
-        onSourcesSortOrderChange = { settings.sourcesSortOrder = it },
+        onSourcesSortOrderChange = { order ->
+            settings.sourcesSortOrder = order
+            sourceScoreViewModel.onPageOpened()
+            if (order == SourcesSortOrder.RECOMMENDED && !isSourceScoreDownloadEnabled) {
+                showRecommendedPrompt = true
+            }
+        },
         onReorderSourcesClick = {
             if (!loadingOrder) {
                 loadingOrder = true
@@ -224,15 +243,42 @@ fun SourcesSettingsRoute(
         onExtensionInstallPolicyChange = settings::setExtensionInstallPolicy,
         onBatchSetExtensionInstallPolicy = { policy ->
             settings.setAllExtensionInstallPolicies(
-                types = extensionInstallBehaviorTypes.map { it.name },
+                types = extensionInstallBehaviorTypes().map { it.name },
                 policy = policy,
             )
         },
         onSideloadSystemApkUpdatesChange = { settings.isSideloadSystemApkUpdatesEnabled = it },
     )
+    if (showRecommendedPrompt) {
+        AlertDialog(
+            onDismissRequest = { showRecommendedPrompt = false },
+            title = { Text(stringResource(R.string.source_score_recommended_title)) },
+            text = { Text(stringResource(R.string.source_score_recommended_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRecommendedPrompt = false
+                        sourceScoreViewModel.setDownloadEnabled(true)
+                    },
+                ) { Text(stringResource(R.string.source_score_enable)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRecommendedPrompt = false }) {
+                    Text(stringResource(R.string.source_score_keep_local))
+                }
+            },
+        )
+    }
 }
 
-private val extensionInstallBehaviorTypes = listOf(
+/** The extension types whose install behavior can be set, one by one or as a batch. */
+internal fun extensionInstallBehaviorTypes(
+    isPure: Boolean = EditionProfile.isPure,
+): List<UnifiedSourceKind> = allExtensionInstallBehaviorTypes.filter {
+    UnifiedAddRepoDeepLinkParser.isKindAllowed(it, isPure)
+}
+
+private val allExtensionInstallBehaviorTypes = listOf(
     UnifiedSourceKind.LEGADO,
     UnifiedSourceKind.LNREADER,
     UnifiedSourceKind.TVBOX,

@@ -124,7 +124,15 @@ class LibraryBackup(
         output.endSection()
     }
 
-    suspend fun restore(archive: LibraryBackupInput): Int = database.useWriterConnection { connection ->
+    /**
+     * Merges [archive] into the library, all of it or nothing. [keepsLocal] is for one that is not the latest word: what
+     * has no time of its own that would tell which side is newer (works and their tags, bookmarks, source states,
+     * repositories) is only added, and at equal times the row that is here stays.
+     */
+    suspend fun restore(
+        archive: LibraryBackupInput,
+        keepsLocal: Boolean = false,
+    ): Int = database.useWriterConnection { connection ->
         connection.immediateTransaction {
             var restored = 0
             val anchors = hashSetOf<Long>()
@@ -145,7 +153,7 @@ class LibraryBackup(
                 restored++
             }
             archive.rows(BackupSection.CONTENTS, ContentBackup.serializer()) {
-                val resolvedId = saveContent(it, contentIdMap = contentIdMap)
+                val resolvedId = saveContent(it, contentIdMap = contentIdMap, keepsLocal = keepsLocal)
                 anchors += resolvedId
                 restored++
             }
@@ -156,7 +164,10 @@ class LibraryBackup(
                 require(targetMangaId in database.getMangaDao()) { localizeError("备份收藏缺少对应作品") }
                 val remote = candidate.copy(mangaId = targetMangaId, categoryId = category)
                 val local = database.getFavouritesDao().find(remote.mangaId, remote.categoryId)
-                if (local == null || remote.updatedAt >= local.updatedAt) database.getFavouritesDao().upsert(remote)
+                // Not every app version gives a pin a new time, so rows of the same time can differ.
+                val preferRemote = local == null || remote.updatedAt > local.updatedAt ||
+                    (!keepsLocal && remote.updatedAt == local.updatedAt)
+                if (preferRemote) database.getFavouritesDao().upsert(remote)
                 restored++
             }
             suspend fun history(row: HistoryEntity) {
@@ -177,25 +188,27 @@ class LibraryBackup(
                     percent = normalizeBackupPercent(row.percent),
                 )
                 val local = database.getHistoryDao().findIncludingDeleted(remote.mangaId)
-                val preferRemote = local == null ||
-                    remote.updatedAt > local.updatedAt ||
-                    (
-                        remote.updatedAt == local.updatedAt &&
-                            !(
-                                MihonModelRules.isLegacyChapterIdShape(remote.chapterId) &&
-                                    !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
-                                )
+                val preferRemote = when {
+                    local == null -> true
+                    // Only a later reading undoes a deletion. Android before 1.3.14 did not give the deleted row a new
+                    // updatedAt.
+                    local.deletedAt != 0L -> remote.updatedAt > maxOf(local.updatedAt, local.deletedAt)
+                    remote.updatedAt != local.updatedAt -> remote.updatedAt > local.updatedAt
+                    else -> !keepsLocal && !(
+                        MihonModelRules.isLegacyChapterIdShape(remote.chapterId) &&
+                            !MihonModelRules.isLegacyChapterIdShape(local.chapterId)
                         )
+                }
                 if (preferRemote) database.getHistoryDao().upsertSync(remote)
                 restored++
             }
             archive.rows(BackupSection.FAVOURITES, FavouriteBackup.serializer()) {
                 require(it.mangaId == it.manga.id) { localizeError("备份收藏作品编号不一致") }
-                saveContent(it.manga, contentIdMap = contentIdMap); favourite(it.toEntity())
+                saveContent(it.manga, contentIdMap = contentIdMap, keepsLocal = keepsLocal); favourite(it.toEntity())
             }
             archive.rows(BackupSection.HISTORY, HistoryBackup.serializer()) {
                 require(it.mangaId == it.manga.id) { localizeError("备份历史作品编号不一致") }
-                saveContent(it.manga, contentIdMap = contentIdMap); history(it.toEntity())
+                saveContent(it.manga, contentIdMap = contentIdMap, keepsLocal = keepsLocal); history(it.toEntity())
             }
             archive.rows(BackupSection.WORK_FAVOURITES, WorkFavouriteBackup.serializer()) {
                 // Old work state is projected onto its anchor, without restoring the removed entity graph.
@@ -213,6 +226,7 @@ class LibraryBackup(
                     backup.manga,
                     backup.tags.ifEmpty { backup.manga.tags },
                     contentIdMap = contentIdMap,
+                    keepsLocal = keepsLocal,
                 )
                 for (row in backup.bookmarks) {
                     currentCoroutineContext().ensureActive()
@@ -225,6 +239,7 @@ class LibraryBackup(
                     val remappedPageId = if (raw.pageId == raw.chapterId) remappedChapterId else raw.pageId
                     val remote = raw.copy(pageId = remappedPageId, chapterId = remappedChapterId)
                     val local = database.getBookmarksDao().find(remote.mangaId, remote.pageId)
+                    if (local != null && keepsLocal) continue
                     val remoteIsLegacy = MihonModelRules.isLegacyChapterIdShape(remote.chapterId)
                     val localIsLegacy = local != null && MihonModelRules.isLegacyChapterIdShape(local.chapterId)
                     val isRekeyedLegacyMatch = local != null &&
@@ -280,7 +295,9 @@ class LibraryBackup(
                 if (anchor in anchors) statistic(it.toStatsEntity().copy(mangaId = anchor))
             }
             archive.rows(BackupSection.SOURCES, SourceBackup.serializer()) {
-                database.getSourcesDao().upsert(it.toEntity()); restored++
+                if (keepsLocal) database.getSourcesDao().insertIfAbsent(listOf(it.toEntity()))
+                else database.getSourcesDao().upsert(it.toEntity())
+                restored++
             }
             archive.rows(BackupSection.SOURCE_ORIGINS, SourceOriginBackup.serializer()) {
                 require(it.sourceKey.isNotBlank()) { localizeError("备份来源分组无效") }
@@ -290,7 +307,10 @@ class LibraryBackup(
             }
             archive.rows(BackupSection.EXTENSION_REPOS, ExtensionRepoBackup.serializer()) {
                 require(it.baseUrl.isNotBlank()) { localizeError("备份扩展仓库地址无效") }
-                database.getExternalExtensionRepoDao().upsert(it.toEntity()); restored++
+                val repo = it.toEntity()
+                val dao = database.getExternalExtensionRepoDao()
+                if (!keepsLocal || dao.get(repo.type, repo.baseUrl) == null) dao.upsert(repo)
+                restored++
             }
             // Rows of works the archive does not carry are skipped rather than failing the whole merge.
             archive.rows(BackupSection.TRACKS, TrackBackup.serializer()) {
@@ -357,6 +377,7 @@ class LibraryBackup(
         backup: ContentBackup,
         tagBackups: Set<TagBackup> = backup.tags,
         contentIdMap: MutableMap<Long, Long>,
+        keepsLocal: Boolean,
     ): Long {
         val raw = backup.toEntity()
         val mappedId = contentIdMap[raw.id]
@@ -388,7 +409,8 @@ class LibraryBackup(
             require(previous == null || (previous.source == tag.source && previous.key == tag.key)) { localizeError("备份标签编号冲突") }
             tag.copy(isPinned = tag.isPinned || previous?.isPinned == true)
         }
-        database.getTagsDao().upsert(stableTags)
+        if (local != null && keepsLocal) return targetId
+        database.getTagsDao().upsert(if (keepsLocal) stableTags.filter { it.id !in oldTags } else stableTags)
         // The Android wire format has no opaque source data/description/chapters; retain existing details.
         database.getMangaDao().upsert(candidate.copy(description = local?.description, sourceData = local?.sourceData), stableTags)
         return targetId

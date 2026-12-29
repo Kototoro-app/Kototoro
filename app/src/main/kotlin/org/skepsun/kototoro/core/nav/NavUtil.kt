@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.FragmentActivity
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.util.ext.findActivity
 import org.skepsun.kototoro.core.util.ext.isAnimationsEnabled
 import org.skepsun.kototoro.core.util.ext.isOnScreen
@@ -15,7 +16,7 @@ inline val FragmentActivity.router: AppRouter
     get() = AppRouter(this)
 
 fun scaleUpActivityOptionsOf(view: View): Bundle? {
-    if (!view.context.isAnimationsEnabled || !view.isOnScreen()) {
+    if (EditionProfile.isPure || !view.context.isAnimationsEnabled || !view.isOnScreen()) {
         return null
     }
     return ActivityOptions.makeScaleUpAnimation(
@@ -28,6 +29,9 @@ fun scaleUpActivityOptionsOf(view: View): Bundle? {
 }
 
 fun sceneTransitionOptionsOf(view: View): Bundle? {
+    if (EditionProfile.isPure) {
+        return null
+    }
     if (!view.context.isAnimationsEnabled || !view.isOnScreen() || view.transitionName.isNullOrEmpty()) {
         return scaleUpActivityOptionsOf(view)
     }
@@ -36,14 +40,14 @@ fun sceneTransitionOptionsOf(view: View): Bundle? {
 }
 
 fun activityTransitionOptionsOf(activity: FragmentActivity): Bundle? {
-    if (!activity.isAnimationsEnabled) {
+    if (EditionProfile.isPure || !activity.isAnimationsEnabled) {
         return null
     }
     return androidx.core.app.ActivityOptionsCompat.makeSceneTransitionAnimation(activity).toBundle()
 }
 
 fun Activity.applyHorizontalRouteOpenTransition() {
-    if (!isAnimationsEnabled) {
+    if (EditionProfile.isPure || !isAnimationsEnabled) {
         return
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -59,7 +63,7 @@ fun Activity.applyHorizontalRouteOpenTransition() {
 }
 
 fun Activity.applyHorizontalRouteCloseTransition() {
-    if (!isAnimationsEnabled) {
+    if (EditionProfile.isPure || !isAnimationsEnabled) {
         return
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

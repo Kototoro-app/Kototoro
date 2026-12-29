@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.exceptions.resolve.ExceptionResolver
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
@@ -146,6 +147,18 @@ class ScrobblerConfigActivity : BaseComposeActivity() {
     }
 
     private fun showSearchContentKindDialog(item: ScrobblingInfo) {
+        if (EditionProfile.isPure) {
+            pendingBindInfo = item
+            pickContentLauncher.launch(
+                AppRouter.searchIntent(
+                    this,
+                    item.title,
+                    contentKinds = setOf(SearchContentKind.MANGA),
+                    pickMode = true,
+                ),
+            )
+            return
+        }
         pendingDialog = ScrobblerDialogState.SearchContentKind(item)
     }
 

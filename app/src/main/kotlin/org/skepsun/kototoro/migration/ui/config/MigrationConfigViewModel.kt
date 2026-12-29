@@ -18,6 +18,9 @@ import org.skepsun.kototoro.migration.domain.assignFamilies
 import org.skepsun.kototoro.migration.domain.resolveContentFamily
 import org.skepsun.kototoro.migration.domain.sectionOrder
 import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.SourceScoreFeature
+import org.skepsun.kototoro.sourcescore.SourceScoreRanker
 import javax.inject.Inject
 
 data class FamilySources(
@@ -54,6 +57,7 @@ class MigrationConfigViewModel @Inject constructor(
     private val database: org.skepsun.kototoro.core.db.MangaDatabase,
     private val sourcesRepository: ContentSourcesRepository,
     private val settings: MigrationSettings,
+    private val sourceScoreRanker: SourceScoreRanker,
 ) : BaseViewModel() {
 
     private val _state = MutableStateFlow(MigrationConfigState())
@@ -69,8 +73,13 @@ class MigrationConfigViewModel @Inject constructor(
             val originNames = contents.mapTo(LinkedHashSet()) { it.source.name }
             val enabled = sourcesRepository.getEnabledSources()
             val pinned = sourcesRepository.getPinnedSources().mapTo(HashSet()) { it.name }
+            val board = if (SourceScoreFeature.isAvailable) {
+                runCatchingCancellable { sourceScoreRanker.boardIfReady() }.getOrNull()
+            } else {
+                null
+            }
             val migrationDao = database.getMigrationDao()
-            // Sources the user already relies on come first: pinned, then by favourite count.
+            // Sources the user already relies on come first: pinned, then by favourite count, then by score.
             val usage = migrationDao.findLibraryRows().groupingBy { it.source }.eachCount()
             val contentFamilies = assignFamilies(
                 contents.associate {
@@ -79,15 +88,26 @@ class MigrationConfigViewModel @Inject constructor(
             ).values
             val familyCounts = contentFamilies.groupingBy { it }.eachCount()
             val families = familyCounts.keys.sortedBy { it.sectionOrder }.map { family ->
-                val available = enabled
+                val candidates = enabled
                     .filter {
                         (family == ContentTypeFamily.OTHER || it.getContentType().contentFamily() == family) &&
                             it.name !in originNames
                     }
+                val available = candidates
+                    .groupBy { (it.name in pinned) to (usage[it.name] ?: 0) }
+                    .entries
                     .sortedWith(
-                        compareByDescending<ContentSource> { it.name in pinned }
-                            .thenByDescending { usage[it.name] ?: 0 },
+                        compareByDescending<Map.Entry<Pair<Boolean, Int>, List<ContentSource>>> { it.key.first }
+                            .thenByDescending { it.key.second },
                     )
+                    .flatMap { (_, group) ->
+                        val ranks = group.associateWith { source -> board?.let { sourceScoreRanker.rankOf(source, it) } }
+                        if (board == null || ranks.values.none { it != null && it.samples > 0.0 }) {
+                            group
+                        } else {
+                            group.sortedByDescending { ranks.getValue(it)?.rank ?: 0.0 }
+                        }
+                    }
                 val availableNames = available.mapTo(HashSet()) { it.name }
                 val saved = settings.getTargetSourceNames(family)?.filter { it in availableNames }
                 val selected = saved?.takeIf { it.isNotEmpty() } ?: available.map { it.name }

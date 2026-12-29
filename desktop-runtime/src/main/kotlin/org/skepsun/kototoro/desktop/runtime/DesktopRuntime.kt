@@ -11,6 +11,7 @@ import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.source.host.FileSourceImageStore
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
 import java.io.Closeable
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -61,6 +62,8 @@ class DesktopRuntime private constructor(
 
         private suspend fun openOnIo(root: Path): DesktopRuntime {
             val paths = DesktopDataPaths.create(root)
+            // An empty library has nothing of what was merged into the one before. Backups must not be deleted for it.
+            if (!Files.exists(paths.database)) Files.deleteIfExists(paths.webDavSyncState)
             val storage = DesktopDatabase.create(paths.database)
             try {
                 // Room is lazy: validate schema/migrations before publishing a usable runtime or creating image cache.
