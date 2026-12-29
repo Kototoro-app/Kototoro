@@ -1,6 +1,20 @@
 import KototoroShared
 import UIKit
 
+enum OfflineTranslationError: LocalizedError {
+    case notInstalled
+    case runtime(String)
+    case unsupportedLanguage(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notInstalled: String(localized: "离线翻译模型尚未下载")
+        case .runtime(let message): String(localized: "离线模型运行失败：\(message)")
+        case .unsupportedLanguage(let language): String(localized: "所选离线模型不能翻译成\(language)")
+        }
+    }
+}
+
 /// One translation's use of PLaMo, which can be stopped from any thread.
 final class LlamaJob: @unchecked Sendable {
     private let lock = NSLock()
@@ -56,10 +70,12 @@ final class LlamaLanguageModel: @unchecked Sendable {
             self.lock.withLock { self.current }?.interrupt()
             self.queue.async { self.loaded = nil }
         }
-        center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in
-            // While it answers, releasing it would only load it again for the next page.
-            guard let self, self.lock.withLock({ self.current == nil }) else { return }
-            self.queue.async { self.loaded = nil }
+        for name in [UIApplication.didReceiveMemoryWarningNotification, .readerMemoryShortage] {
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                // While it answers, releasing it would only load it again for the next page.
+                guard let self, self.lock.withLock({ self.current == nil }) else { return }
+                self.queue.async { self.loaded = nil }
+            }
         }
     }
 
@@ -69,9 +85,6 @@ final class LlamaLanguageModel: @unchecked Sendable {
             queue.async { self.loaded = nil; continuation.resume() }
         }
     }
-
-    /// Frees the model's memory, after the current answer. Not to be called from the main thread.
-    func releaseAndWait() { queue.sync { loaded = nil } }
 
     /// The continuation of [prompt] by [choice] up to the next tag of PLaMo's format.
     func complete(_ prompt: String, with choice: OfflineTranslationModel, for job: LlamaJob) async throws -> String {
@@ -178,8 +191,8 @@ struct PlamoTranslator: ModelTranslator {
     let choice: OfflineTranslationModel
 
     func translate(_ texts: [String], source: Locale.Language?, target: Locale.Language, kind: AITranslationKind,
-                   terms: AITranslationTerms?, before: [String]) async throws -> [String] {
-        if let languages = choice.languages, let code = target.languageCode?.identifier, !languages.contains(code) {
+                   terms: AITranslationTerms?) async throws -> [String] {
+        if let code = target.languageCode?.identifier, !OfflineTranslationModel.languages.contains(code) {
             throw OfflineTranslationError.unsupportedLanguage(NovelTranslationSettings.title(target))
         }
         let job = LlamaJob()

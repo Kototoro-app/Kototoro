@@ -52,7 +52,7 @@ struct DetailsRatingSection<Comments: View>: View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("评分与评论").font(.title3.weight(.bold))
+                    Text("评分与评论").font(.sectionTitle)
                     Spacer()
                     if community != nil || !bindings.isEmpty {
                         Button("写评价") { showingComposer = true }
@@ -375,7 +375,7 @@ private struct CommunityRatingSummaryRow: View {
                             Text(verbatim: "\(star)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                                 .frame(width: 10)
                             ProgressView(value: Double(counts[star - 1]), total: Double(total))
-                                .tint(.orange)
+                                .tint(Color.secondary)
                         }
                     }
                 }
@@ -393,8 +393,8 @@ private struct CommunityRatingSummaryRow: View {
     }
 }
 
-/// Five stars filled to `value` out of five, halves included: the filled part in orange, the rest in a quiet gray, as
-/// the system draws ratings.
+/// Five stars filled to `value` out of five, halves included: the filled part in the text's colour, the rest in a
+/// quiet gray.
 struct CommunityStars: View {
     let value: Double
     var size: CGFloat = 12
@@ -408,7 +408,7 @@ struct CommunityStars: View {
                     if fill >= 0.25 {
                         // Half a star is the leading half of a filled one, so no outline sits on the gray star.
                         let shown = fill >= 0.75 ? 1.0 : 0.5
-                        Image(systemName: "star.fill").foregroundStyle(.orange)
+                        Image(systemName: "star.fill").foregroundStyle(.primary)
                             .mask(alignment: .leading) {
                                 GeometryReader { proxy in Rectangle().frame(width: proxy.size.width * shown) }
                             }

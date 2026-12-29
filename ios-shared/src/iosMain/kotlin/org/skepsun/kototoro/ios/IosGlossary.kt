@@ -109,14 +109,13 @@ class IosGlossary internal constructor(library: IosLibrary) {
         lines: List<IosReviewLine>,
         incognito: Boolean,
         pure: Boolean,
-        gemmaReady: Boolean,
     ): IosNameReview {
         val key = content.key
         val dao = database.getTranslationDictionaryDao()
-        val row = if (incognito || pure || !gemmaReady) null else dao.get(key)
+        val row = if (incognito || pure) null else dao.get(key)
         return IosNameReview(
             revision, BookDictionary(key, row?.pairs().orEmpty(), row?.updatedAt ?: 0),
-            source, target, lines, incognito, pure, gemmaReady,
+            source, target, lines, incognito, pure,
             database.invalidationTracker.createFlow("translation_dictionaries"),
         ) { dao.get(key) == row }
     }

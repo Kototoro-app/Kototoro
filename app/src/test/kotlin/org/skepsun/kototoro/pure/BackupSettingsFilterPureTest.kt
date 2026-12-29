@@ -136,6 +136,14 @@ class BackupSettingsFilterPureTest {
             AppSettings.KEY_PROXY_PASSWORD,
             AppSettings.KEY_TRACKER_WEBHOOK_URL,
             AppSettings.KEY_AVAILABLE_SOURCES,
+            // Source scores belong to the device
+            AppSettings.KEY_SOURCE_SCORE_DOWNLOAD,
+            AppSettings.KEY_SOURCE_SCORE_ADULT,
+            AppSettings.KEY_SOURCE_SCORE_REGION,
+            AppSettings.KEY_SOURCE_SCORE_SYNC_STATE,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE,
+            AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE,
         )
 
         droppedKeys.forEach { key ->
@@ -155,5 +163,12 @@ class BackupSettingsFilterPureTest {
         assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_APP_PASSWORD, isPure = false))
         assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_TRACKER_WEBHOOK_URL, isPure = false))
         assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_AVAILABLE_SOURCES, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_ADULT, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_REGION, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_SYNC_STATE, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_UPLOAD, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_UPLOAD_SINCE, isPure = false))
+        assertFalse(BackupSettingsFilter.isRestorableKey(AppSettings.KEY_SOURCE_SCORE_UPLOAD_STATE, isPure = false))
     }
 }

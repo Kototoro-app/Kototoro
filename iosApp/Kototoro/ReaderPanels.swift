@@ -281,7 +281,7 @@ struct ReaderChapterPanel: View {
             }
             .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .background(current ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(Color.clear),
-                        in: .rect(cornerRadius: 12, style: .continuous))
+                        in: .rect(cornerRadius: AppShape.cover, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -303,7 +303,7 @@ struct ReaderChapterPanel: View {
         }
         .buttonStyle(.plain)
         .background(chapter.id == model.chapter.id ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.quaternary.opacity(0.5)),
-                    in: .rect(cornerRadius: 12))
+                    in: .rect(cornerRadius: AppShape.cover))
         .id(chapter.id)
         .accessibilityIdentifier("reader.chapter.\(chapter.id)")
     }
@@ -555,12 +555,12 @@ struct ReaderMorePanel: View {
             Button(savedDefault ? "已设为全局默认" : "将当前设置设为全局默认") {
                 settings.saveAsDefault(); savedDefault = true
             }
-            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .buttonStyle(.bordered).frame(maxWidth: .infinity)
             // Drops this work's own settings; the global default is left as it is.
             Button("恢复默认") {
                 settings.resetToDefault(); savedDefault = false
             }
-            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .buttonStyle(.bordered).frame(maxWidth: .infinity)
             .accessibilityIdentifier("reader.settings.resetDefault")
             Text("其他设置自动保存在本作品。").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
         }
@@ -593,7 +593,7 @@ struct PanelSearchField: View {
             }
         }
         .padding(.horizontal, 10).frame(minHeight: 36)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 10, style: .continuous))
+        .background(.fill.tertiary, in: .rect(cornerRadius: AppShape.cover, style: .continuous))
     }
 }
 
@@ -623,7 +623,7 @@ struct PanelGroup<Content: View>: View {
                     }
                 }
             }
-            .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
+            .background(.fill.quaternary, in: .rect(cornerRadius: AppShape.card, style: .continuous))
             if let footer {
                 Text(footer).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
@@ -670,8 +670,8 @@ struct PanelToggleTile: View {
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
             .foregroundStyle(isOn ? Color.white : Color.primary)
             .background(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.fill.tertiary),
-                        in: .rect(cornerRadius: 16, style: .continuous))
-            .contentShape(.rect(cornerRadius: 16))
+                        in: .rect(cornerRadius: AppShape.card, style: .continuous))
+            .contentShape(.rect(cornerRadius: AppShape.card))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

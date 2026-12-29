@@ -130,7 +130,7 @@ struct RecordsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AppSpacing.item) {
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
                     ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal)
                 }
@@ -156,18 +156,14 @@ struct RecordsPage: View {
                             .padding(.horizontal)
                     }
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(TimelineFilter.allCases, id: \.self) { filter in
-                                filterChip(filter)
-                            }
+                FilterBar {
+                    ForEach(TimelineFilter.allCases, id: \.self) { filter in
+                        FilterChip(filter.title, selected: timelineFilter == filter) {
+                            withAnimation(.snappy) { timelineFilter = filter }
                         }
-                        .padding(.horizontal)
-                        .padding(.vertical, 2)
+                        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
                     }
                 }
-                .scrollClipDisabled()
                 // VoiceOver hears the chips as one group of record types, each marked when selected.
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("记录类型")
@@ -270,21 +266,6 @@ struct RecordsPage: View {
         .sensoryFeedback(.selection, trigger: range)
     }
 
-    @ViewBuilder
-    private func filterChip(_ filter: TimelineFilter) -> some View {
-        let selected = timelineFilter == filter
-        let button = Button { withAnimation(.snappy) { timelineFilter = filter } } label: {
-            Text(filter.title).lineLimit(1)
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("timeline.filter.\(filter.rawValue)")
-        if selected {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button.buttonStyle(.glass)
-        }
-    }
-
     /// A page this filter leads to, shown above its timeline.
     private func entryCard(_ title: LocalizedStringKey, symbol: String, detail: LocalizedStringKey) -> some View {
         HStack {
@@ -297,7 +278,8 @@ struct RecordsPage: View {
         }
         .font(.subheadline)
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
     }
 
     @ViewBuilder
@@ -314,7 +296,7 @@ struct RecordsPage: View {
                         Text("其他内容类型里还有下载记录。")
                     } actions: {
                         Button("显示全部类型") { pageKind = "" }
-                            .buttonStyle(.glass).accessibilityIdentifier("records.downloads.showAllKinds")
+                            .buttonStyle(.bordered).accessibilityIdentifier("records.downloads.showAllKinds")
                     }
                 }
             } else {
@@ -387,7 +369,8 @@ private struct RecordsOverview: View {
             }
         }
         .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card))
         .accessibilityIdentifier("records.overview")
     }
 
@@ -676,8 +659,8 @@ private struct RecordsTimeline: View {
                         HStack(spacing: 12) {
                             CoverImage(runtime: runtime, content: item.content)
                                 .frame(width: 32, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                .detailsZoomSource(cornerRadius: 4)
+                                .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail, style: .continuous))
+                                .detailsZoomSource(cornerRadius: AppShape.thumbnail)
                                 .accessibilityHidden(true)
                             Text("打开作品")
                         }
@@ -794,8 +777,8 @@ private struct RecordsTimeline: View {
                                 ForEach(Array(covers.enumerated()), id: \.element.id) { index, item in
                                     CoverImage(runtime: runtime, content: item.content)
                                         .frame(width: 20, height: 30)
-                                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .clipShape(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous)
                                             .stroke(Color(uiColor: .systemGroupedBackground), lineWidth: 1))
                                         .offset(x: CGFloat(index) * 8)
                                         .zIndex(Double(covers.count - index))
@@ -836,14 +819,14 @@ private struct RecordsTimeline: View {
         } label: {
             let cover = CoverImage(runtime: runtime, content: item.content)
                 .frame(width: 32, height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .detailsZoomSource(cornerRadius: 4)
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail, style: .continuous))
+                .detailsZoomSource(cornerRadius: AppShape.thumbnail)
                 .environment(\.detailsZoom, zoom(item.id))
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 8) {
                 if alignment == .leading { cover }
                 VStack(alignment: alignment, spacing: 2) {
-                    let unseen = item.event.map { $0.isUpdate && $0.isUnseen && !seenEvents.contains($0.id) } ?? false
+                    let unseen = isUnseen(item)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if unseen {
                             Circle().fill(.red).frame(width: 6, height: 6)
@@ -861,8 +844,8 @@ private struct RecordsTimeline: View {
                                 .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
                         }
                     } else if let count = item.downloadCount {
-                        Label("下载 \(count) 章", systemImage: "arrow.down.circle")
-                            .font(.caption).foregroundStyle(.tint).lineLimit(1)
+                        Label("下载 \(count) 章", systemImage: ChapterOfflineMark.downloaded.icon)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else if let event = item.event {
                         if event.isUpdate {
                             updateSummary(event).font(.caption).lineLimit(2)
@@ -886,7 +869,8 @@ private struct RecordsTimeline: View {
             .padding(item.isUpdate ? 0 : 8)
             .background {
                 if !item.isUpdate {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
                 }
             }
             .contentShape(Rectangle())
@@ -928,13 +912,18 @@ private struct RecordsTimeline: View {
         return alignment == .leading ? .leading : .trailing
     }
 
-    /// The item's stop on the axis, coloured by what kind of record it is.
+    /// The item's stop on the axis: an update still to be seen is red like every count of new chapters, reading takes
+    /// the accent, and what asks nothing of the reader stays gray.
     private func axisNode(for item: TimelineItem) -> some View {
-        let color: Color = item.bookmark != nil ? .yellow : item.downloadCount != nil ? .green
-            : item.isUpdate ? .orange : .accentColor
+        let color: Color = item.bookmark != nil ? .yellow : item.downloadCount != nil ? .secondary
+            : item.isUpdate ? (isUnseen(item) ? .red : .secondary) : .accentColor
         return Circle().fill(color).frame(width: 7, height: 7)
             .padding(1.5).background(Circle().fill(Color(uiColor: .systemGroupedBackground)))
             .accessibilityHidden(true)
+    }
+
+    private func isUnseen(_ item: TimelineItem) -> Bool {
+        item.event.map { $0.isUpdate && $0.isUnseen && !seenEvents.contains($0.id) } ?? false
     }
 
     /// Opening an update acknowledges it, so its unseen dot goes away.
@@ -951,7 +940,7 @@ private struct RecordsTimeline: View {
     /// The update's new chapters and what is still unread, on one line.
     private func updateSummary(_ event: IosTimelineEvent) -> Text {
         let added = Text(event.count < 0 ? String(localized: "有章节更新") : String(localized: "新增 \(event.count) 章节"))
-            .foregroundStyle(.orange)
+            .fontWeight(.medium).foregroundStyle(.primary)
         guard event.pendingCount >= 0 else { return added }
         let pending = Text(event.pendingCount == 0 ? String(localized: "已读完")
                            : String(localized: "待读 \(event.pendingCount) 章")).foregroundStyle(.secondary)
@@ -1026,7 +1015,8 @@ private struct UpdateCheckStatus: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("updates.status")
     }

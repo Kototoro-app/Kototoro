@@ -67,13 +67,13 @@ struct BrowseSourceShortcuts: View {
                 }
                 .font(.footnote.weight(.medium))
                 .buttonStyle(.plain)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
             } else if !inventory.hasOnlineSource && !model.isLoading && model.error == nil && model.extensionError == nil {
                 NavigationLink(value: SourceCatalogRoute.market) {
                     Label("插件市场", systemImage: "shippingbox")
                         .font(.subheadline.weight(.medium)).frame(minHeight: 44)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
                 .accessibilityIdentifier("browse.market")
             }
         }
@@ -159,6 +159,8 @@ struct BrowseHomeView: View {
     @State private var accountSheetSite: AccountSheetTarget?
     @State private var showingBangumiConnection = false
     @State private var topInset: CGFloat = 0
+    /// Where each lead's text starts; the artwork is veiled from there.
+    @State private var heroTextTops: [String: CGFloat] = [:]
     @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 300
 
     /// Bumped by every change to the loaded works (rails, trends, releases, personal picks), so the values derived
@@ -585,19 +587,21 @@ struct BrowseHomeView: View {
         let artworkPool = derivations.pool(key) { loadedArtworkPool(leading: items) }
         ScrollView {
             if showsLocal {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: AppSpacing.section) {
                     if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
-                        ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
+                        ContentKindPicker(selection: $pageKind, available: availableKinds)
+                            .padding(.horizontal, AppSpacing.page)
                     }
                     LocalHomeView(kind: kind, topInset: topInset, admits: admits)
                 }
             } else {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: AppSpacing.section) {
                 if let lead {
                     heroPager(items, current: lead)
                 }
                 if !spacesEnabled && ContentKindPicker.isShown(availableKinds) {
-                    ContentKindPicker(selection: $pageKind, available: availableKinds).padding(.horizontal, 16)
+                    ContentKindPicker(selection: $pageKind, available: availableKinds)
+                        .padding(.horizontal, AppSpacing.page)
                 }
                 if kind == nil {
                     Picker("内容类型", selection: Binding(get: { siteKind }, set: { preferences.selectAllKind($0) })) {
@@ -606,7 +610,7 @@ struct BrowseHomeView: View {
                         Text("小说").tag("NOVEL")
                     }
                     .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .accessibilityIdentifier("browse.tracking.kind")
                 }
                 if selectedSite?.id == 9 && siteKind == "VIDEO" {
@@ -615,7 +619,7 @@ struct BrowseHomeView: View {
                         Text("动画").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .frame(maxWidth: 360, alignment: .leading)
                     .accessibilityIdentifier("browse.tmdb.mode")
                 }
@@ -761,6 +765,7 @@ struct BrowseHomeView: View {
                 .accessibilityIdentifier("browse.hero.pages")
             }
         }
+        .heroSpace()
         .background(alignment: .top) { heroArtwork(current) }
     }
 
@@ -796,7 +801,7 @@ struct BrowseHomeView: View {
             Image(systemName: "chevron.right").font(.caption2.weight(.bold))
         }
         .font(.caption.weight(.bold))
-        .foregroundStyle(.tint)
+        .foregroundStyle(.primary)
         if let targetSection = heroTargetSection(for: item) {
             NavigationLink {
                 TrackingDiscoveryView(
@@ -868,21 +873,13 @@ struct BrowseHomeView: View {
             } facts: {
                 if let score = item.score, item.scoreMax > 0 {
                     let value = String(format: "%.1f", score.floatValue / item.scoreMax * 10)
-                    HStack(spacing: 3) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                        Text(verbatim: value)
-                            .font(.caption.weight(.bold).monospacedDigit())
-                    }
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .fixedSize()
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(String(localized: "评分 \(value)"))
+                    StarScore(value: value)
+                        .font(.caption.weight(.medium))
+                        .fixedSize()
                 }
                 if let year = item.year {
                     Text(verbatim: String(year.intValue))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .fixedSize()
                 }
             } page: {
@@ -891,13 +888,13 @@ struct BrowseHomeView: View {
                         .accessibilityIdentifier(isCurrent ? "browse.hero.position" : "browse.hero.position.\(index)")
                 }
             }
+            .onHeroTextTop { heroTextTops[item.key] = $0 }
             if let date = releaseDateLabel(item) {
                 Text(siteKind == "VIDEO" ? "\(date) 播出 / 上映" : "\(date) 发售")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.caption.weight(.medium))
                     .accessibilityIdentifier("browse.hero.releaseDate")
             }
-            HeroTitleRow(wide: sizeClass == .regular) { showsQuote in
+            HeroTitleRow { showsQuote in
                 VStack(alignment: .leading, spacing: 4) {
                     TrackingTitleLogo(
                         urlString: item.logoUrl ?? sup?.logoUrl,
@@ -907,7 +904,7 @@ struct BrowseHomeView: View {
                     ) {
                         Text(item.title)
                             .font(.largeTitle.weight(.bold))
-                            .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                            .lineLimit(4)
                             .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
                     }
                     // Artwork and text stand for the same thing: the work's name.
@@ -916,14 +913,14 @@ struct BrowseHomeView: View {
                     if !item.tags.isEmpty {
                         Text(item.tags.prefix(3).joined(separator: " · "))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(1)
                             .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
                     }
                     if showsQuote, let quote {
                         Text(verbatim: quote)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary.opacity(0.75))
                             .lineLimit(2)
                             .frame(minWidth: 0, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
                     }
@@ -945,12 +942,12 @@ struct BrowseHomeView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
                 .accessibilityLabel(String(localized: "查看《\(item.title)》详情"))
                 .accessibilityIdentifier(isCurrent ? "browse.hero.details" : "browse.hero.details.\(item.key)")
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppSpacing.page)
         .frame(maxWidth: .infinity, minHeight: heroHeight, alignment: .bottomLeading)
         .contentShape(Rectangle())
     }
@@ -971,12 +968,7 @@ struct BrowseHomeView: View {
         .frame(height: heroHeight + topInset)
         .frame(maxWidth: .infinity)
         .clipped()
-        .overlay {
-            LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.7), .clear],
-                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
-        }
-        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
-                             startPoint: .top, endPoint: .bottom))
+        .heroArtworkVeil(topInset: topInset, heroHeight: heroHeight, textTop: heroTextTops[item.key])
         .offset(y: -topInset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -1035,20 +1027,20 @@ struct BrowseHomeView: View {
                 ProgressView()
                 Text("正在读取源…").font(.footnote).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
         } else if let error = model.error {
             HStack(alignment: .firstTextBaseline) {
                 Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
                 Spacer()
                 Button("重试") { Task { await model.load() } }.font(.footnote)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             .accessibilityIdentifier("browse.sourcesError")
         } else if model.sources.isEmpty {
             NavigationLink { RepositoriesView(addKind: NativeSourceTransport.isAvailable ? nil : "TVBOX") } label: {
                 Label("还没有来源 · 添加来源", systemImage: "safari").font(.footnote)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             .accessibilityIdentifier("browse.addSource")
         }
     }
@@ -1066,7 +1058,7 @@ struct BrowseHomeView: View {
                 }
                 .font(.footnote)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             .accessibilityIdentifier("browse.releasesError")
         }
     }
@@ -1151,7 +1143,7 @@ struct BrowseHomeView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .accessibilityIdentifier("browse.site.note.\(section.id)")
             }
             if section.isSchedule {
@@ -1161,12 +1153,12 @@ struct BrowseHomeView: View {
                         Text("剧集").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .frame(maxWidth: 360, alignment: .leading)
                     .accessibilityIdentifier("browse.schedule.kind")
                 }
                 ScheduleStrip(today: today, offset: $dayOffset)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
             }
             let releaseDates = Array(Set(items.compactMap(\.releaseDate))).sorted(by: >)
             let showReleaseDates = !section.isSchedule && releaseDates.count > 1
@@ -1192,13 +1184,13 @@ struct BrowseHomeView: View {
                     Spacer()
                     Button("重试") { Task { await loadRail(request, force: true) } }.font(.footnote)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
             } else if visibleItems.isEmpty {
-                Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                Text("此分区暂无作品").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, AppSpacing.page)
             } else if style == .coverWall {
                 CompactCoverWall(items: Array(visibleItems.prefix(8)), columns: sizeClass == .regular ? 6 : 4,
                                  zoom: RailZoom(section: section.id, namespace: zoomNamespace), onPreview: onPreview)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(section.title)
             } else if style == .featuredMix {
@@ -1220,7 +1212,7 @@ struct BrowseHomeView: View {
                         }
                     }
                     .scrollTargetLayout()
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     .padding(.vertical, 4)
                 }
                 .scrollTargetBehavior(.viewAligned)
@@ -1451,7 +1443,7 @@ struct BrowseHomeView: View {
                                           option: option.value)
                 }
             )
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(section.title)
         }
@@ -1476,11 +1468,8 @@ struct HeroPageBadge: View {
 
     var body: some View {
         Text(verbatim: "\(index + 1)/\(count)")
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(.caption.weight(.medium).monospacedDigit())
             .fixedSize()
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(.ultraThinMaterial, in: .capsule)
             .accessibilityLabel(String(localized: "第 \(index + 1) 页，共 \(count) 页"))
     }
 }
@@ -1555,7 +1544,7 @@ private struct ReleaseDateStrip: View {
                     chip(title: label, value: value)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
         }
     }
 
@@ -1598,7 +1587,9 @@ private struct ScheduleStrip: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
-                        if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary) }
+                        if selected {
+                            RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous).fill(.primary)
+                        }
                     }
                     .contentShape(Rectangle())
                 }
@@ -1665,10 +1656,11 @@ private struct FeaturedMixRail: View {
         if typeSize.isAccessibilitySize {
             // Titles sit under the covers, so the fixed two-row grid gives way to one row of equal cards.
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     ForEach(items, id: \.key) { item in
                         Button { onPreview(item, zoom(item)) } label: {
-                            ImmersiveTrackingPoster(item: item, size: CGSize(width: 160, height: 240), cornerRadius: 12,
+                            ImmersiveTrackingPoster(item: item, size: CGSize(width: 160, height: 240),
+                                                    cornerRadius: AppShape.cover,
                                                     titleFont: .caption.weight(.semibold), showsSubtitle: true,
                                                     compactBadge: false)
                                 .environment(\.detailsZoom, zoom(item))
@@ -1677,7 +1669,7 @@ private struct FeaturedMixRail: View {
                         .accessibilityIdentifier("\(identifierPrefix).\(item.remoteId)")
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
                 .padding(.vertical, 4)
             }
         } else {
@@ -1701,7 +1693,7 @@ private struct FeaturedMixRail: View {
                         ImmersiveTrackingPoster(
                             item: first,
                             size: CGSize(width: largeWidth, height: totalHeight),
-                            cornerRadius: 12,
+                            cornerRadius: AppShape.cover,
                             titleFont: .subheadline.weight(.bold),
                             showsSubtitle: true,
                             compactBadge: false
@@ -1718,7 +1710,7 @@ private struct FeaturedMixRail: View {
                                 ImmersiveTrackingPoster(
                                     item: item,
                                     size: CGSize(width: smallWidth, height: smallHeight),
-                                    cornerRadius: 9,
+                                    cornerRadius: AppShape.cover,
                                     titleFont: .caption2.weight(.semibold),
                                     showsSubtitle: false,
                                     compactBadge: true
@@ -1731,7 +1723,7 @@ private struct FeaturedMixRail: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, AppSpacing.page)
             .padding(.vertical, 4)
         }
     }
@@ -1822,18 +1814,12 @@ private struct ImmersiveTrackingPoster: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             if overlaid, let formattedScore {
-                HStack(spacing: 2) {
-                    Image(systemName: "star.fill")
-                        .font(.caption2.weight(.bold))
-                        .imageScale(.small)
-                        .foregroundStyle(.yellow)
-                    Text(verbatim: formattedScore)
-                        .font((compactBadge ? Font.caption2.weight(.bold) : Font.caption.weight(.bold)).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
+                StarScore(value: formattedScore, spacing: 2)
+                    .font((compactBadge ? Font.caption2 : Font.caption).weight(.bold))
+                    .foregroundStyle(.white)
                 .padding(.horizontal, compactBadge ? 5 : 7)
                 .padding(.vertical, compactBadge ? 2 : 3)
-                .background(.black.opacity(0.58), in: .capsule)
+                .background(CoverMark.neutral, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .padding(compactBadge ? 5 : 7)
                 .allowsHitTesting(false)
@@ -1870,7 +1856,7 @@ private struct CompactCoverWall: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         let below = typeSize.isAccessibilitySize
         LazyVGrid(columns: gridColumns, spacing: 6) {
             ForEach(items, id: \.key) { item in
@@ -1904,19 +1890,13 @@ private struct CompactCoverWall: View {
                             }
                             .overlay(alignment: .topTrailing) {
                                 if !below, let score {
-                                    HStack(spacing: 1.5) {
-                                        Image(systemName: "star.fill")
-                                            .font(.caption2.weight(.bold))
-                                            .imageScale(.small)
-                                            .foregroundStyle(.yellow)
-                                        Text(verbatim: score)
-                                            .font(.caption2.weight(.bold).monospacedDigit())
-                                            .foregroundStyle(.white)
-                                    }
-                                    .padding(.horizontal, 4.5)
-                                    .padding(.vertical, 2)
-                                    .background(.black.opacity(0.58), in: .capsule)
-                                    .padding(4)
+                                    StarScore(value: score, spacing: 2)
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4.5)
+                                        .padding(.vertical, 2)
+                                        .background(CoverMark.neutral, in: .capsule)
+                                        .padding(4)
                                 }
                             }
                             .clipShape(shape)
@@ -1925,8 +1905,8 @@ private struct CompactCoverWall: View {
                                 shape.fill(Color(uiColor: .secondarySystemBackground))
                                     .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                             }
-                            .coverHover(cornerRadius: 8)
-                            .detailsZoomSource(cornerRadius: 8)
+                            .coverHover(cornerRadius: AppShape.cover)
+                            .detailsZoomSource(cornerRadius: AppShape.cover)
                         if below { PosterCaption(title: item.title, score: score) }
                     }
                     .environment(\.detailsZoom, zoom(item))
@@ -1986,7 +1966,7 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         LazyVGrid(columns: gridColumns, spacing: 8) {
             ForEach(Array(options.enumerated()), id: \.element.value) { index, option in
                 let mosaic = covers(for: option, index: index)
@@ -2023,7 +2003,7 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
                     .clipShape(shape)
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .shadow(color: .black.opacity(0.1), radius: 2.5, y: 1)
-                    .coverHover(cornerRadius: 10)
+                    .coverHover(cornerRadius: AppShape.cover)
                     if typeSize.isAccessibilitySize {
                         Text(option.title).font(.caption.weight(.bold)).multilineTextAlignment(.leading)
                     }
@@ -2049,7 +2029,7 @@ private struct GenreCoverMosaicGrid<Destination: View>: View {
                     Rectangle().fill(.quaternary)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
     }
 }
 
@@ -2172,11 +2152,6 @@ private struct ImmersiveTrackingCard: View {
         }
     }
 
-    private var cornerRadius: CGFloat {
-        if isFeatured { return 14 }
-        return style == .movieWide ? 12 : 10
-    }
-
     private var isPortrait: Bool { cardSize.width < cardSize.height }
 
     private var formattedScore: String? {
@@ -2210,7 +2185,7 @@ private struct ImmersiveTrackingCard: View {
 
     private func card(overlaid: Bool) -> some View {
         let size = cardSize
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         return ZStack(alignment: .bottomLeading) {
             TrackingCoverImage(urlString: item.coverUrl, maxPixelSize: isFeatured || style == .movieWide ? 800 : 600) {
                 Rectangle().fill(.quaternary)
@@ -2258,18 +2233,12 @@ private struct ImmersiveTrackingCard: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             if overlaid, let formattedScore {
-                HStack(spacing: 2.5) {
-                    Image(systemName: "star.fill")
-                        .font(.caption2.weight(.bold))
-                        .imageScale(.small)
-                        .foregroundStyle(.yellow)
-                    Text(verbatim: formattedScore)
-                        .font((isFeatured ? Font.caption.weight(.bold) : Font.caption2.weight(.bold)).monospacedDigit())
-                        .foregroundStyle(.white)
-                }
+                StarScore(value: formattedScore, spacing: 2)
+                    .font((isFeatured ? Font.caption : Font.caption2).weight(.bold))
+                    .foregroundStyle(.white)
                 .padding(.horizontal, isFeatured ? 7 : 6)
                 .padding(.vertical, 3)
-                .background(.black.opacity(0.58), in: .capsule)
+                .background(CoverMark.neutral, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .padding(isFeatured ? 8 : 6)
                 .allowsHitTesting(false)
@@ -2281,8 +2250,8 @@ private struct ImmersiveTrackingCard: View {
             shape.fill(Color(uiColor: .secondarySystemBackground))
                 .shadow(color: .black.opacity(0.14), radius: isFeatured ? 6 : 3, y: isFeatured ? 3 : 1.5)
         }
-        .coverHover(cornerRadius: cornerRadius)
-        .detailsZoomSource(cornerRadius: cornerRadius)
+        .coverHover(cornerRadius: AppShape.cover)
+        .detailsZoomSource(cornerRadius: AppShape.cover)
     }
 }
 
@@ -2315,15 +2284,15 @@ private struct TrackingPersonalRecommendationsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AppSpacing.item) {
                 Text(caption)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                 if accounts.accounts[site.id] == nil {
                     ContentUnavailableView("请先连接账号", systemImage: "person.crop.circle.badge.exclamationmark",
                                            description: Text("登录 \(site.title) 后即可查看专属推荐。"))
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, AppSpacing.page)
                 } else if items.isEmpty && loading {
                     ProgressView("正在读取…")
                         .frame(maxWidth: .infinity, minHeight: 160)
@@ -2334,15 +2303,16 @@ private struct TrackingPersonalRecommendationsView: View {
                             .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity, minHeight: 160)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                 } else if items.isEmpty {
                     ContentUnavailableView("暂无专属推荐", systemImage: "sparkles",
                                            description: Text("在 \(site.title) 记录更多作品或评分后，这里会为你生成推荐。"))
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, AppSpacing.page)
                 } else {
                     let size = CGSize(width: posterWidth, height: posterWidth * 1.5)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 10, alignment: .top)],
-                              spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: AppSpacing.item,
+                                                 alignment: .top)],
+                              spacing: AppSpacing.item) {
                         ForEach(items, id: \.key) { item in
                             Button {
                                 if let tracking = library.library?.tracking {
@@ -2352,7 +2322,7 @@ private struct TrackingPersonalRecommendationsView: View {
                                 ImmersiveTrackingPoster(
                                     item: item,
                                     size: size,
-                                    cornerRadius: 10,
+                                    cornerRadius: AppShape.cover,
                                     titleFont: .caption.weight(.semibold),
                                     showsSubtitle: false,
                                     compactBadge: true
@@ -2363,7 +2333,7 @@ private struct TrackingPersonalRecommendationsView: View {
                             .accessibilityIdentifier("tracking.preview.\(item.remoteId)")
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, AppSpacing.page)
                     if loading {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
                     } else if let error {

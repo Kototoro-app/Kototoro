@@ -281,7 +281,7 @@ private fun rememberMainResumeCoverRequest(content: Content?): ImageRequest? {
                 .size(MainResumeCoverRequestSize)
                 .memoryCacheKey(cacheKey)
                 .diskCacheKey(cacheKey)
-                .crossfade(true)
+                .crossfade(!EditionProfile.isPure)
                 .mangaExtra(content)
                 .build()
         }
@@ -595,7 +595,8 @@ fun KototoroApp(
     // No transition runs during the curtain (the v2 shell suppresses its own
     // enter/exit via suppressNavigationTransitions), so there is nothing to
     // double-animate -- only reduced-visual-effects should disable heroes.
-    val effectiveSharedElementTransitionsEnabled = !isReducedVisualEffectsEnabled && glassMotion?.reduced != true
+    val effectiveSharedElementTransitionsEnabled =
+        !EditionProfile.isPure && !isReducedVisualEffectsEnabled && glassMotion?.reduced != true
     val spaceMotionMode = if (suppressSpaceContentMotion) {
         SpaceMotionMode.DISABLED
     } else {
@@ -1033,7 +1034,9 @@ fun KototoroApp(
                 if (!isDetailsChromeTransitionPending) {
                     return@LaunchedEffect
                 }
-                delay(MainNavigationMotion.ChromeEnterExitDelayMillis)
+                if (!EditionProfile.isPure) {
+                    delay(MainNavigationMotion.ChromeEnterExitDelayMillis)
+                }
                 chromeState.setDetailsChromeTransitionPending(false)
             }
             !shouldShowChrome -> {
@@ -1041,11 +1044,16 @@ fun KototoroApp(
                 clearChromeTransitionFlags()
             }
             shouldDelayChromeRestoreFromDetails -> {
-                // Wait until the details pop animation settles before restoring the main chrome.
-                restoreChromeAfterDetailsDelay(
-                    setChromeVisible = { isChromeVisible = it },
-                    clearChromeTransitionFlags = ::clearChromeTransitionFlags,
-                )
+                if (EditionProfile.isPure) {
+                    isChromeVisible = true
+                    clearChromeTransitionFlags()
+                } else {
+                    // Wait until the details pop animation settles before restoring the main chrome.
+                    restoreChromeAfterDetailsDelay(
+                        setChromeVisible = { isChromeVisible = it },
+                        clearChromeTransitionFlags = ::clearChromeTransitionFlags,
+                    )
+                }
             }
             else -> {
                 isChromeVisible = true
@@ -1069,7 +1077,7 @@ fun KototoroApp(
         lastHeroTransitionStartedAtMs,
         glassDetailsActive,
     ) {
-        if (glassDetailsActive) {
+        if (EditionProfile.isPure || glassDetailsActive) {
             value = false
             return@produceState
         }
@@ -1199,14 +1207,14 @@ fun KototoroApp(
     }
     val animatedChromeAlpha by animateFloatAsState(
         targetValue = effectiveChromeAlphaTarget,
-        animationSpec = if (suppressSpaceContentMotion || glassOriginChromeActive) {
+        animationSpec = if (EditionProfile.isPure || suppressSpaceContentMotion || glassOriginChromeActive) {
             snap()
         } else {
             tween(durationMillis = MainNavigationMotion.ChromeAlphaMillis)
         },
         label = "chrome_alpha",
     )
-    val chromeAlpha = if (suppressSpaceContentMotion || glassOriginChromeActive) effectiveChromeAlphaTarget else animatedChromeAlpha
+    val chromeAlpha = if (EditionProfile.isPure || suppressSpaceContentMotion || glassOriginChromeActive) effectiveChromeAlphaTarget else animatedChromeAlpha
     val isHomeRoute = chromeTopLevelKey == HomeNavKey
     val isFavoritesRoute = chromeTopLevelKey == FavoritesNavKey
     val fallbackFavoritesSortOrders = if (isFavoritesRoute) ListSortOrder.FAVORITES.sortedByOrdinal() else emptyList()
@@ -2916,7 +2924,9 @@ private fun KototoroAppChromeEffects(
             }
             else -> {
                 canMeasureMainSpaceSwitcherFab = false
-                delay(MainNavigationMotion.DetailsRouteSlideMillis.toLong())
+                if (!EditionProfile.isPure) {
+                    delay(MainNavigationMotion.DetailsRouteSlideMillis.toLong())
+                }
                 mainSpaceSwitcherFabMeasurementSpaceId = navigationSpaceId
                 canMeasureMainSpaceSwitcherFab = true
             }

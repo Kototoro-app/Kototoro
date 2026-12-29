@@ -167,7 +167,7 @@ struct LibraryDuplicatesView: View {
                 if let runtime = sources.runtime {
                     CoverImage(runtime: runtime, content: entry.content)
                         .frame(width: 44, height: 66)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: AppShape.thumbnail))
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.content.title).foregroundStyle(.primary).lineLimit(2)

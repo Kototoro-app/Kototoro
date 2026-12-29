@@ -108,17 +108,14 @@
 		C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1002 /* AITranslation.swift */; };
 		C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1006 /* BookGlossaryView.swift */; };
 		C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1008 /* ModelTranslation.swift */; };
-		C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */; };
 		C0FFEE0000000000000A100B /* DownloadedModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100C /* DownloadedModel.swift */; };
 		C0FFEE0000000000000A1012 /* Native/KototoroOnnx.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */; };
 		C0FFEE0000000000000A1030 /* PlamoTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1031 /* PlamoTranslation.swift */; };
 		C0FFEE0000000000000A1032 /* Native/KototoroLlama.mm in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */; };
-		C0FFEE0000000000000A1042 /* Native/KototoroMapping.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1043 /* Native/KototoroMapping.cpp */; };
 		C0FFEE0000000000000A1034 /* llama in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1035 /* llama */; };
 		C0FFEE0000000000000A1037 /* PLAMO_COMMUNITY_LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */; };
 		C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */; };
 		C0FFEE0000000000000A1020 /* HayaiTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1021 /* HayaiTextRecognition.swift */; };
-		C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A100E /* CLiteRTLM */; };
 		C0FFEE0000000000000A1014 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE0000000000000A1015 /* onnxruntime */; };
 		C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */; };
 		C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000000B2 /* SettingsView.swift */; };
@@ -197,6 +194,11 @@
 		FA00000000000000000000F7 /* ReaderStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F7 /* ReaderStrip.swift */; };
 		FA0000000000000000000006 /* ContinueReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000005 /* ContinueReading.swift */; };
 		FA00000000000000000000F8 /* HomeShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F8 /* HomeShelves.swift */; };
+		5A4D00000000000000000003 /* AppMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000004 /* AppMetrics.swift */; };
+		5A4D00000000000000000005 /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000006 /* FilterBar.swift */; };
+		5A4D00000000000000000007 /* ReaderChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000008 /* ReaderChrome.swift */; };
+		5A4D00000000000000000010 /* AppMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000004 /* AppMetrics.swift */; };
+		5A4D00000000000000000001 /* StatusMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4D00000000000000000002 /* StatusMarks.swift */; };
 		FA00000000000000000000F9 /* LocalHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB00000000000000000000F9 /* LocalHomeView.swift */; };
 		FA0000000000000000000007 /* SourceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000007 /* SourceSettingsView.swift */; };
 		FA0000000000000000000008 /* SourceWebBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000008 /* SourceWebBrowser.swift */; };
@@ -337,12 +339,10 @@
 		C0FFEE0000000000000A1002 /* AITranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslation.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1006 /* BookGlossaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookGlossaryView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1008 /* ModelTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTranslation.swift; sourceTree = "<group>"; };
-		C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLanguageModel.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A100C /* DownloadedModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedModel.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Native/KototoroOnnx.mm; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1031 /* PlamoTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlamoTranslation.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = Native/KototoroLlama.mm; sourceTree = SOURCE_ROOT; };
-		C0FFEE0000000000000A1043 /* Native/KototoroMapping.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Native/KototoroMapping.cpp; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "../app/src/main/assets/licenses/PLAMO_COMMUNITY_LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComicTextRecognition.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1021 /* HayaiTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HayaiTextRecognition.swift; sourceTree = "<group>"; };
@@ -416,6 +416,10 @@
 		FB00000000000000000000F7 /* ReaderStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStrip.swift; sourceTree = "<group>"; };
 		FB0000000000000000000005 /* ContinueReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueReading.swift; sourceTree = "<group>"; };
 		FB00000000000000000000F8 /* HomeShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeShelves.swift; sourceTree = "<group>"; };
+		5A4D00000000000000000004 /* AppMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppMetrics.swift; sourceTree = "<group>"; };
+		5A4D00000000000000000006 /* FilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBar.swift; sourceTree = "<group>"; };
+		5A4D00000000000000000008 /* ReaderChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderChrome.swift; sourceTree = "<group>"; };
+		5A4D00000000000000000002 /* StatusMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMarks.swift; sourceTree = "<group>"; };
 		FB00000000000000000000F9 /* LocalHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalHomeView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000007 /* SourceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSettingsView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000008 /* SourceWebBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceWebBrowser.swift; sourceTree = "<group>"; };
@@ -435,7 +439,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C0FFEE0000000000000A100D /* CLiteRTLM in Frameworks */,
 				C0FFEE0000000000000A1014 /* onnxruntime in Frameworks */,
 				C0FFEE0000000000000A1034 /* llama in Frameworks */,
 			);
@@ -469,7 +472,6 @@
 				F90000000000000000000031 /* Native/KototoroNative.mm */,
 				C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */,
 				C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */,
-				C0FFEE0000000000000A1043 /* Native/KototoroMapping.cpp */,
 				C0FFEE0000000000000A1038 /* PLAMO_COMMUNITY_LICENSE.txt */,
 			);
 			sourceTree = "<group>";
@@ -517,6 +519,10 @@
 				FD0000000000000000000001 /* ReaderDownloadStore.swift */,
 				FB0000000000000000000005 /* ContinueReading.swift */,
 				FB00000000000000000000F8 /* HomeShelves.swift */,
+				5A4D00000000000000000004 /* AppMetrics.swift */,
+				5A4D00000000000000000006 /* FilterBar.swift */,
+				5A4D00000000000000000008 /* ReaderChrome.swift */,
+				5A4D00000000000000000002 /* StatusMarks.swift */,
 				FB00000000000000000000F9 /* LocalHomeView.swift */,
 				FB0000000000000000000008 /* SourceWebBrowser.swift */,
                 CF2100000000000000000004 /* BrowserVerificationState.swift */,
@@ -546,7 +552,6 @@
 				C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */,
 				C0FFEE0000000000000A1006 /* BookGlossaryView.swift */,
 				C0FFEE0000000000000A1008 /* ModelTranslation.swift */,
-				C0FFEE0000000000000A100A /* OfflineLanguageModel.swift */,
 				C0FFEE0000000000000A100C /* DownloadedModel.swift */,
 				C0FFEE0000000000000A1011 /* ComicTextRecognition.swift */,
 				C0FFEE0000000000000A1031 /* PlamoTranslation.swift */,
@@ -700,7 +705,6 @@
 			);
 			name = Kototoro;
 			packageProductDependencies = (
-				C0FFEE0000000000000A100E /* CLiteRTLM */,
 				C0FFEE0000000000000A1015 /* onnxruntime */,
 				C0FFEE0000000000000A1035 /* llama */,
 			);
@@ -776,7 +780,6 @@
 			);
 			mainGroup = A00000000000000000000020;
 			packageReferences = (
-				C0FFEE0000000000000A100F /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */,
 				C0FFEE0000000000000A1016 /* XCLocalSwiftPackageReference "Packages/OnnxRuntime" */,
 				C0FFEE0000000000000A1036 /* XCLocalSwiftPackageReference "Packages/LlamaCpp" */,
 			);
@@ -876,6 +879,10 @@
 				FC0000000000000000000001 /* ReaderDownloadStore.swift in Sources */,
 				FA0000000000000000000006 /* ContinueReading.swift in Sources */,
 				FA00000000000000000000F8 /* HomeShelves.swift in Sources */,
+				5A4D00000000000000000003 /* AppMetrics.swift in Sources */,
+				5A4D00000000000000000005 /* FilterBar.swift in Sources */,
+				5A4D00000000000000000007 /* ReaderChrome.swift in Sources */,
+				5A4D00000000000000000001 /* StatusMarks.swift in Sources */,
 				FA00000000000000000000F9 /* LocalHomeView.swift in Sources */,
 				FA0000000000000000000008 /* SourceWebBrowser.swift in Sources */,
                 CF2100000000000000000001 /* BrowserVerificationState.swift in Sources */,
@@ -914,12 +921,10 @@
 				C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */,
 				C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */,
 				C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */,
-				C0FFEE0000000000000A1009 /* OfflineLanguageModel.swift in Sources */,
 				C0FFEE0000000000000A100B /* DownloadedModel.swift in Sources */,
 				C0FFEE0000000000000A1012 /* Native/KototoroOnnx.mm in Sources */,
 				C0FFEE0000000000000A1030 /* PlamoTranslation.swift in Sources */,
 				C0FFEE0000000000000A1032 /* Native/KototoroLlama.mm in Sources */,
-				C0FFEE0000000000000A1042 /* Native/KototoroMapping.cpp in Sources */,
 				C0FFEE0000000000000A1010 /* ComicTextRecognition.swift in Sources */,
 				C0FFEE0000000000000A1020 /* HayaiTextRecognition.swift in Sources */,
 				C0FFEE0000000000000000B1 /* SettingsView.swift in Sources */,
@@ -1043,6 +1048,7 @@
 				FC0000000000000000000003 /* ReaderDownloadStoreTests.swift in Sources */,
 				FC0000000000000000000004 /* ReaderSettings.swift in Sources */,
 				A1011A000000000000000010 /* NovelAmbience.swift in Sources */,
+				5A4D00000000000000000010 /* AppMetrics.swift in Sources */,
 				A1011A000000000000000011 /* NovelAmbienceTests.swift in Sources */,
 				FC0000000000000000000005 /* ReaderSettingsTests.swift in Sources */,
 				C7A000000000000000000002 /* ReaderStripZoomSession.swift in Sources */,
@@ -1357,10 +1363,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		C0FFEE0000000000000A100F /* XCLocalSwiftPackageReference "Packages/LiteRTLM" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/LiteRTLM;
-		};
 		C0FFEE0000000000000A1016 /* XCLocalSwiftPackageReference "Packages/OnnxRuntime" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/OnnxRuntime;
@@ -1372,10 +1374,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		C0FFEE0000000000000A100E /* CLiteRTLM */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CLiteRTLM;
-		};
 		C0FFEE0000000000000A1015 /* onnxruntime */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = onnxruntime;

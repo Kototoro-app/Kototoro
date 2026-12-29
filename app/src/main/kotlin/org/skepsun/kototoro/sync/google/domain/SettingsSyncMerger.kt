@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.sync.google.domain
 
 import kotlinx.serialization.Serializable
+import org.skepsun.kototoro.core.prefs.AppSettings
 
 @Serializable
 data class SettingEntry(
@@ -48,9 +49,9 @@ object SettingsSyncMerger {
 	)
 	// "_storage" keys (local_storage, local_novel_storage, local_video_storage) hold device-local File.path values.
 	private val excludedSuffixes = listOf("_dir", "_dirs", "_dir_uris", "_dir_uri", "_uri", "_uris", "_path", "_storage")
-	private val excludedPrefixes = listOf("sync_", "google_drive", "backup_periodic")
-	// available/empty/cloudflare_sources are per-device source availability verdicts (see AppSettings.DEVICE_LOCAL_KEYS).
-	private val excludedKeys = setOf("init", "app_version", "available_sources", "empty_sources", "cloudflare_sources")
+	// source_score_: whether this device talks to the score service, and as which region, is never decided elsewhere.
+	private val excludedPrefixes = listOf("sync_", "google_drive", "backup_periodic", "source_score_")
+	private val excludedKeys = setOf("init", "app_version") + AppSettings.DEVICE_LOCAL_KEYS
 
 	fun isSyncableKey(key: String): Boolean {
 		val normalized = key.lowercase()

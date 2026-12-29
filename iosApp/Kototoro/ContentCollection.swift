@@ -153,11 +153,9 @@ private struct ContentDisplayOptions<Extra: View>: View {
                 Spacer()
                 Button("完成", action: done).fontWeight(.semibold).accessibilityIdentifier("list.options.done")
             }
-            GlassEffectContainer(spacing: 8) {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(modes) { option in
-                        modeOptionButton(option)
-                    }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(modes) { option in
+                    modeOptionButton(option)
                 }
             }
             .sensoryFeedback(.selection, trigger: mode)
@@ -199,9 +197,9 @@ private struct ContentDisplayOptions<Extra: View>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("list.options.mode.\(option.rawValue)")
         if selected {
-            button.buttonStyle(.glassProminent)
+            button.buttonStyle(.borderedProminent)
         } else {
-            button.buttonStyle(.glass)
+            button.buttonStyle(.bordered)
         }
     }
 }
@@ -262,7 +260,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
     private var compactCards: Bool { mode.hasTitleOverlay && !typeSize.isAccessibilitySize }
 
     private var gridColumns: [GridItem] {
-        let spacing: CGFloat = gridSpacing ?? (compactCards ? 8 : 14)
+        let spacing: CGFloat = gridSpacing ?? (compactCards ? AppSpacing.group : AppSpacing.item)
         var minimum = mode.targetWidth(scale: gridSize / 100)
         // Fewer, wider columns for large text; 264 and 140 still fit the narrowest (320-point) window.
         if typeSize.isAccessibilitySize { minimum = max(minimum, mode.isMovie ? 264 : 140) }
@@ -342,7 +340,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                     }
                 }
             }
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
             .padding(.horizontal, 16)
         }
     }
@@ -354,7 +352,7 @@ struct ContentCollection<Destination: View, Actions: View>: View {
                 Button { onSelect?(item) } label: {
                     label()
                         .overlay {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                                 .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2.5)
                         }
                         .overlay(alignment: .topTrailing) {
@@ -399,16 +397,16 @@ struct GridCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CoverFrame(runtime: runtime, item: item, cornerRadius: 12, aspect: movie ? 16 / 9 : 2 / 3)
-                .coverHover(cornerRadius: 12)
-                .detailsZoomSource(cornerRadius: 12)
+            CoverFrame(runtime: runtime, item: item, cornerRadius: AppShape.cover, aspect: movie ? 16 / 9 : 2 / 3)
+                .coverHover(cornerRadius: AppShape.cover)
+                .detailsZoomSource(cornerRadius: AppShape.cover)
             Text(item.content.title)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 2, reservesSpace: true)
             if let note = item.updateNote {
                 Text(note)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.primary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .accessibilityIdentifier("content.updateNote")
             }
@@ -428,7 +426,7 @@ private struct CompactCard: View {
     @ScaledMetric(relativeTo: .caption) private var bottomMarkInset: CGFloat = 48
 
     var body: some View {
-        CoverFrame(runtime: runtime, item: item, cornerRadius: 10, aspect: movie ? 16 / 9 : 2 / 3,
+        CoverFrame(runtime: runtime, item: item, cornerRadius: AppShape.cover, aspect: movie ? 16 / 9 : 2 / 3,
                    bottomMarkInset: bottomMarkInset)
             .overlay(alignment: .bottomLeading) {
                 Text(item.content.title)
@@ -439,10 +437,11 @@ private struct CompactCard: View {
                     .padding(.bottom, item.progress == nil ? 7 : 11)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
-                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10, style: .continuous))
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: AppShape.cover,
+                                                      bottomTrailingRadius: AppShape.cover, style: .continuous))
             }
-            .coverHover(cornerRadius: 10)
-            .detailsZoomSource(cornerRadius: 10)
+            .coverHover(cornerRadius: AppShape.cover)
+            .detailsZoomSource(cornerRadius: AppShape.cover)
     }
 }
 
@@ -457,7 +456,8 @@ private struct ContentRow: View {
     var body: some View {
         let content = item.content
         HStack(alignment: detailed ? .top : .center, spacing: 12) {
-            CoverFrame(runtime: runtime, item: item, cornerRadius: detailed ? 10 : 7, showsProgress: false, showsMarks: false)
+            CoverFrame(runtime: runtime, item: item, cornerRadius: detailed ? AppShape.cover : AppShape.thumbnail,
+                       showsProgress: false, showsMarks: false)
                 .frame(width: detailed ? 92 : 48)
             VStack(alignment: .leading, spacing: detailed ? 5 : 3) {
                 Text(content.title)
@@ -485,32 +485,6 @@ private struct ContentRow: View {
 
     private var sourceLine: String {
         "\(sourceTitle ?? item.content.sourceName) · \(SourcesView.kindName(item.content.mediaKind))"
-    }
-}
-
-private struct CardProgressBar: View {
-    let progress: Float
-    var body: some View {
-        ProgressView(value: Double(min(max(progress, 0), 1)))
-            .progressViewStyle(CardProgressStyle())
-            .frame(height: 3)
-    }
-}
-
-/// A thin capsule over artwork: the system linear style offers neither this height nor a light track.
-private struct CardProgressStyle: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Capsule().fill(.white.opacity(0.35))
-            .overlay { LeadingCapsule(fraction: configuration.fractionCompleted ?? 0).fill(Color.accentColor) }
-    }
-}
-
-/// A capsule over the leading [fraction] of its frame; shapes mirror themselves in right-to-left layouts.
-private struct LeadingCapsule: Shape {
-    let fraction: Double
-    func path(in rect: CGRect) -> Path {
-        guard fraction > 0 else { return Path() }
-        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: rect.width * fraction, height: rect.height))
     }
 }
 
@@ -543,7 +517,7 @@ private struct CoverFrame: View {
             }
             .overlay(alignment: .bottom) {
                 if showsProgress, let progress = item.progress, !item.isFinished {
-                    CardProgressBar(progress: progress)
+                    CoverProgressBar(progress: progress)
                         .padding(.horizontal, 6).padding(.bottom, 5)
                         .accessibilityElement()
                         .accessibilityLabel(String(localized: "已读 \(Int(progress * 100))%"))
@@ -552,18 +526,20 @@ private struct CoverFrame: View {
             .overlay(alignment: .topTrailing) {
                 if let counter = item.counter {
                     // A list row without its own badge spells the new chapters out in its status line.
-                    BadgeView(text: counter).padding(5).accessibilityLabel("\(counter) 个新章节")
+                    NewChapterBadge(text: counter).padding(5).accessibilityLabel("\(counter) 个新章节")
                         .accessibilityHidden(!showsMarks && item.badge == nil)
                 } else if showsMarks && item.isFinished {
-                    MarkIcon(symbol: "checkmark", tint: .green).padding(5).accessibilityLabel("已读完")
+                    CoverMark(symbol: "checkmark").padding(5).accessibilityLabel("已读完")
                 }
             }
             .overlay(alignment: .topLeading) {
                 if showsMarks && (item.marks.favourite || item.marks.downloaded) {
                     VStack(spacing: 4) {
-                        if item.marks.favourite { MarkIcon(symbol: "heart.fill", tint: .pink).accessibilityLabel("已收藏") }
+                        if item.marks.favourite {
+                            CoverMark(symbol: "heart.fill", tint: .pink.opacity(0.92)).accessibilityLabel("已收藏")
+                        }
                         if item.marks.downloaded {
-                            MarkIcon(symbol: "arrow.down", tint: .blue).accessibilityLabel("已下载")
+                            CoverMark(symbol: "arrow.down").accessibilityLabel("已下载")
                         }
                     }
                     .padding(5)
@@ -571,17 +547,12 @@ private struct CoverFrame: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if showsMarks && item.marks.adult {
-                    Text("18+")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 4).padding(.vertical, 1.5)
-                        .background(Color.red.opacity(0.85), in: .rect(cornerRadius: 4, style: .continuous))
+                    AdultBadge(onCover: true)
                         // A corner mark, so it stops growing before it covers the artwork.
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         .padding(.trailing, 5)
                         .padding(.bottom, max(bottomMarkInset,
                                               showsProgress && item.progress != nil && !item.isFinished ? 12 : 5))
-                        .accessibilityLabel("成人内容")
                 }
             }
             .clipShape(shape)
@@ -593,38 +564,8 @@ private struct CoverFrame: View {
     }
 }
 
-/// A small mark on the cover: a glyph on a tinted circle that stays legible over any artwork.
-private struct MarkIcon: View {
-    let symbol: String
-    let tint: Color
-    /// Grows with Dynamic Type, but stays a corner mark that leaves the cover visible.
-    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 18
-    var body: some View {
-        let side = min(self.side, 28)
-        Image(systemName: symbol)
-            .font(.system(size: side / 2, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: side, height: side)
-            .background(tint.opacity(0.92), in: .circle)
-            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-    }
-}
-
-private struct BadgeView: View {
-    let text: String
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.bold).monospacedDigit())
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.red.opacity(0.92), in: .capsule)
-            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-}
-
-/// Android's status line of list rows: a tonal "N new chapters" pill, then the reading state and the other marks
-/// spelled out.
+/// Android's status line of list rows: the new chapters in words (the cover carries the red count), then the reading
+/// state and the other marks spelled out.
 private struct ContentStatusLine: View {
     let item: ContentItem
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -643,12 +584,10 @@ private struct ContentStatusLine: View {
                 if newChapters > 0 {
                     Text("\(newChapters) 个新章节")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.14), in: .capsule)
+                        .foregroundStyle(.primary)
                 }
                 if item.marks.adult {
-                    Text("18+").font(.caption2.weight(.heavy)).foregroundStyle(.red)
+                    AdultBadge()
                 }
                 if !parts.isEmpty {
                     Text(parts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)

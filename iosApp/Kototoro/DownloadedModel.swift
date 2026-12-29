@@ -51,10 +51,9 @@ struct DownloadedModel {
     }
 }
 
-/// The language models of offline translation, the same files as on Android. The chosen one translates: Gemma on
-/// LiteRT-LM, or PLaMo Translate on llama.cpp.
+/// The language models of offline translation, PLaMo Translate on llama.cpp, the same files as on Android. The chosen
+/// one translates.
 enum OfflineTranslationModel: String, CaseIterable, Identifiable {
-    case gemma = "gemma-4-E2B-it"
     case plamoSmall = "plamo-3-translate-0.8b"
     case plamoLarge = "plamo-3-translate-2b"
 
@@ -62,15 +61,12 @@ enum OfflineTranslationModel: String, CaseIterable, Identifiable {
 
     var model: DownloadedModel {
         switch self {
-        case .gemma: Self.gemmaModel
         case .plamoSmall: Self.plamoSmallModel
         case .plamoLarge: Self.plamoLargeModel
         }
     }
 
-    var isPlamo: Bool { self != .gemma }
     var file: URL { model.location(of: model.files[0]) }
-    var cacheDirectory: URL { model.cacheDirectory }
     var isInstalled: Bool { model.isInstalled }
 
     /// Smaller devices end apps before the model fits: phones with 6 GB report somewhat less, and with 4 GB less
@@ -79,33 +75,23 @@ enum OfflineTranslationModel: String, CaseIterable, Identifiable {
         ProcessInfo.processInfo.physicalMemory > (self == .plamoSmall ? 3_000_000_000 : 5_000_000_000)
     }
 
-    /// The languages a PLaMo model was trained with, the same as on Android; nil when any language goes.
-    var languages: Set<String>? { isPlamo ? Self.plamoLanguages : nil }
-
     static let selectedKey = "translation.offline.model"
 
-    /// The model that translates. Gemma for those who chose before there was a choice.
+    /// What is offered until a model is chosen: the smaller one, which runs on more devices.
+    static let standard = OfflineTranslationModel.plamoSmall
+
+    /// The model that translates.
     static var selected: OfflineTranslationModel {
-        get { UserDefaults.standard.string(forKey: selectedKey).flatMap(Self.init(rawValue:)) ?? .gemma }
+        get { UserDefaults.standard.string(forKey: selectedKey).flatMap(Self.init(rawValue:)) ?? .standard }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: selectedKey) }
     }
 
     @MainActor var store: DownloadedModelStore {
         switch self {
-        case .gemma: .translation
         case .plamoSmall: .plamoSmall
         case .plamoLarge: .plamoLarge
         }
     }
-
-    private static let gemmaModel = DownloadedModel(
-        id: "gemma-4-E2B-it", name: "Gemma 4 E2B", folder: "translation-models",
-        files: [.init(
-            name: "gemma-4-E2B-it.litertlm", size: 2_481_831_936,
-            sha256: "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",
-            huggingFace: "litert-community/gemma-4-E2B-it-litert-lm/resolve/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm",
-            modelScope: "litert-community/gemma-4-E2B-it-litert-lm/resolve/master/gemma-4-E2B-it.litertlm")],
-        pages: [("Gemma 4 E2B", URL(string: "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm")!)])
 
     private static let plamoSmallModel = DownloadedModel(
         id: "plamo-3-translate-0.8b-q4_0", name: "PLaMo 3 Translate 0.8B", folder: "translation-models-plamo-0.8b",
@@ -125,7 +111,8 @@ enum OfflineTranslationModel: String, CaseIterable, Identifiable {
             modelScope: "pfnet/plamo-3-translate-2b-GGUF/resolve/master/plamo-3-translate-2b-Q4_0.gguf")],
         pages: [("PLaMo 3 Translate 2B", URL(string: "https://huggingface.co/pfnet/plamo-3-translate-2b-GGUF")!)])
 
-    private static let plamoLanguages: Set<String> =
+    /// The languages PLaMo was trained with, the same as on Android.
+    static let languages: Set<String> =
         ["ar", "bg", "bn", "ca", "de", "en", "es", "fr", "hi", "hr", "id", "it", "ja", "ko", "nl", "pl", "ru", "sk",
          "th", "tl", "vi", "zh"]
 }
@@ -138,26 +125,61 @@ enum OfflineTranslationSettings {
     }
 }
 
+/// Gemma 4, which translated on LiteRT-LM up to version 2.8. iOS ended the app too often for want of memory.
+enum RetiredGemma {
+    private static let id = "gemma-4-E2B-it"
+
+    /// Hands offline translation over to a PLaMo model that is already downloaded, or back to the system, and gives
+    /// back the storage. Called at every start before anything reads the settings; does nothing once all is gone.
+    static func remove() {
+        let defaults = UserDefaults.standard
+        let selected = defaults.string(forKey: OfflineTranslationModel.selectedKey)
+        // No choice stood for Gemma too.
+        if selected == nil || selected == id {
+            if let installed = OfflineTranslationModel.allCases.first(where: \.isInstalled) {
+                OfflineTranslationModel.selected = installed
+            } else {
+                defaults.removeObject(forKey: OfflineTranslationModel.selectedKey)
+                defaults.removeObject(forKey: OfflineTranslationSettings.enabledKey)
+            }
+        }
+        for key in ["model.\(id).host", "translation.offline.loading", "translation.offline.cpu"] {
+            defaults.removeObject(forKey: key)
+        }
+
+        // Both folders were made for this model alone.
+        let folder = URL.applicationSupportDirectory.appending(path: "Kototoro/translation-models", directoryHint: .isDirectory)
+        let cache = URL.cachesDirectory.appending(path: "translation-models", directoryHint: .isDirectory)
+        guard [folder, cache].contains(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return }
+        // A download that had just ended may still be put there; the next start removes it.
+        VideoTransfers.shared.cancel(directory: folder)
+        Task.detached(priority: .utility) {
+            let files = FileManager.default
+            let model = folder.appending(path: "\(id).litertlm")
+            _ = VideoTransfers.shared.takeFinished(model)
+            try? files.removeItem(at: model)
+            try? files.removeItem(at: folder.appending(path: "\(id).verified"))
+            // Only when nothing else is in it.
+            rmdir(folder.path)
+            try? files.removeItem(at: cache)
+        }
+    }
+}
+
 /// Downloads, checks and deletes a model. The transfers belong to the system and go on while the app is away.
 @MainActor
 final class DownloadedModelStore: ObservableObject {
-    static let translation = offlineTranslation(.gemma)
     static let plamoSmall = offlineTranslation(.plamoSmall)
     static let plamoLarge = offlineTranslation(.plamoLarge)
 
     private static func offlineTranslation(_ choice: OfflineTranslationModel) -> DownloadedModelStore {
         DownloadedModelStore(
             model: choice.model,
-            didInstall: { if !choice.isPlamo { OfflineLanguageModel.shared.forgetFailures() } },
             willDelete: {
                 if OfflineTranslationModel.selected == choice {
                     UserDefaults.standard.set(false, forKey: OfflineTranslationSettings.enabledKey)
                 }
-                if choice.isPlamo {
-                    await LlamaLanguageModel.shared.release()
-                } else {
-                    await OfflineLanguageModel.shared.release()
-                }
+                await LlamaLanguageModel.shared.release()
             })
     }
 
@@ -168,7 +190,6 @@ final class DownloadedModelStore: ObservableObject {
     let model: DownloadedModel
     @Published private(set) var state: State
     @Published private(set) var error: String?
-    private let didInstall: () -> Void
     private let willDelete: () async -> Void
     private var task: Task<Void, Never>?
 
@@ -176,9 +197,8 @@ final class DownloadedModelStore: ObservableObject {
     private var hostKey: String { "model.\(model.id).host" }
 
     /// [willDelete] stops the use of the model and returns when its files are closed.
-    init(model: DownloadedModel, didInstall: @escaping () -> Void, willDelete: @escaping () async -> Void) {
+    init(model: DownloadedModel, willDelete: @escaping () async -> Void) {
         self.model = model
-        self.didInstall = didInstall
         self.willDelete = willDelete
         state = model.isInstalled ? .installed : .missing
         if state == .missing, let stored = UserDefaults.standard.string(forKey: hostKey),
@@ -231,7 +251,6 @@ final class DownloadedModelStore: ObservableObject {
                 }.value
                 try Task.checkCancellation()
                 try Data().write(to: model.marker)
-                didInstall()
                 state = .installed
             } catch {
                 removeFiles()

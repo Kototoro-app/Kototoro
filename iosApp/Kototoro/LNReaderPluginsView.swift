@@ -263,10 +263,10 @@ struct LNReaderPluginsView: View {
                             Text(verbatim: [plugin.version.isEmpty ? nil : "v\(plugin.version)",
                                             plugin.language.isEmpty ? nil : plugin.language]
                                 .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption)
+                                .font(.footnote)
                                 .foregroundStyle(.secondary)
                             if !plugin.enabled {
-                                Text("已停用").font(.caption).foregroundStyle(.orange)
+                                Text("已停用").font(.footnote).foregroundStyle(.orange)
                             }
                         }
                         Spacer()
@@ -316,7 +316,7 @@ struct LNReaderPluginsView: View {
                         Text(plugin.name)
                         Text(verbatim: ["v\(plugin.version)", plugin.language, URL(string: plugin.site)?.host() ?? plugin.site]
                             .filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
@@ -328,7 +328,7 @@ struct LNReaderPluginsView: View {
                             .buttonStyle(.bordered)
                             .disabled(model.catalogIsStale)
                     } else if plugin.isInstalled {
-                        Text("已安装").font(.caption).foregroundStyle(.secondary)
+                        Text("已安装").font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Button("安装") { Task { await model.install(plugin) } }
                             .buttonStyle(.bordered)

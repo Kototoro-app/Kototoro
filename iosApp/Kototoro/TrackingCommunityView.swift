@@ -38,7 +38,7 @@ struct TrackingCommunityFeedView: View {
     private var requestIdentity: String { "\(service)|\(mediaKind)|\(postKind)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: AppSpacing.item) {
             Picker("社区内容", selection: $postKind) {
                 Text("文章 / 长评").tag("REVIEW")
                 Text("评论 / 讨论").tag("COMMENT")
@@ -168,7 +168,7 @@ struct TrackingCommunityFeedView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
     }
 
     private func communityPostCard(_ post: IosTrackingCommunityPost) -> some View {
@@ -185,12 +185,10 @@ struct TrackingCommunityFeedView: View {
                 }
                 Spacer(minLength: 0)
                 if let rating = post.rating, rating.floatValue > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                        Text(String(format: "%.1f", rating.floatValue)).font(.caption.weight(.semibold).monospacedDigit())
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.orange.opacity(0.12), in: .capsule)
+                    StarScore(value: String(format: "%.1f", rating.floatValue))
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color(.tertiarySystemFill), in: .capsule)
                 }
             }
 
@@ -221,7 +219,7 @@ struct TrackingCommunityFeedView: View {
                             Rectangle().fill(.quaternary)
                         }
                         .frame(width: 34, height: 48)
-                        .clipShape(.rect(cornerRadius: 6))
+                        .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: subject.title)
                                 .font(.caption.weight(.semibold))
@@ -235,7 +233,7 @@ struct TrackingCommunityFeedView: View {
                         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
                     }
                     .padding(8)
-                    .background(Color(.tertiarySystemFill).opacity(0.6), in: .rect(cornerRadius: 10))
+                    .background(Color(.tertiarySystemFill).opacity(0.6), in: .rect(cornerRadius: AppShape.cover))
                 }
                 .buttonStyle(.plain)
             }
@@ -268,7 +266,7 @@ struct TrackingCommunityFeedView: View {
             }
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
         .accessibilityIdentifier("discovery.community.post.\(post.id)")
     }
 
@@ -323,10 +321,10 @@ struct BrowseCommunitySection: View {
 
     var body: some View {
         if tracking.supportsCommunity(service: service32, mediaKind: mediaKind) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("社区 · 评论与文章").font(.title3.weight(.bold))
+                        Text("社区 · 评论与文章").font(.sectionTitle)
                         Text("\(site.title) 最新长评与讨论").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
@@ -385,9 +383,8 @@ struct BrowseCommunitySection: View {
                                             Text(verbatim: post.author).font(.caption.weight(.semibold)).lineLimit(1)
                                             Spacer(minLength: 0)
                                             if let rating = post.rating, rating.floatValue > 0 {
-                                                Label(String(format: "%.1f", rating.floatValue), systemImage: "star.fill")
+                                                StarScore(value: String(format: "%.1f", rating.floatValue))
                                                     .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(.orange)
                                             }
                                         }
                                         if !post.title.isEmpty {
@@ -410,7 +407,8 @@ struct BrowseCommunitySection: View {
                                     }
                                     .padding(12)
                                     .frame(width: 240, height: 152, alignment: .topLeading)
-                                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+                                    .background(Color(.secondarySystemGroupedBackground),
+                                                in: .rect(cornerRadius: AppShape.card))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -691,7 +689,7 @@ struct WorkCommunitySection: View {
     private func headerRow(activeTab: CommentTab, hasAnyTracker: Bool, hasCommunity: Bool, activeTotal: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(hasAnyTracker && !hasCommunity ? "\(trackingItem?.siteTitle ?? "") 评论" : String(localized: "评论"))
-                .font(.title3.weight(.bold))
+                .font(.sectionTitle)
             Spacer(minLength: 8)
             if showsInlineComposer { composeButton(activeTab: activeTab) }
             if activeTotal > 0 {
@@ -818,8 +816,8 @@ struct WorkCommunitySection: View {
                     HStack(spacing: 6) {
                         Text(verbatim: thread.author).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if let rating = thread.rating, rating.floatValue > 0 {
-                            Label(String(format: "%.0f", rating.floatValue), systemImage: "star.fill")
-                                .font(.caption2).foregroundStyle(.orange)
+                            StarScore(value: String(format: "%.0f", rating.floatValue))
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         if let postedAt = thread.postedAt, !postedAt.isEmpty {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
@@ -859,7 +857,7 @@ struct WorkCommunitySection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
         .padding(.horizontal, horizontalPadding ?? inset)
     }
 
@@ -903,7 +901,7 @@ struct WorkCommunitySection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .padding(.leading, comment.isReply ? 20 : 0)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
         .padding(.horizontal, horizontalPadding ?? inset)
         .accessibilityIdentifier("details.community.comment.\(comment.id)")
     }
@@ -1144,8 +1142,8 @@ private struct WorkAllCommentsSheet: View {
                     HStack(spacing: 6) {
                         Text(verbatim: thread.author).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if let rating = thread.rating, rating.floatValue > 0 {
-                            Label(String(format: "%.0f", rating.floatValue), systemImage: "star.fill")
-                                .font(.caption2).foregroundStyle(.orange)
+                            StarScore(value: String(format: "%.0f", rating.floatValue))
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         if let postedAt = thread.postedAt, !postedAt.isEmpty {
                             Text(verbatim: postedAt).font(.caption2).foregroundStyle(.secondary)
@@ -1182,7 +1180,7 @@ private struct WorkAllCommentsSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
         .padding(.horizontal, 16)
     }
 
@@ -1222,7 +1220,7 @@ private struct WorkAllCommentsSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .padding(.leading, comment.isReply ? 24 : 0)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
         .padding(.horizontal, 16)
     }
 }
@@ -1368,9 +1366,8 @@ private struct TrackerReviewByline: View {
             }
             Spacer(minLength: 4)
             if let rating, rating > 0 {
-                Label(String(format: "%.1f", rating), systemImage: "star.fill")
+                StarScore(value: String(format: "%.1f", rating))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
             }
         }
     }
@@ -1412,7 +1409,7 @@ private struct TrackerReviewCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.card))
     }
 }
 
@@ -1666,7 +1663,7 @@ private struct TrackerArticleText: View {
             ScrollView(.horizontal) {
                 Text(verbatim: block.text).font(.system(.footnote, design: .monospaced)).padding(12)
             }
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 10))
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.cover))
         case "table":
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
@@ -1677,7 +1674,7 @@ private struct TrackerArticleText: View {
                     }
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 10))
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: AppShape.cover))
         default:
             styled(block.text)
         }
@@ -1779,7 +1776,7 @@ struct TrackingCommunityComposerSheet: View {
                                     Rectangle().fill(.quaternary)
                                 }
                                 .frame(width: 34, height: 48)
-                                .clipShape(.rect(cornerRadius: 6))
+                                .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(verbatim: picked.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                                     Text(picked.siteTitle).font(.caption).foregroundStyle(.secondary)
@@ -1812,7 +1809,7 @@ struct TrackingCommunityComposerSheet: View {
                                                         Rectangle().fill(.quaternary)
                                                     }
                                                     .frame(width: 22, height: 32)
-                                                    .clipShape(.rect(cornerRadius: 4))
+                                                    .clipShape(.rect(cornerRadius: AppShape.mark))
                                                     Text(verbatim: item.title)
                                                         .font(.caption)
                                                         .lineLimit(1)

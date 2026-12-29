@@ -80,6 +80,9 @@ enum ReaderDownloads {
                 return try await ReaderImageArtifact.load(directory: folder, relativePath: filename,
                                                          sha256: record.hash, byteSize: record.bytes,
                                                          cropMargins: cropMargins, displayLimit: displayLimit)
+            } catch SourceImageError.outOfMemory {
+                // The file is fine: fetching it again would need the network and the same memory.
+                throw SourceImageError.outOfMemory
             } catch {
                 try Task.checkCancellation()
                 // Only this page is re-fetched; keep all other verified offline files and the original request context.
@@ -95,7 +98,8 @@ enum ReaderDownloads {
                         directory: dir, relativePath: artifact.relativePath, sha256: artifact.sha256,
                         byteSize: artifact.byteSize, encodedWidth: artifact.encodedWidth,
                         encodedHeight: artifact.encodedHeight, tiled: artifact.tiled
-                    ), limited: loaded.limited, sourceWidth: loaded.sourceWidth, sourceHeight: loaded.sourceHeight)
+                    ), limited: loaded.limited, reduced: loaded.reduced, sourceWidth: loaded.sourceWidth,
+                       sourceHeight: loaded.sourceHeight)
                 }
                 return loaded
             }
@@ -128,6 +132,8 @@ enum ReaderDownloads {
                     let (folder, filename) = try manifest.page(at: index, in: dir)
                     return try await ReaderImageArtifact.thumbnailImage(directory: folder, relativePath: filename,
                                                                         sha256: record.hash, byteSize: record.bytes)
+                } catch SourceImageError.outOfMemory {
+                    throw SourceImageError.outOfMemory
                 } catch {
                     try Task.checkCancellation()
                 }

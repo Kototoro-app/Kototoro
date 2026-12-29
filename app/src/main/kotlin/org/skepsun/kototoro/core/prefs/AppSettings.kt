@@ -22,12 +22,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.serialization.json.Json
 import org.skepsun.kototoro.R
@@ -50,6 +53,11 @@ import org.skepsun.kototoro.core.network.DoHProvider
 import org.skepsun.kototoro.core.ui.glass.GlassTuning
 import org.skepsun.kototoro.core.ui.glass.GlassTuningScope
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
+import org.skepsun.kototoro.sourcescore.SourceScoreKeyStore
+import org.skepsun.kototoro.core.library.sourcescore.SourceScoreUploadKeyState
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreDays
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadState
 import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.core.prefs.VideoSuperResolutionMode
@@ -210,6 +218,47 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 
+    private val localKeyChanges = MutableSharedFlow<String?>(extraBufferCapacity = 64)
+    private val localListeners =
+        java.util.concurrent.CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
+    private var uploadLocalChangeListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var sourceScoreLocalChangeListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /**
+     * Upload consent, start day and withdrawal state never leave this device. Keeping them in their own file lets
+     * Android's full/cloud/device-transfer backup rules exclude them explicitly, like the sealed key file.
+     */
+    private val uploadPrefs by lazy {
+        context.getSharedPreferences(PREFS_SOURCE_SCORE_UPLOAD_LOCAL, Context.MODE_PRIVATE).also { localPrefs ->
+            val listener = localChangeForwarder(localPrefs, UPLOAD_LOCAL_KEYS)
+            uploadLocalChangeListener = listener
+            localPrefs.registerOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    /**
+     * Score download/adult consent, region and sync state belong to this device only. Keeping them in their own
+     * file lets Android's full/cloud/device-transfer backup rules exclude them explicitly, like [uploadPrefs].
+     */
+    private val sourceScoreLocalPrefs by lazy {
+        context.getSharedPreferences(PREFS_SOURCE_SCORE_LOCAL, Context.MODE_PRIVATE).also { localPrefs ->
+            val listener = localChangeForwarder(localPrefs, SOURCE_SCORE_LOCAL_KEYS)
+            sourceScoreLocalChangeListener = listener
+            localPrefs.registerOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    private fun localChangeForwarder(
+        source: SharedPreferences,
+        allowedKeys: Set<String>,
+    ): SharedPreferences.OnSharedPreferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key != null && key in allowedKeys) {
+                localKeyChanges.tryEmit(key)
+                localListeners.forEach { listener -> listener.onSharedPreferenceChanged(source, key) }
+            }
+        }
+
     /**
      * Per-source sort order stored in the same file as [SourceSettings]. Repositories that are not
      * backed by a JAR parser keep `defaultSortOrder` in memory only, so the filter UI persists it here.
@@ -228,6 +277,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         clearDeprecatedAllSourcesEnabledFlag()
         migrateLegacyAppearancePreferences()
         migrateRetiredGeminiModels()
+        migrateLegacySourceScoreUploadPrefs()
         SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)
     }
 
@@ -1205,12 +1255,19 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_EXPERIMENTAL_PAGED_SCENE_ENGINE, value) }
 
     val readerControls: Set<ReaderControl>
-        get() = prefs.getStringSet(KEY_READER_CONTROLS, null)
-            ?.mapNotNullTo(EnumSet.noneOf(ReaderControl::class.java)) { value ->
-                ReaderControl.entries.find { it.name == value }
+        get() {
+            val base = prefs.getStringSet(KEY_READER_CONTROLS, null)
+                ?.mapNotNullTo(EnumSet.noneOf(ReaderControl::class.java)) { value ->
+                    ReaderControl.entries.find { it.name == value }
+                }
+                ?.let(ReaderControl::limitFloatingControls)
+                ?: ReaderControl.FLOATING_DEFAULT
+            return if (EditionProfile.isPure) {
+                base.filterTo(EnumSet.noneOf(ReaderControl::class.java)) { it != ReaderControl.TRANSLATE }
+            } else {
+                base
             }
-            ?.let(ReaderControl::limitFloatingControls)
-            ?: ReaderControl.FLOATING_DEFAULT
+        }
 
     val novelReaderControls: Set<ReaderControl>
         get() = prefs.getStringSet(KEY_NOVEL_READER_CONTROLS, null)
@@ -1824,6 +1881,205 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getEnumValue(KEY_INCOGNITO_NSFW, TriStateOption.ASK)
         set(value) = prefs.edit { putEnumValue(KEY_INCOGNITO_NSFW, value) }
 
+    /** Whether the public source score snapshot may be downloaded; off until the reader opts in. */
+    var isSourceScoreDownloadEnabled: Boolean
+        get() = sourceScoreLocalPrefs.getBoolean(KEY_SOURCE_SCORE_DOWNLOAD, false)
+        set(value) = sourceScoreLocalPrefs.edit { putBoolean(KEY_SOURCE_SCORE_DOWNLOAD, value) }
+
+    /** Whether scores of adult sources may be used (the snapshot still holds only what it holds). */
+    var isSourceScoreAdultEnabled: Boolean
+        get() = sourceScoreLocalPrefs.getBoolean(KEY_SOURCE_SCORE_ADULT, false)
+        set(value) = sourceScoreLocalPrefs.edit { putBoolean(KEY_SOURCE_SCORE_ADULT, value) }
+
+    /** The region whose public snapshot is asked for; defaults to the system time zone's region. */
+    var sourceScoreRegion: SourceScoreRegion
+        get() = SourceScoreRegion.of(sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_REGION, null))
+            ?: SourceScoreRegion.ofTimeZone(java.util.TimeZone.getDefault().id)
+        set(value) = sourceScoreLocalPrefs.edit { putString(KEY_SOURCE_SCORE_REGION, value.name) }
+
+    /** Device-local state of the score downloader, encoded by `SourceScoreSyncState`. */
+    var sourceScoreSyncState: String?
+        get() = sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
+        set(value) {
+            updateSourceScoreSyncState(value)
+        }
+
+    /** Whether the reader voluntarily uploads anonymous daily availability counts; off by default and never in Pure. */
+    var isSourceScoreUploadEnabled: Boolean
+        get() = if (EditionProfile.isPure) false else uploadPrefs.getBoolean(KEY_SOURCE_SCORE_UPLOAD, false)
+        set(value) {
+            updateSourceScoreUpload(value, sourceScoreUploadSince)
+        }
+
+    /** First UTC day (days since the epoch) whose counts may be uploaded; written when upload is turned on. */
+    var sourceScoreUploadSince: Long
+        get() = uploadPrefs.getLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, 0L)
+        set(value) {
+            updateSourceScoreUpload(isSourceScoreUploadEnabled, value)
+        }
+
+    /** Device-local upload and withdrawal bookkeeping, encoded by `SourceScoreUploadState`. */
+    var sourceScoreUploadState: String?
+        get() = uploadPrefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null)
+        set(value) {
+            updateSourceScoreUploadState(value)
+        }
+
+    /** Commits the downloader's device-local state, restoring the old value in memory when the commit fails. */
+    fun updateSourceScoreSyncState(value: String?): Boolean {
+        val before = sourceScoreLocalPrefs.getString(KEY_SOURCE_SCORE_SYNC_STATE, null)
+        val editor = sourceScoreLocalPrefs.edit()
+        if (value == null) editor.remove(KEY_SOURCE_SCORE_SYNC_STATE) else editor.putString(KEY_SOURCE_SCORE_SYNC_STATE, value)
+        val committed = editor.commit()
+        if (!committed) {
+            val restore = sourceScoreLocalPrefs.edit()
+            if (before == null) restore.remove(KEY_SOURCE_SCORE_SYNC_STATE) else restore.putString(KEY_SOURCE_SCORE_SYNC_STATE, before)
+            restore.commit()
+        }
+        return committed
+    }
+
+    /**
+     * Atomically records the upload switch, its first full UTC day and upload/withdrawal bookkeeping in one
+     * `commit()`. Returns false and restores the previous in-memory snapshot when the commit fails.
+     */
+    fun updateSourceScoreUpload(enabled: Boolean, since: Long, state: String?): Boolean =
+        commitUploadPrefs { editor ->
+            editor.putBoolean(KEY_SOURCE_SCORE_UPLOAD, enabled && !EditionProfile.isPure)
+            editor.putLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, if (enabled) since else 0L)
+            if (state == null) {
+                editor.remove(KEY_SOURCE_SCORE_UPLOAD_STATE)
+            } else {
+                editor.putString(KEY_SOURCE_SCORE_UPLOAD_STATE, state)
+            }
+        }
+
+    fun updateSourceScoreUpload(enabled: Boolean, since: Long): Boolean =
+        updateSourceScoreUpload(enabled, since, sourceScoreUploadState)
+
+    /** Writes the upload state with `commit()` so withdrawal bookkeeping is durable before the UI reports success. */
+    fun updateSourceScoreUploadState(value: String?): Boolean =
+        commitUploadPrefs { editor ->
+            if (value == null) {
+                editor.remove(KEY_SOURCE_SCORE_UPLOAD_STATE)
+            } else {
+                editor.putString(KEY_SOURCE_SCORE_UPLOAD_STATE, value)
+            }
+        }
+
+    private inline fun commitUploadPrefs(configure: (SharedPreferences.Editor) -> Unit): Boolean {
+        val before = uploadPrefs.all
+        val editor = uploadPrefs.edit()
+        configure(editor)
+        val committed = editor.commit()
+        if (!committed) {
+            val restore = uploadPrefs.edit()
+            restore.clear()
+            before.forEach { (key, value) -> restore.putSnapshotValue(key, value) }
+            restore.commit()
+        }
+        return committed
+    }
+
+    private fun SharedPreferences.Editor.putSnapshotValue(key: String, value: Any?) {
+        when (value) {
+            null -> remove(key)
+            is Boolean -> putBoolean(key, value)
+            is Int -> putInt(key, value)
+            is Long -> putLong(key, value)
+            is Float -> putFloat(key, value)
+            is String -> putString(key, value)
+            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+            else -> Unit
+        }
+    }
+
+    /**
+     * Older builds kept the upload switch, start day and bookkeeping, as well as the score download/adult switches,
+     * region and sync state, in the default preference file. They never leave this device and must not be backed up
+     * or inherited: remove them once. For the upload keys, when a usable local key and recent upload/withdraw days
+     * exist, conservatively carry the withdrawal queue into the local upload file first; the score download/adult
+     * keys are only deleted so an old system backup cannot silently turn those switches on.
+     *
+     * Returns true only after the legacy keys are confirmed absent from the default preference file. On a failed
+     * local migration or failed removal commit the original legacy records are kept for the next retry and false is
+     * returned; the system backup gate relies on this.
+     */
+    fun migrateLegacySourceScoreUploadPrefs(): Boolean {
+        val uploadLegacyKeys = listOf(KEY_SOURCE_SCORE_UPLOAD, KEY_SOURCE_SCORE_UPLOAD_SINCE, KEY_SOURCE_SCORE_UPLOAD_STATE)
+        val localLegacyKeys = SOURCE_SCORE_LOCAL_KEYS.toList()
+        val uploadKeysPresent = uploadLegacyKeys.filter { prefs.contains(it) }
+        val localKeysPresent = localLegacyKeys.filter { prefs.contains(it) }
+        if (uploadKeysPresent.isEmpty() && localKeysPresent.isEmpty()) return true
+        if (uploadKeysPresent.isNotEmpty()) {
+            val legacyState = runCatching {
+                SourceScoreUploadState.decode(prefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
+            }.getOrDefault(SourceScoreUploadState())
+            val today = SourceScoreDays.today(System.currentTimeMillis())
+            val range = (today - 7L)..(today - 1L)
+            val legacyDays = LinkedHashSet<Long>().apply {
+                addAll(legacyState.withdrawDays.filter { it in range })
+                addAll(legacyState.uploadedDays.filter { it in range })
+                addAll(legacyState.attemptedDays.filter { it in range })
+            }
+            if (legacyDays.isNotEmpty() && hasUsableLocalUploadKey()) {
+                val existingState = SourceScoreUploadState.decode(uploadPrefs.getString(KEY_SOURCE_SCORE_UPLOAD_STATE, null))
+                val existingEnabled = if (EditionProfile.isPure) false else uploadPrefs.getBoolean(KEY_SOURCE_SCORE_UPLOAD, false)
+                val existingSince = uploadPrefs.getLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, 0L)
+                val merged = existingState.copy(
+                    withdrawDays = LinkedHashSet<Long>().apply {
+                        addAll(existingState.withdrawDays.filter { it in range })
+                        addAll(legacyDays)
+                    },
+                    attemptedDays = LinkedHashSet<Long>().apply {
+                        addAll(existingState.attemptedDays.filter { it in range })
+                        addAll(legacyState.attemptedDays.filter { it in range })
+                    },
+                    lastSubmittedAt = maxOf(existingState.lastSubmittedAt, legacyState.lastSubmittedAt),
+                    lastSubmittedDay = maxOf(existingState.lastSubmittedDay, legacyState.lastSubmittedDay),
+                    nextAttemptAt = maxOf(existingState.nextAttemptAt, legacyState.nextAttemptAt),
+                )
+                val migrated = commitUploadPrefs { editor ->
+                    editor.putBoolean(KEY_SOURCE_SCORE_UPLOAD, existingEnabled && !EditionProfile.isPure)
+                    editor.putLong(KEY_SOURCE_SCORE_UPLOAD_SINCE, if (existingEnabled) existingSince else 0L)
+                    editor.putString(KEY_SOURCE_SCORE_UPLOAD_STATE, merged.encode())
+                }
+                if (!migrated) return false
+            }
+        }
+        val legacyKeys = uploadKeysPresent + localKeysPresent
+        val before = legacyKeys.associateWith { key -> prefs.all[key] }
+        val removed = prefs.edit().apply { legacyKeys.forEach(::remove) }.commit()
+        if (!removed) {
+            // AOSP's commit updates memory before the disk write; restore the legacy records in memory too so the
+            // next process, startup migration or backup gate still sees them and can retry.
+            val restore = prefs.edit()
+            before.forEach { (key, value) ->
+                if (value == null) restore.remove(key) else restore.putSnapshotValue(key, value)
+            }
+            restore.commit()
+            return false
+        }
+        return legacyKeys.none { prefs.contains(it) }
+    }
+
+    private fun hasUsableLocalUploadKey(): Boolean {
+        val keyPrefs = runCatching {
+            context.getSharedPreferences(SourceScoreKeyStore.PREFS, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return false
+        val sealed = keyPrefs.getString(SourceScoreKeyStore.KEY_SEALED, null)
+        val iv = keyPrefs.getString(SourceScoreKeyStore.KEY_IV, null)
+        if (sealed.isNullOrBlank() || iv.isNullOrBlank()) return false
+        return runCatching {
+            when (SourceScoreKeyStore(context).read()) {
+                is SourceScoreUploadKeyState.Present -> true
+                SourceScoreUploadKeyState.TransientUnavailable -> true
+                SourceScoreUploadKeyState.NotFound,
+                SourceScoreUploadKeyState.Corrupted -> false
+            }
+        }.getOrDefault(false)
+    }
+
     var isIncognitoModeEnabled: Boolean
         get() = prefs.getBoolean(KEY_INCOGNITO_MODE, false)
         set(value) = prefs.edit { putBoolean(KEY_INCOGNITO_MODE, value) }
@@ -1858,7 +2114,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Per-chapter translate button in the chapter directory; the panel more menu toggles it. */
     var isChapterTranslateButtonVisible: Boolean
-        get() = prefs.getBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, true)
         set(value) = prefs.edit { putBoolean(KEY_CHAPTER_TRANSLATE_BUTTON, value) }
 
     /**
@@ -1921,7 +2177,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_PAGES_TAB, value) }
 
     var isDetailsTranslateButtonVisible: Boolean
-        get() = prefs.getBoolean(KEY_DETAILS_TRANSLATE_BUTTON, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_DETAILS_TRANSLATE_BUTTON, true)
         set(value) = prefs.edit { putBoolean(KEY_DETAILS_TRANSLATE_BUTTON, value) }
 
     var isModernDetailsDockEnabled: Boolean
@@ -2085,7 +2341,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_ENABLED, value) }
 
     var isReaderTranslationShowTranslated: Boolean
-        get() = prefs.getBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, true)
         set(value) = prefs.edit { putBoolean(KEY_READER_TRANSLATION_SHOW_TRANSLATED, value) }
 
     val isReaderTranslationDebugLogsEnabled: Boolean
@@ -2097,12 +2353,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Whether the names of the characters of a linked comic are added to its glossary without asking. */
     var isBookGlossaryAutoFillEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, true)
         set(value) = prefs.edit { putBoolean(KEY_BOOK_GLOSSARY_AUTO_FILL, value) }
 
     /** Whether common terms of comics are translated with the built-in glossary. */
     var isPresetGlossaryEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PRESET_GLOSSARY, true)
+        get() = if (EditionProfile.isPure) false else prefs.getBoolean(KEY_PRESET_GLOSSARY, true)
         set(value) = prefs.edit { putBoolean(KEY_PRESET_GLOSSARY, value) }
 
     var readerTranslationSourceLanguage: String
@@ -3270,18 +3526,34 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     fun subscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        localListeners.add(listener)
     }
 
     fun unsubscribe(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        localListeners.remove(listener)
     }
 
-    fun observeChanges() = prefs.observeChanges()
+    fun observeChanges(): Flow<String?> = merge(prefs.observeChanges(), localKeyChanges)
 
-    fun observe(vararg keys: String): Flow<String?> = prefs.observeChanges()
-        .filter { key -> key == null || key in keys }
-        .onStart { emit(null) }
-        .flowOn(Dispatchers.IO)
+    fun observe(vararg keys: String): Flow<String?> {
+        val uploadKeys = keys.filter { it in UPLOAD_LOCAL_KEYS }.toSet()
+        val localKeys = keys.filter { it in SOURCE_SCORE_LOCAL_KEYS }.toSet()
+        val defaultFlow = prefs.observeChanges().filter { key -> key == null || key in keys }
+        val uploadFlow = if (uploadKeys.isEmpty()) {
+            emptyFlow()
+        } else {
+            uploadPrefs.observeChanges().filter { key -> key == null || key in uploadKeys }
+        }
+        val localFlow = if (localKeys.isEmpty()) {
+            emptyFlow()
+        } else {
+            sourceScoreLocalPrefs.observeChanges().filter { key -> key == null || key in localKeys }
+        }
+        return merge(defaultFlow, uploadFlow, localFlow)
+            .onStart { emit(null) }
+            .flowOn(Dispatchers.IO)
+    }
 
     fun getAllValues(): Map<String, *> = prefs.all
 
@@ -3327,6 +3599,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         // These keep a copy in memory that does not follow the preferences.
         org.skepsun.kototoro.tracking.discovery.domain.AndroidTrackerTitles.reload()
         SourceNsfwOverrides.update(sourceNsfwOverrides, sourceSfwOverrides)
+        migrateLegacySourceScoreUploadPrefs()
     }
 
     private fun migrateLegacyUiPreferences() {
@@ -3655,6 +3928,25 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_EMPTY_SOURCES = "empty_sources"
         const val KEY_CLOUDFLARE_SOURCES = "cloudflare_sources"
 
+        /** The device-local upload preference file; excluded explicitly in all three Android backup rule files. */
+        const val PREFS_SOURCE_SCORE_UPLOAD_LOCAL = "source_score_upload_local"
+
+        /** The device-local score switch/region/state preference file; excluded like the upload file. */
+        const val PREFS_SOURCE_SCORE_LOCAL = "source_score_local"
+
+        val SOURCE_SCORE_LOCAL_KEYS: Set<String> = setOf(
+            KEY_SOURCE_SCORE_DOWNLOAD,
+            KEY_SOURCE_SCORE_ADULT,
+            KEY_SOURCE_SCORE_REGION,
+            KEY_SOURCE_SCORE_SYNC_STATE,
+        )
+
+        val UPLOAD_LOCAL_KEYS: Set<String> = setOf(
+            KEY_SOURCE_SCORE_UPLOAD,
+            KEY_SOURCE_SCORE_UPLOAD_SINCE,
+            KEY_SOURCE_SCORE_UPLOAD_STATE,
+        )
+
         /** Keys that describe this device only: excluded from backups and sync, kept on restore. */
         val DEVICE_LOCAL_KEYS: Set<String> = setOf(
             KEY_AVAILABLE_SOURCES,
@@ -3666,6 +3958,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             KEY_BACKUP_WEBDAV_LAST_UPLOAD_KIND,
             KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME,
             KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME,
+            // Consent and region belong to the device they were chosen on.
+            KEY_SOURCE_SCORE_DOWNLOAD,
+            KEY_SOURCE_SCORE_ADULT,
+            KEY_SOURCE_SCORE_REGION,
+            KEY_SOURCE_SCORE_SYNC_STATE,
+            KEY_SOURCE_SCORE_UPLOAD,
+            KEY_SOURCE_SCORE_UPLOAD_SINCE,
+            KEY_SOURCE_SCORE_UPLOAD_STATE,
         )
 
         const val KEY_APP_PASSWORD = "app_password"
@@ -4024,6 +4324,13 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_DETAILS_PANORAMA_SCROLL_LINKED = "details_panorama_scroll_linked"
         const val KEY_32BIT_COLOR = "enhanced_colors"
         const val KEY_SOURCES_ORDER = "sources_sort_order"
+        const val KEY_SOURCE_SCORE_DOWNLOAD = "source_score_download"
+        const val KEY_SOURCE_SCORE_ADULT = "source_score_adult"
+        const val KEY_SOURCE_SCORE_REGION = "source_score_region"
+        const val KEY_SOURCE_SCORE_SYNC_STATE = "source_score_sync_state"
+        const val KEY_SOURCE_SCORE_UPLOAD = "source_score_upload"
+        const val KEY_SOURCE_SCORE_UPLOAD_SINCE = "source_score_upload_since"
+        const val KEY_SOURCE_SCORE_UPLOAD_STATE = "source_score_upload_state"
         const val KEY_CF_BRIGHTNESS = "cf_brightness"
         const val KEY_CF_CONTRAST = "cf_contrast"
         const val KEY_CF_INVERTED = "cf_inverted"

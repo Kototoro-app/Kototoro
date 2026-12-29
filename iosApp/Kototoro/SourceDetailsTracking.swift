@@ -494,7 +494,7 @@ struct TrackingWorkLanding: View {
     private var site: IosTrackingSite? { tracking.sites.first { $0.id == item.service } }
     private var isVideo: Bool { displayed.mediaKind == "VIDEO" }
     /// The page's horizontal margin, as the source details list's.
-    private static let margin: CGFloat = 16
+    private static let margin = AppSpacing.page
     private static let sourcesSectionID = "tracking.work.sourcesSection"
     @State private var sourcesScrollRequest: UUID?
 
@@ -504,7 +504,7 @@ struct TrackingWorkLanding: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: AppSpacing.section) {
                     header
                     if entry.details == nil && entry.detailsError == nil {
                         ProgressView("正在读取详情…").frame(maxWidth: .infinity)
@@ -611,8 +611,8 @@ struct TrackingWorkLanding: View {
                     }
                 }
                 .frame(width: 112, height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
                 .accessibilityIdentifier("tracking.work.cover")
@@ -620,7 +620,7 @@ struct TrackingWorkLanding: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     title(centered: false)
-                    siteChip
+                    siteEntry
                     quickActions
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -652,7 +652,7 @@ struct TrackingWorkLanding: View {
                     }
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                siteChip
+                siteEntry
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
             quickActions
@@ -676,31 +676,29 @@ struct TrackingWorkLanding: View {
 
     /// Copy the title and the site's score, where a source work has its quick actions. Favourites need a source work.
     private var quickActions: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                Button("复制标题", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    UIPasteboard.general.string = displayed.title
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    copied = true
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .tint(.primary)
-                .task(id: copied) {
-                    guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-                    copied = false
-                }
-                if let score = DetailsSiteScore(displayed) {
-                    let value = score.score.formatted(.number.precision(.fractionLength(1)))
-                    StarScore(value: value)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .glassEffect()
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("评分 \(value)")
-                        .accessibilityIdentifier("tracking.work.score")
-                }
+        HStack(spacing: 8) {
+            Button("复制标题", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                UIPasteboard.general.string = displayed.title
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                copied = true
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .tint(.primary)
+            .task(id: copied) {
+                guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                copied = false
+            }
+            if let score = DetailsSiteScore(displayed) {
+                let value = score.score.formatted(.number.precision(.fractionLength(1)))
+                StarScore(value: value)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color(.secondarySystemFill), in: .capsule)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("评分 \(value)")
+                    .accessibilityIdentifier("tracking.work.score")
             }
         }
     }
@@ -731,16 +729,10 @@ struct TrackingWorkLanding: View {
         }
     }
 
-    /// The associated site, as the details page's tracking chip: it opens the work on the site.
-    @ViewBuilder private var siteChip: some View {
-        let label = HStack(spacing: 5) {
-            Image(systemName: "checkmark.seal.fill").font(.caption2)
-            Text("已关联 · \(displayed.siteTitle)").font(.caption.weight(.medium))
-            if URL(string: displayed.url) != nil { Image(systemName: "arrow.up.right").font(.caption2.weight(.bold)) }
-        }
-        .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(Color.accentColor.opacity(0.12), in: .capsule)
-        .foregroundStyle(Color.accentColor)
+    /// The associated site, as the details page's tracking entry: it opens the work on the site.
+    @ViewBuilder private var siteEntry: some View {
+        let label = DetailsEntryLabel(title: String(localized: "已关联 · \(displayed.siteTitle)"), symbol: "link",
+                                      trailing: URL(string: displayed.url) == nil ? nil : "arrow.up.right")
         if let url = URL(string: displayed.url), !displayed.url.isEmpty {
             Link(destination: url) { label }.accessibilityIdentifier("tracking.work.site")
         } else {
@@ -772,7 +764,7 @@ struct TrackingWorkLanding: View {
                 )
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.88), in: .rect(cornerRadius: 16))
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.88), in: .rect(cornerRadius: AppShape.card))
             .padding(.horizontal, Self.margin)
         }
     }
@@ -812,7 +804,7 @@ struct TrackingSourcesSection: View {
     private var isVideo: Bool { kind == "VIDEO" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             HStack {
                 trackingSectionTitle(isVideo ? String(localized: "可用播放源") : String(localized: "可用阅读源"), inset: 16)
                 Spacer()
@@ -930,7 +922,7 @@ struct TrackingSourcesSection: View {
             HStack(spacing: 12) {
                 if let runtime = sources.runtime {
                     CoverImage(runtime: runtime, content: match.content).frame(width: 46, height: 66)
-                        .clipShape(.rect(cornerRadius: 7))
+                        .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(match.content.title).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -938,8 +930,10 @@ struct TrackingSourcesSection: View {
                     HStack(spacing: 6) {
                         Text(match.sourceTitle)
                         if match.exact {
-                            Text("标题一致").padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Color.green.opacity(0.15), in: .capsule).foregroundStyle(.green)
+                            HStack(spacing: 3) {
+                                Image(systemName: "checkmark").imageScale(.small)
+                                Text("标题一致")
+                            }
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -949,7 +943,7 @@ struct TrackingSourcesSection: View {
                     .font(.title2).foregroundStyle(.tint)
             }
             .padding(10)
-            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 14))
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: AppShape.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -962,7 +956,7 @@ struct TrackingSourcesSection: View {
             HStack(spacing: 12) {
                 if let runtime = sources.runtime {
                     CoverImage(runtime: runtime, content: work).frame(width: 42, height: 62)
-                        .clipShape(.rect(cornerRadius: 6))
+                        .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(work.title).font(.headline).lineLimit(2)
@@ -993,7 +987,7 @@ struct TrackingSourcesSection: View {
             }
         }
         .padding(12)
-        .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 14))
+        .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: AppShape.card))
     }
 }
 
@@ -1011,7 +1005,7 @@ struct TrackingSupplementContent: View {
     var body: some View {
         let characters = entry.people(for: origin, characters: true)
         let staff = entry.people(for: origin, characters: false)
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: AppSpacing.section) {
             if !characters.isEmpty {
                 TrackingPeopleRow(values: characters, title: origin.castRailTitle,
                                   inset: inset, origin: origin, tracking: tracking, character: true, onOpen: onEntity)
@@ -1059,10 +1053,10 @@ struct TrackingPeopleRow: View {
     @Environment(\.trackingEntityTrail) private var trail
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             trackingSectionTitle(title, inset: inset)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     ForEach(Array(values.enumerated()), id: \.offset) { _, person in personCard(person) }
                 }
                 .padding(.horizontal, inset)
@@ -1107,17 +1101,17 @@ struct TrackingRelatedRow: View {
     let onOpen: (IosTrackingItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             trackingSectionTitle(title, inset: inset)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     ForEach(Array(values.enumerated()), id: \.offset) { _, link in
                         Button { onOpen(link.item) } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 TrackingCoverImage(urlString: link.item.coverUrl) {
                                     Rectangle().fill(.quaternary)
                                 }
-                                .frame(width: 100, height: 150).clipShape(.rect(cornerRadius: 10))
+                                .frame(width: 100, height: 150).clipShape(.rect(cornerRadius: AppShape.cover))
                                 Text(link.item.title).font(.caption.weight(.medium)).lineLimit(2)
                                     .foregroundStyle(.primary)
                                 if !link.relation.isEmpty {
@@ -1138,7 +1132,7 @@ struct TrackingRelatedRow: View {
 }
 
 private func trackingSectionTitle(_ title: String, inset: CGFloat) -> some View {
-    Text(title).font(.title3.weight(.bold)).padding(.horizontal, inset)
+    Text(title).font(.sectionTitle).padding(.horizontal, inset)
         .accessibilityAddTraits(.isHeader)
 }
 
@@ -1212,7 +1206,7 @@ private struct TrackingEpisodesPreviewSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             HStack(alignment: .firstTextBaseline) {
                 trackingSectionTitle(sectionTitle, inset: inset)
                 Spacer()
@@ -1230,7 +1224,7 @@ private struct TrackingEpisodesPreviewSection: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                     ForEach(episodes.prefix(12), id: \.id) { episode in
                         let unaired = TrackingEpisodeHelpers.isUnaired(episode)
                         Button {
@@ -1246,9 +1240,7 @@ private struct TrackingEpisodesPreviewSection: View {
                                     if unaired {
                                         Text(isVideo ? "未播" : "未发布")
                                             .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.orange)
-                                            .padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                            .foregroundStyle(.secondary)
                                     }
                                 }
                                 Text(verbatim: episode.title.isEmpty ? String(localized: "暂无标题") : episode.title)
@@ -1264,7 +1256,8 @@ private struct TrackingEpisodesPreviewSection: View {
                             }
                             .frame(width: 150, alignment: .leading)
                             .padding(10)
-                            .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 12))
+                            .background(Color(.secondarySystemGroupedBackground).opacity(0.9),
+                                        in: .rect(cornerRadius: AppShape.card))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1326,9 +1319,7 @@ private struct TrackingEpisodesSheet: View {
                                     if unaired {
                                         Text(isVideo ? "未播" : "未发布")
                                             .font(.caption2.weight(.medium))
-                                            .foregroundStyle(.orange)
-                                            .padding(.horizontal, 6).padding(.vertical, 2)
-                                            .background(Color.orange.opacity(0.14), in: .capsule)
+                                            .foregroundStyle(.secondary)
                                     }
                                     Spacer(minLength: 0)
                                     if let airDate = episode.airDate, !airDate.isEmpty {

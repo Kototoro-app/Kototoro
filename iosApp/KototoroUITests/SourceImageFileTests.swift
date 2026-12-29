@@ -1,5 +1,7 @@
 import CryptoKit
 import Foundation
+import ImageIO
+import UIKit
 import XCTest
 
 final class SourceImageFileTests: XCTestCase {
@@ -108,5 +110,106 @@ final class SourceImageFileTests: XCTestCase {
         XCTAssertEqual(sampled.pixels.first, -1)
         let centerPixel = sampled.pixels[30 * sampled.width + 60]
         XCTAssertEqual(UInt32(bitPattern: centerPixel) & 0x00FFFFFF, 0)
+    }
+
+    private static let webp = "UklGRjwAAABXRUJQVlA4IDAAAACwAgCdASoQABgAPxFysFAsJqSisAgBgCIJQAAPZAAA/uQBfnqI//87fJ352zhIAAA="
+    private static let avif = """
+    AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAO\
+    cGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAJgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAA\
+    AABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABgAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAG\
+    gAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAALm1kYXQSAAoJGA0+7RAQ0GhAMhccR4eF3dNNNMLAAACqVTT+gqiEXcTo0g==
+    """
+
+    private func page(width: Int, height: Int, space: CGColorSpace, alpha: CGImageAlphaInfo) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue))
+        for band in stride(from: 0, to: height, by: 40) {
+            context.setFillColor(gray: band % 80 == 0 ? 0.2 : 0.9, alpha: 1)
+            context.fill(CGRect(x: 0, y: band, width: width, height: 40))
+        }
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    private func encoded(_ image: CGImage, type: String) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    func testFormatsAndLongStripsDecode() throws {
+        let strip = try page(width: 400, height: 12_000, space: CGColorSpaceCreateDeviceRGB(), alpha: .noneSkipLast)
+        var tried: [String] = []
+        for type in ["public.png", "public.jpeg", "com.compuserve.gif", "com.microsoft.bmp", "public.tiff"] {
+            guard let data = encoded(strip, type: type) else { continue }
+            tried.append(type)
+            let size = try SourceImageFile.dimensions(data: data)
+            XCTAssertEqual(size.width, 400, type)
+            XCTAssertEqual(size.height, 12_000, type)
+            XCTAssertEqual(try SourceImageFile.decode(data: data, maxPixelSize: 6_000).size.height, 6_000, type)
+        }
+        XCTAssertTrue(tried.contains("public.png") && tried.contains("public.jpeg"), "\(tried)")
+        let print = try page(width: 300, height: 400, space: CGColorSpaceCreateDeviceCMYK(), alpha: .none)
+        let cmyk = try XCTUnwrap(encoded(print, type: "public.jpeg"))
+        XCTAssertEqual(try SourceImageFile.decode(data: cmyk).size, CGSize(width: 300, height: 400))
+        for file in [Self.webp, Self.avif] {
+            let data = try XCTUnwrap(Data(base64Encoded: file))
+            XCTAssertEqual(try SourceImageFile.decode(data: data).size, CGSize(width: 16, height: 24))
+        }
+    }
+
+    func testFailuresSayWhatWentWrong() throws {
+        func failure(_ data: Data) -> SourceImageError? {
+            do { _ = try SourceImageFile.decode(data: data); return nil } catch { return error as? SourceImageError }
+        }
+        XCTAssertEqual(failure(Data("<html>error</html>".utf8)), .unsupportedFormat)
+        let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
+        XCTAssertEqual(failure(webp.prefix(40)), .damaged)
+        XCTAssertNotEqual(SourceImageError.outOfMemory.localizedDescription,
+                          SourceImageError.unsupportedFormat.localizedDescription)
+    }
+
+    func testMemoryIsJudgedByTheLimitAndByTheAddresses() {
+        XCTAssertTrue(SourceImageFile.lacksMemory(for: 64 << 20, available: 32 << 20))
+        XCTAssertFalse(SourceImageFile.lacksMemory(for: 32 << 20, available: 512 << 20))
+        // Unknown on the simulator.
+        XCTAssertFalse(SourceImageFile.lacksMemory(for: 32 << 20, available: 0))
+        // More than any address space has.
+        XCTAssertTrue(SourceImageFile.lacksMemory(for: 1 << 60, available: 0))
+    }
+
+    func testRunningOutOfMemoryFreesSomeThenSettlesForASmallerPicture() async throws {
+        var released = 0
+        var attempts: [Bool] = []
+        let second = try await SourceImageFile.decodeFreeingMemory(release: { released += 1 }) { reduced -> String in
+            attempts.append(reduced)
+            if attempts.count == 1 { throw SourceImageError.outOfMemory }
+            return "page"
+        }
+        XCTAssertEqual(second, "page")
+        XCTAssertEqual(attempts, [false, false])
+        XCTAssertEqual(released, 1)
+
+        attempts = []
+        let small = try await SourceImageFile.decodeFreeingMemory(release: { released += 1 }) { reduced -> String in
+            attempts.append(reduced)
+            if !reduced { throw SourceImageError.outOfMemory }
+            return "small page"
+        }
+        XCTAssertEqual(small, "small page")
+        XCTAssertEqual(attempts, [false, false, true])
+        XCTAssertEqual(released, 2)
+
+        // A damaged file is not tried again.
+        attempts = []
+        do {
+            _ = try await SourceImageFile.decodeFreeingMemory(release: { released += 1 }) { reduced -> String in
+                attempts.append(reduced)
+                throw SourceImageError.damaged
+            }
+            XCTFail("a damaged file was decoded")
+        } catch { XCTAssertEqual(error as? SourceImageError, .damaged) }
+        XCTAssertEqual(attempts, [false])
+        XCTAssertEqual(released, 2)
     }
 }

@@ -1,9 +1,15 @@
 package org.skepsun.kototoro.reader.novel
 
 import android.content.Context
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.sourcescore.ContentProbeOperation
+import org.skepsun.kototoro.sourcescore.domain.ProbeOrigin
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
 import okio.buffer
@@ -58,6 +64,7 @@ class NovelContentLoader @Inject constructor(
         scopeName: String = "",
         replaceRulesEnabled: Boolean = true,
         disabledReplaceRuleIds: Set<Long> = emptySet(),
+        probeOrigin: ProbeOrigin? = null,
     ): String = withContext(Dispatchers.IO) {
         val flow = loadChapterContentFlow(
             repository,
@@ -67,6 +74,7 @@ class NovelContentLoader @Inject constructor(
             scopeName = scopeName,
             replaceRulesEnabled = replaceRulesEnabled,
             disabledReplaceRuleIds = disabledReplaceRuleIds,
+            probeOrigin = probeOrigin,
         )
         flow.toList().lastOrNull() ?: ""
     }
@@ -84,11 +92,16 @@ class NovelContentLoader @Inject constructor(
         scopeName: String = "",
         replaceRulesEnabled: Boolean = true,
         disabledReplaceRuleIds: Set<Long> = emptySet(),
-    ): Flow<String> = kotlinx.coroutines.flow.channelFlow {
+        probeOrigin: ProbeOrigin? = null,
+    ): Flow<String> = kotlinx.coroutines.flow.channelFlow { ContentProbeOperation.run {
         android.util.Log.d("NovelContentLoader", ">>> loadChapterContentFlow START: id=${chapter.id}, priority=$priority, nextChapterUrl=$nextChapterUrl")
 
-        // 注入优先级到当前协程上下文，确保流的 upstream (repository.getPagesFlow) 能看到
-        withContext(org.skepsun.kototoro.core.parser.legado.RequestPriority(priority)) {
+        // 注入优先级与用户来源标记到当前协程上下文，确保流的 upstream (repository.getPagesFlow) 能看到
+        // 预加载不是用户发起的操作：即使调用方传了来源标记也不计入来源评分
+        val requestOrigin = probeOrigin
+            ?.takeIf { priority == org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND }
+            ?: EmptyCoroutineContext
+        withContext(org.skepsun.kototoro.core.parser.legado.RequestPriority(priority) + requestOrigin) {
             // 0. 本地/EPUB 逻辑（目前不支持增量，直接一次性返回）
             loadLocalEpubChapter(chapter, scopeName, replaceRulesEnabled, disabledReplaceRuleIds)?.let { content ->
                 send(content)
@@ -106,7 +119,7 @@ class NovelContentLoader @Inject constructor(
                 chapter.url.startsWith("cbz", ignoreCase = true)) {
 
                 android.util.Log.d("NovelContentLoader", "Detected local novel chapter, reading directly: ${chapter.url}")
-                val localContent = runCatching {
+                val localContent = runCatchingCancellable {
                     val uri = android.net.Uri.parse(chapter.url)
                     val pages = org.skepsun.kototoro.local.data.input.LocalContentParser(uri).getPages(chapter)
                     if (pages.isNotEmpty()) {
@@ -182,7 +195,7 @@ class NovelContentLoader @Inject constructor(
                 }
             }
         }
-    }.flowOn(Dispatchers.IO)
+    } }.flowOn(Dispatchers.IO)
 
     private data class ChapterPageMarkup(val plainHtml: String, val styleInput: String?)
 
@@ -255,16 +268,20 @@ class NovelContentLoader @Inject constructor(
         scopeName: String = "",
         replaceRulesEnabled: Boolean = true,
         disabledReplaceRuleIds: Set<Long> = emptySet(),
+        probeOrigin: ProbeOrigin? = null,
     ): String = withContext(Dispatchers.IO) {
-        loadChapterContentInternal(
-            repository,
-            chapter,
-            null,
-            forceRefresh = true,
-            scopeName = scopeName,
-            replaceRulesEnabled = replaceRulesEnabled,
-            disabledReplaceRuleIds = disabledReplaceRuleIds,
-        )
+        ContentProbeOperation.run {
+            loadChapterContentInternal(
+                repository,
+                chapter,
+                null,
+                forceRefresh = true,
+                scopeName = scopeName,
+                replaceRulesEnabled = replaceRulesEnabled,
+                disabledReplaceRuleIds = disabledReplaceRuleIds,
+                probeOrigin = probeOrigin,
+            )
+        }
     }
 
     private suspend fun loadChapterContentInternal(
@@ -275,6 +292,7 @@ class NovelContentLoader @Inject constructor(
         scopeName: String,
         replaceRulesEnabled: Boolean,
         disabledReplaceRuleIds: Set<Long>,
+        probeOrigin: ProbeOrigin? = null,
     ): String {
         android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal START: id=${chapter.id}, prefetched=${prefetchedPages != null}, force=$forceRefresh")
 
@@ -293,6 +311,7 @@ class NovelContentLoader @Inject constructor(
             scopeName,
             replaceRulesEnabled,
             disabledReplaceRuleIds,
+            probeOrigin,
         )
         if (localHtml != null) {
             android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Loaded via local pages logic. Length=${localHtml.length}")
@@ -321,7 +340,9 @@ class NovelContentLoader @Inject constructor(
             android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Using prefetched pages (${prefetchedPages.size})")
             prefetchedPages
         } else {
-            repository.getChapterContent(chapter)?.let { raw ->
+            withUserProbeOrigin(probeOrigin == ProbeOrigin.User) {
+                repository.getChapterContent(chapter)
+            }?.let { raw ->
                 // T4A.3 在线安全边界：进入纯文本出口前先清洗（images 字段原值保留）
                 val chapterContent = raw.copy(html = NovelHtmlNormalizer.sanitize(raw.html))
                 val sourceText = htmlToPlainText(chapterContent.html)
@@ -335,7 +356,9 @@ class NovelContentLoader @Inject constructor(
                 return plainText
             }
             android.util.Log.d("NovelContentLoader", ">>> loadChapterContentInternal: Fetching pages from repository...")
-            repository.getPages(chapter)
+            withUserProbeOrigin(probeOrigin == ProbeOrigin.User) {
+                repository.getPages(chapter)
+            }
         }
 
         val firstUrl = pages.firstOrNull()?.url
@@ -391,9 +414,11 @@ class NovelContentLoader @Inject constructor(
         scopeName: String,
         replaceRulesEnabled: Boolean,
         disabledReplaceRuleIds: Set<Long>,
+        probeOrigin: ProbeOrigin?,
     ): String? {
-        return runCatching {
-            val pages = prefetchedPages ?: repository.getPages(chapter)
+        return runCatchingCancellable {
+            val pages = prefetchedPages
+                ?: withUserProbeOrigin(probeOrigin == ProbeOrigin.User) { repository.getPages(chapter) }
             android.util.Log.d(
                 "NovelContentLoader",
                 "loadLocalHtmlViaPages: id=${chapter.id}, prefetched=${prefetchedPages != null}, pages=${pages.size}",

@@ -24,11 +24,11 @@ struct ShelfHeader<Trailing: View>: View {
                 captionText
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     private var titleText: some View {
-        Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+        Text(title).font(.sectionTitle).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var captionText: some View {
@@ -97,6 +97,60 @@ struct HeroPagerScroll<Item, Page: View>: View {
     }
 }
 
+extension View {
+    /// Reports where a page's text starts, from the top of the lead that carries `heroSpace()`.
+    func onHeroTextTop(_ report: @escaping (CGFloat) -> Void) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(HeroVeil.space)).minY.rounded() } action: { report($0) }
+    }
+
+    func heroSpace() -> some View { coordinateSpace(.named(HeroVeil.space)) }
+
+    /// Veils a lead's artwork with the page's colour where text lies on it and lets it fade into the page below.
+    /// The artwork starts under the navigation bar, [topInset] above the lead's [heroHeight]; [textTop] is where the
+    /// lead's text starts, nil before it is laid out.
+    func heroArtworkVeil(topInset: CGFloat, heroHeight: CGFloat, textTop: CGFloat?) -> some View {
+        overlay {
+            LinearGradient(stops: HeroVeil.stops(topInset: topInset, heroHeight: heroHeight, textTop: textTop),
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.9)],
+                             startPoint: .top, endPoint: .bottom))
+    }
+}
+
+/// How much of the page's colour covers a lead's artwork at each height. The text on it has no plate, and a cover can
+/// be as dark or as bright as the text: 0.55 keeps `.primary` text above 4.5:1 on either, 0.45 the large title above
+/// 3:1. The veil follows the text, which starts much higher at large text sizes. It never thins out between the title and
+/// the text: any clearer stretch there shows on a plain cover as a band.
+enum HeroVeil {
+    static let space = "hero"
+    private static let samples = 32
+
+    static func stops(topInset: CGFloat, heroHeight: CGFloat, textTop: CGFloat?) -> [Gradient.Stop] {
+        let total = max(1, topInset + heroHeight)
+        let text = topInset + (textTop ?? heroHeight - 140)
+        let page = Color(uiColor: .systemBackground)
+        return (0...samples).map { index in
+            let location = CGFloat(index) / CGFloat(samples)
+            return .init(color: page.opacity(opacity(at: location * total, title: topInset, text: text)),
+                         location: location)
+        }
+    }
+
+    /// [title] is the bottom of the navigation bar's large title, [text] the top of the lead's own text.
+    static func opacity(at y: CGFloat, title: CGFloat, text: CGFloat) -> CGFloat {
+        if y <= title { return 0.55 - 0.1 * ease(y / max(title, 1)) }
+        // Full a little above the text, so the steps between samples stay out of it.
+        return 0.45 + 0.1 * ease((y - title) / max(text - 18 - title, 1)) + 0.15 * ease((y - text) / 80)
+    }
+
+    /// 0 to 1 without a corner at either end.
+    private static func ease(_ value: CGFloat) -> CGFloat {
+        let x = min(max(value, 0), 1)
+        return x * x * (3 - 2 * x)
+    }
+}
+
 /// The lead's top line: the section and the page position keep the first line; score and year move under it when
 /// there is no room for all of them.
 struct HeroTopLine<Entry: View, Facts: View, Page: View>: View {
@@ -132,10 +186,10 @@ struct HeroTopLine<Entry: View, Facts: View, Page: View>: View {
     }
 }
 
-/// The lead's title beside its button. As room runs out the quote goes first, then the button moves under the title.
-/// Titles are measured uncompressed; [wide] layouts let a long title wrap beside the button instead.
+/// The lead's title with its button at the right. A long title takes more lines, and since the lead's text sits on its
+/// bottom edge they grow up over the artwork; the quote goes when the lead is too low for both. At accessibility sizes
+/// the button alone takes most of the width, so it goes under the title.
 struct HeroTitleRow<Title: View, Action: View>: View {
-    var wide = false
     /// Builds the title block, with or without its quote.
     @ViewBuilder let title: (Bool) -> Title
     @ViewBuilder let action: () -> Action
@@ -145,19 +199,17 @@ struct HeroTitleRow<Title: View, Action: View>: View {
         if typeSize.isAccessibilitySize {
             stacked
         } else {
-            ViewThatFits(in: .horizontal) {
+            ViewThatFits(in: .vertical) {
                 beside(quote: true)
                 beside(quote: false)
-                stacked
             }
         }
     }
 
     private func beside(quote: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 12) {
-            title(quote)
-                .frame(idealWidth: wide ? 360 : nil, maxWidth: .infinity, alignment: .leading)
-            action()
+            title(quote).frame(maxWidth: .infinity, alignment: .leading)
+            action().fixedSize()
         }
     }
 
@@ -200,7 +252,7 @@ struct CoverTile: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         let titleBelow = typeSize.isAccessibilitySize
         DetailsZoomLink(scope: identifier, key: ContentMarks.key(content)) {
             SourceDetailsView(runtime: runtime, content: content)
@@ -229,8 +281,8 @@ struct CoverTile: View {
                     .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
                     .background(shape.fill(.quaternary))
                     .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-                    .coverHover(cornerRadius: 10)
-                    .detailsZoomSource(cornerRadius: 10)
+                    .coverHover(cornerRadius: AppShape.cover)
+                    .detailsZoomSource(cornerRadius: AppShape.cover)
                 if titleBelow {
                     Text(content.title)
                         .font(.caption2.weight(.semibold))
@@ -253,6 +305,9 @@ struct UpNextCard: View {
     let resume: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The resume button grows with Dynamic Type and stays inside its 44-point touch target.
+    @ScaledMetric(relativeTo: .caption2) private var scaledResumeSide: CGFloat = 24
+    private var resumeSide: CGFloat { min(scaledResumeSide, 36) }
 
     private var video: Bool { item.content.mediaKind == "VIDEO" }
     private var showsProgressBar: Bool { item.hasProgress && item.progress > 0 && item.progress < 0.995 }
@@ -273,7 +328,7 @@ struct UpNextCard: View {
     }
 
     private func card(titleBelow: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
         return ZStack(alignment: .bottomTrailing) {
             DetailsZoomLink(scope: "local.history", key: item.key) {
                 if let runtime { SourceDetailsView(runtime: runtime, content: item.content) }
@@ -290,14 +345,7 @@ struct UpNextCard: View {
                     }
                     .overlay(alignment: .topTrailing) {
                         if item.newChapters > 0 {
-                            Text(verbatim: "+\(item.newChapters)")
-                                .font(.caption2.weight(.bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor, in: .capsule)
-                                .padding(5)
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            NewChapterBadge(item.newChapters).padding(5)
                         }
                     }
                     .overlay(alignment: .bottomLeading) {
@@ -309,16 +357,13 @@ struct UpNextCard: View {
                                 .multilineTextAlignment(.leading)
                                 .shadow(color: .black.opacity(0.55), radius: 1, y: 1)
                                 .padding(.leading, 5)
-                                .padding(.trailing, 31)
+                                .padding(.trailing, resumeSide + 7)
                                 .padding(.bottom, showsProgressBar ? 10 : 6)
                         }
                     }
                     .overlay(alignment: .bottom) {
                         if showsProgressBar {
-                            ProgressView(value: Double(item.progress))
-                                .progressViewStyle(.linear)
-                                .tint(.white)
-                                .scaleEffect(y: 0.7, anchor: .bottom)
+                            CoverProgressBar(progress: item.progress)
                                 .padding(.horizontal, 5)
                                 .padding(.bottom, 4)
                                 .accessibilityHidden(true)
@@ -327,7 +372,7 @@ struct UpNextCard: View {
                     .clipShape(shape)
                     .background(shape.fill(.quaternary))
                     .contentShape(shape)
-                    .detailsZoomSource(cornerRadius: 10)
+                    .detailsZoomSource(cornerRadius: AppShape.cover)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UpNextText.accessibility(item))
@@ -335,9 +380,9 @@ struct UpNextCard: View {
 
             Button(action: resume) {
                 Image(systemName: video ? "play.fill" : "book.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: resumeSide * 0.45, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 24, height: 24)
+                    .frame(width: resumeSide, height: resumeSide)
                     .background(.ultraThinMaterial, in: .circle)
                     .padding(5)
                     // The circle stays in the corner; the touch target reaches 44 points.
@@ -351,6 +396,6 @@ struct UpNextCard: View {
             .accessibilityIdentifier("local.upNext.resume.\(item.content.id)")
         }
         .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
-        .coverHover(cornerRadius: 10)
+        .coverHover(cornerRadius: AppShape.cover)
     }
 }

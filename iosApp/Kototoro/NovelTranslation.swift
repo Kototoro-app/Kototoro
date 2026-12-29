@@ -162,7 +162,6 @@ extension NovelReaderModel {
         guard !pending.isEmpty else { translationStatus = .idle; return }
         let total = pending.count
         translationStatus = .translating(done: 0, total: total)
-        let lines = document.translatableTexts.map { ($0.key.intValue, $0.value) }.sorted { $0.0 < $1.0 }
         let glossary = library?.glossary
         let content = content
         if !incognito, let glossary {
@@ -175,9 +174,8 @@ extension NovelReaderModel {
                 for start in stride(from: 0, to: pending.count, by: Self.batchSize) {
                     let batch = Array(pending[start..<min(pending.count, start + Self.batchSize)])
                     let terms = await glossary?.translationTerms(content, source: source, target: target)
-                    let before = lines.prefix { $0.0 < batch[0].0 }.suffix(12).map(\.1)
                     let results = try await translator.translate(batch.map(\.1), source: source, target: target,
-                                                                 kind: .novel, terms: terms, before: before)
+                                                                 kind: .novel, terms: terms)
                     try Task.checkCancellation()
                     guard let self, translationEnabled, chapter.id == chapterID, translationKey == key else { return }
                     var update: [Int: String] = [:]

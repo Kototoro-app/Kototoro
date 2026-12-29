@@ -775,15 +775,13 @@ struct SourceWorkDetailsView: View {
                                 Rectangle().fill(.quaternary)
                             }
                             .frame(width: 48, height: 70)
-                            .clipShape(.rect(cornerRadius: 8))
+                            .clipShape(.rect(cornerRadius: AppShape.thumbnail))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: rec.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                                 HStack(spacing: 8) {
                                     if let year = rec.year { Text(verbatim: String(year.intValue)) }
                                     if let score = rec.score, rec.scoreMax > 0 {
-                                        Label(String(format: "%.1f", score.floatValue / rec.scoreMax * 10),
-                                              systemImage: "star.fill")
-                                            .foregroundStyle(.orange)
+                                        StarScore(value: String(format: "%.1f", score.floatValue / rec.scoreMax * 10))
                                     }
                                 }
                                 .font(.caption).foregroundStyle(.secondary)
@@ -808,7 +806,8 @@ struct SourceWorkDetailsView: View {
                         }
                     }
                     .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground).opacity(0.9), in: .rect(cornerRadius: 16))
+                    .background(Color(.secondarySystemGroupedBackground).opacity(0.9),
+                                in: .rect(cornerRadius: AppShape.card))
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 }
@@ -832,7 +831,8 @@ struct SourceWorkDetailsView: View {
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color(.secondarySystemGroupedBackground).opacity(0.85), in: .rect(cornerRadius: 12))
+                .background(Color(.secondarySystemGroupedBackground).opacity(0.85),
+                            in: .rect(cornerRadius: AppShape.card))
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -1223,33 +1223,31 @@ struct SourceWorkDetailsView: View {
     }
 
     private var primaryPlayRow: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                primaryReadButton(identifier: "details.header.read")
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                if resumeChapter() != nil {
-                    Menu {
-                        if let details = model.details,
-                           let first = model.isVideo ? model.visibleChapters.first : model.chapters.first {
-                            Button(model.isVideo ? "从第一集开始播放" : "从第一章开始阅读") {
-                                openChapter(first, from: details, initialPage: 0)
-                            }
+        HStack(spacing: 10) {
+            primaryReadButton(identifier: "details.header.read")
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+            if resumeChapter() != nil {
+                Menu {
+                    if let details = model.details,
+                       let first = model.isVideo ? model.visibleChapters.first : model.chapters.first {
+                        Button(model.isVideo ? "从第一集开始播放" : "从第一章开始阅读") {
+                            openChapter(first, from: details, initialPage: 0)
                         }
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.body.weight(.semibold))
-                            .frame(minWidth: 24, minHeight: 24)
                     }
-                    .accessibilityLabel("阅读选项")
-                    .accessibilityIdentifier("details.readOptions")
-                    .menuIndicator(.hidden)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .disabled(model.chapters.isEmpty)
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.body.weight(.semibold))
+                        .frame(minWidth: 24, minHeight: 24)
                 }
+                .accessibilityLabel("阅读选项")
+                .accessibilityIdentifier("details.readOptions")
+                .menuIndicator(.hidden)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .disabled(model.chapters.isEmpty)
             }
         }
     }
@@ -1290,9 +1288,9 @@ struct SourceWorkDetailsView: View {
                         .padding(.top, 2)
                 }
 
-                FlowLayout(spacing: 8) {
-                    sourceChip(shown)
-                    trackingChip(shown)
+                FlowLayout(spacing: 16) {
+                    sourceEntry(shown)
+                    trackingEntry(shown)
                 }
 
                 primaryPlayRow
@@ -1300,14 +1298,12 @@ struct SourceWorkDetailsView: View {
             }
             .anchorPreference(key: DetailsCoverBoundsKey.self, value: .bounds) { $0 }
 
-            GlassEffectContainer(spacing: 10) {
-                HStack(spacing: 10) {
-                    favouriteButton
-                    copyTitleButton(shown)
-                    ratingButton(shown)
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
+            HStack(spacing: 10) {
+                favouriteButton
+                copyTitleButton(shown)
+                ratingButton(shown)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 
@@ -1344,9 +1340,9 @@ struct SourceWorkDetailsView: View {
         return layout {
             CoverImage(runtime: model.runtime, content: shown)
                 .frame(width: 112, height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
                 )
                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
@@ -1375,16 +1371,14 @@ struct SourceWorkDetailsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                sourceChip(shown)
-                trackingChip(shown)
+                sourceEntry(shown)
+                trackingEntry(shown)
 
                 // Quick actions below the source and metadata labels.
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        copyTitleButton(shown)
-                        favouriteButton
-                        ratingButton(shown)
-                    }
+                HStack(spacing: 8) {
+                    copyTitleButton(shown)
+                    favouriteButton
+                    ratingButton(shown)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1396,36 +1390,22 @@ struct SourceWorkDetailsView: View {
     }
 
     @ViewBuilder
-    private func sourceChip(_ shown: IosSourceContent) -> some View {
+    private func sourceEntry(_ shown: IosSourceContent) -> some View {
         if let src = sources.source(named: shown.sourceName) {
             Button {
                 browseInitialQuery = nil
                 destinationBrowse = src
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "globe")
-                        .font(.caption2)
-                    Text(src.title)
-                        .font(.caption.weight(.medium))
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold)).imageScale(.small)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    model.isVideo ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color(.secondarySystemFill)),
-                    in: .capsule
-                )
-                .foregroundStyle(.primary)
-                .detailsChipHitArea()
+                DetailsEntryLabel(title: src.title, symbol: "globe")
+                    .detailsEntryHitArea()
             }
             .buttonStyle(.plain)
-            .padding(.vertical, -DetailsChipHitArea.outset)
+            .padding(.vertical, -DetailsEntryHitArea.outset)
             .accessibilityIdentifier("details.source")
         }
     }
 
-    private func trackingChipTitle(_ shown: IosSourceContent) -> String {
+    private func trackingEntryTitle(_ shown: IosSourceContent) -> String {
         let extra = boundSiteTitles.count - (shown.metadataSiteTitle == nil ? 0 : 1)
         if let site = shown.metadataSiteTitle {
             return extra > 0 ? String(localized: "追踪 · \(site) 等 \(boundSiteTitles.count) 个") : String(localized: "追踪 · \(site)")
@@ -1434,23 +1414,13 @@ struct SourceWorkDetailsView: View {
             : String(localized: "已关联 \(boundSiteTitles.count) 个追踪网站")
     }
 
-    private func trackingChip(_ shown: IosSourceContent) -> some View {
+    private func trackingEntry(_ shown: IosSourceContent) -> some View {
         Button { managingTracking = true } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "text.book.closed").font(.caption2)
-                Text(trackingChipTitle(shown)).font(.caption.weight(.medium))
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).imageScale(.small)
-            }
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(
-                model.isVideo ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Color.accentColor.opacity(0.1)),
-                in: .capsule
-            )
-            .foregroundStyle(Color.accentColor)
-            .detailsChipHitArea()
+            DetailsEntryLabel(title: trackingEntryTitle(shown), symbol: "text.book.closed")
+                .detailsEntryHitArea()
         }
         .buttonStyle(.plain)
-        .padding(.vertical, -DetailsChipHitArea.outset)
+        .padding(.vertical, -DetailsEntryHitArea.outset)
         .disabled(library.library == nil)
         .accessibilityIdentifier("details.metadata")
     }
@@ -1462,7 +1432,7 @@ struct SourceWorkDetailsView: View {
             toastMessage = String(localized: "已复制标题")
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .tint(.primary)
     }
@@ -1478,7 +1448,7 @@ struct SourceWorkDetailsView: View {
                 StarScore(value: value)
                     .font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .tint(.primary)
             .accessibilityLabel("评分 \(value)")
@@ -1502,7 +1472,7 @@ struct SourceWorkDetailsView: View {
             else { editingCategories = true }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
+        .buttonStyle(.bordered)
         .buttonBorderShape(.circle)
         .tint(isFavourite ? .pink : .primary)
         .accessibilityIdentifier("details.favourite")
@@ -1538,7 +1508,7 @@ struct SourceWorkDetailsView: View {
                 Label {
                     Text(Self.stateTitle(state))
                 } icon: {
-                    Image(systemName: Self.stateSymbol(state)).foregroundStyle(Self.stateTint(state))
+                    Image(systemName: Self.stateSymbol(state))
                 }
             } else {
                 Label("状态未知", systemImage: "questionmark.circle").foregroundStyle(.secondary)
@@ -1693,14 +1663,14 @@ struct SourceWorkDetailsView: View {
     private var relatedSection: some View {
         if !model.related.isEmpty {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: AppSpacing.group) {
                     Divider()
                     Text("相关推荐")
-                        .font(.title3.weight(.bold))
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 12) {
+                        LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                             ForEach(model.related, id: \.id) { item in
                                 Button {
                                     destinationDetails = item
@@ -1708,9 +1678,10 @@ struct SourceWorkDetailsView: View {
                                     VStack(alignment: .leading, spacing: 6) {
                                         CoverImage(runtime: model.runtime, content: item)
                                             .frame(width: 96, height: 140)
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .clipShape(RoundedRectangle(cornerRadius: AppShape.cover,
+                                                                        style: .continuous))
                                             .overlay(
-                                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                                                     .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
                                             )
                                             .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
@@ -1789,7 +1760,7 @@ struct SourceWorkDetailsView: View {
                                                  limit: model.isVideo ? 8 : 5)
         let content = VStack(alignment: .leading, spacing: model.isVideo ? 10 : 12) {
             HStack(spacing: 12) {
-                Text(model.isVideo ? "剧集" : "章节").font(.title3.weight(.bold))
+                Text(model.isVideo ? "剧集" : "章节").font(.sectionTitle)
                 // A cached or saved list is already shown; refreshing it is signalled beside the section title.
                 if model.isLoading {
                     ProgressView().controlSize(.small).accessibilityIdentifier("details.updating")
@@ -1919,9 +1890,9 @@ struct SourceWorkDetailsView: View {
                 .foregroundStyle(current ? Color.accentColor : .primary)
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background(current ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemFill).opacity(0.6),
-                            in: .rect(cornerRadius: 10))
+                            in: .rect(cornerRadius: AppShape.cover))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: AppShape.cover)
                         .strokeBorder(current ? Color.accentColor.opacity(0.45) : Color(.separator).opacity(0.15),
                                       lineWidth: 0.5)
                 }
@@ -2020,15 +1991,6 @@ struct SourceWorkDetailsView: View {
         case "NOVEL": "book.closed.circle"
         case "VIDEO": "tv.circle"
         default: "book.circle"
-        }
-    }
-
-    static func stateTint(_ state: String) -> Color {
-        switch state {
-        case "ONGOING": .green
-        case "FINISHED": .blue
-        case "ABANDONED", "RESTRICTED": .red
-        default: .orange
         }
     }
 
@@ -2468,10 +2430,10 @@ struct DetailsSummaryView: View {
     var body: some View {
         let shownTags = uniqueTags
         if !summary.isEmpty || !shownTags.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 if showHeader {
                     Text("简介")
-                        .font(.title3.weight(.bold))
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
                 }
 
@@ -2712,7 +2674,7 @@ struct PageThumbnailCard: View {
     var body: some View {
         Button(action: onTap) {
             ZStack(alignment: .bottomTrailing) {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                     .fill(Color(.secondarySystemFill))
                     .aspectRatio(0.7, contentMode: .fit)
 
@@ -2736,21 +2698,24 @@ struct PageThumbnailCard: View {
                 }
 
                 Text("\(index + 1)")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(.ultraThinMaterial,
+                                in: RoundedRectangle(cornerRadius: AppShape.mark, style: .continuous))
                     .foregroundStyle(.primary)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .padding(5)
 
                 if isCurrent {
                     VStack {
                         HStack {
                             Image(systemName: "bookmark.fill")
-                                .font(.system(size: 10))
+                                .font(.caption2)
                                 .foregroundStyle(.white)
                                 .padding(4)
                                 .background(Color.accentColor, in: Circle())
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                                 .padding(5)
                             Spacer()
                         }
@@ -2758,9 +2723,9 @@ struct PageThumbnailCard: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: AppShape.cover, style: .continuous)
                     .strokeBorder(isCurrent ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isCurrent ? 2.5 : 1)
             )
         }
@@ -3041,14 +3006,35 @@ struct ChapterThumbnailsView: View {
 }
 
 
-/// The header's label-sized chips keep their look and spacing but take touches over the 44 pt height the HIG asks
+/// A way out of the header, to the source or the tracking sites: text with a chevron, like the entries of a shelf.
+/// The filled look is left to the header's buttons.
+struct DetailsEntryLabel: View {
+    let title: String
+    let symbol: String
+    var trailing: String? = "chevron.right"
+
+    var body: some View {
+        // Colors, not levels: inside a `Link` the levels are shades of the tint.
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.caption).foregroundStyle(Color.secondary)
+            Text(verbatim: title).foregroundStyle(Color.primary)
+            if let trailing {
+                Image(systemName: trailing).font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
+            }
+        }
+        .font(.footnote)
+        .padding(.vertical, 3)
+    }
+}
+
+/// The header's label-sized entries keep their look and spacing but take touches over the 44 pt height the HIG asks
 /// for: the label grows a transparent band that the button's negative padding takes back out of the layout.
-enum DetailsChipHitArea {
+enum DetailsEntryHitArea {
     static let outset: CGFloat = 8
 }
 
 private extension View {
-    func detailsChipHitArea() -> some View {
-        padding(.vertical, DetailsChipHitArea.outset).contentShape(.rect)
+    func detailsEntryHitArea() -> some View {
+        padding(.vertical, DetailsEntryHitArea.outset).contentShape(.rect)
     }
 }

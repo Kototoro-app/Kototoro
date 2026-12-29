@@ -329,6 +329,11 @@ struct AITranslationClient {
         return results
     }
 
+    /// The answer to [prompt] on its own, without a translation style.
+    func answer(_ prompt: String) async throws -> String {
+        Self.clean(try await chat(system: "Follow the instructions of the message exactly.", user: prompt, temperature: 0))
+    }
+
     /// A one-line check of the configuration.
     func test(target: Locale.Language) async throws -> String {
         try await requestSingle("Hello, how are you?", Locale.Language(identifier: "en"), target, .novel)
@@ -374,10 +379,10 @@ struct AITranslationClient {
         return Self.clean(try await chat(system: Self.system(configuration.style, kind), user: prompt))
     }
 
-    private func chat(system: String, user: String) async throws -> String {
+    private func chat(system: String, user: String, temperature: Double? = nil) async throws -> String {
         var body: [String: Any] = [
             "model": configuration.model,
-            "temperature": configuration.style.temperature,
+            "temperature": temperature ?? configuration.style.temperature,
             "messages": [["role": "system", "content": system], ["role": "user", "content": user]],
         ]
         if configuration.url.host?.contains("deepseek") == true { body["thinking"] = ["type": "disabled"] }

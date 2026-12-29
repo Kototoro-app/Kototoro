@@ -316,6 +316,7 @@ struct RepositoriesView: View {
             if tab == .repositories { repositorySections } else { extensionSections(groups) }
         }
         .listStyle(.insetGrouped)
+        .headerProminence(.increased)
         // The filters, a result line and the installed heading are short sections of their own: the default gaps
         // and top margin pushed the first extension halfway down the screen.
         .listSectionSpacing(8)
@@ -570,19 +571,19 @@ struct RepositoriesView: View {
                         installOffer = nil
                         showResult()
                         Task { await model.installDirectJar(url) }
-                    }.buttonStyle(.glassProminent)
+                    }.buttonStyle(.borderedProminent)
                 case .saved(_, let key?, let ids):
                     ForEach((model.repositoryRows[key] ?? []).filter { ids.contains($0.id) }) { row in
                         Button("安装 \(row.title)") {
                             installOffer = nil
                             showResult()
                             Task { await model.install(row) }
-                        }.buttonStyle(.glassProminent)
+                        }.buttonStyle(.borderedProminent)
                     }
                 default: EmptyView()
                 }
                 // Native confirmation dialogs may hide the cancel action in an iOS popover.
-                Button("稍后") { installOffer = nil }.buttonStyle(.glass)
+                Button("稍后") { installOffer = nil }.buttonStyle(.bordered)
                     .accessibilityIdentifier("market.installLater")
             }.frame(maxWidth: .infinity)
                 .padding(24)
@@ -804,8 +805,8 @@ struct RepositoriesView: View {
                 FilterEmptyState(title: empty ? "发现更多内容" : "没有符合条件的扩展", systemImage: "shippingbox",
                                  message: empty ? "添加扩展仓库，获取漫画、小说和视频来源。" : "试试其他关键词，或调整语言与类型筛选。") {
                     if empty {
-                        Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent)
-                    } else { Button("清除筛选") { resetFilter() }.buttonStyle(.glass) }
+                        Button("添加仓库") { addingRepository = true }.buttonStyle(.borderedProminent)
+                    } else { Button("清除筛选") { resetFilter() }.buttonStyle(.bordered) }
                 }
                 .listRowBackground(Color.clear)
             }
@@ -822,7 +823,7 @@ struct RepositoriesView: View {
                         Spacer()
                         Button("取消") { model.cancelBatchUpdate() }
                             .font(.caption)
-                            .buttonStyle(.glass)
+                            .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
                     ProgressView(value: Double(progress.completed), total: Double(progress.total))
@@ -849,7 +850,7 @@ struct RepositoriesView: View {
                             Task { await model.updateAll(Set(updates.map(\.id))) }
                         }
                         .font(.caption.bold())
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(model.busy || NativeSourceTransport.isFixtureRuntime)
                         .accessibilityIdentifier("extension.updateAll")
@@ -926,7 +927,7 @@ struct RepositoriesView: View {
                             Text(group.members.count == 1
                                  ? (enabled == 1 ? String(localized: "已开启") : String(localized: "已关闭"))
                                  : String(localized: "已开启 \(enabled)/\(group.members.count) 个来源"))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1000,13 +1001,13 @@ struct RepositoriesView: View {
             // A row of its own: buttons in a section header are easy to miss and leave nothing when it is empty.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
+                    Text("已安装 · \(listed)").font(.sectionTitle).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     if !keys.isEmpty { expandButtons(keys, searching: searching) }
                     if selectable { selectButton }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("已安装 · \(listed)").foregroundStyle(.secondary)
+                    Text("已安装 · \(listed)").font(.sectionTitle).accessibilityAddTraits(.isHeader)
                     HStack(spacing: 16) {
                         if !keys.isEmpty { expandButtons(keys, searching: searching) }
                         if selectable { selectButton }
@@ -1063,6 +1064,8 @@ struct RepositoriesView: View {
                         ? { uninstalling = group.row?.installed } : nil
                 )
             }
+            // These headers are the packages themselves, dozens in a row, so they stay the size of a row's text.
+            .headerProminence(.standard)
         }
     }
 
@@ -1148,7 +1151,7 @@ struct RepositoriesView: View {
             ContentUnavailableView {
                 Label("尚未添加仓库", systemImage: "shippingbox")
             } description: { Text("添加仓库地址，或使用 Repo Hub 中的添加链接。")
-            } actions: { Button("添加仓库") { addingRepository = true }.buttonStyle(.glassProminent) }
+            } actions: { Button("添加仓库") { addingRepository = true }.buttonStyle(.borderedProminent) }
                 .listRowBackground(Color.clear)
         } else if repositories.isEmpty && sites.isEmpty && books.isEmpty {
             ContentUnavailableView.search(text: query).listRowBackground(Color.clear)
@@ -1165,14 +1168,15 @@ struct RepositoriesView: View {
                         // The type's symbol, not the name's first letter, which the title beside it already shows.
                         ExtensionIcon(ecosystem: repository.kind)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(title).font(.headline).foregroundStyle(.primary)
+                            Text(title).foregroundStyle(.primary)
                             Text(([ExtensionEcosystem(rawValue: repository.kind)?.title ?? repository.kind] +
                                   (location == title ? [] : [location])).joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                             if model.repositoryErrors[RepositoriesModel.key(repository)] != nil {
-                                Label("刷新失败", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                                Label("刷新失败", systemImage: "exclamationmark.circle")
+                                    .font(.footnote).foregroundStyle(.orange)
                             } else if let count = model.extensionCount(repository) {
-                                Text("\(count) 个扩展").font(.caption).foregroundStyle(.secondary)
+                                Text("\(count) 个扩展").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -1196,8 +1200,8 @@ struct RepositoriesView: View {
                     HStack(spacing: 12) {
                         ExtensionIcon(ecosystem: "TVBOX", title: site.title)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(site.title).font(.headline)
-                            Text("苹果 CMS / TVBox · 原生运行").font(.caption).foregroundStyle(.secondary)
+                            Text(site.title)
+                            Text("苹果 CMS / TVBox · 原生运行").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 4)
@@ -1454,19 +1458,6 @@ private enum ExtensionIconLoader {
     }
 }
 
-/// Marks adult content as a rating, like the App Store's age label: a neutral outline rather than the accent orange
-/// that the page keeps for actions and new versions.
-private struct AdultBadge: View {
-    var body: some View {
-        Text(verbatim: "18+")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 4).padding(.vertical, 1)
-            .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(.secondary, lineWidth: 1) }
-            .accessibilityLabel("成人内容")
-    }
-}
-
 /// Built from values, not the model: observing `RepositoriesModel` redrew every visible row on each status line,
 /// progress step or install of another package. `Equatable` over what the row draws lets SwiftUI skip the rest.
 private struct ExtensionRow: View, Equatable {
@@ -1499,6 +1490,13 @@ private struct ExtensionRow: View, Equatable {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// The line under the title: type, version, languages, and how many sources a package holds when several.
+    private var facts: String {
+        let several = row.sourceNames.count > 1 ? String(localized: "包含 \(row.sourceNames.count) 个来源") : ""
+        return [row.ecosystemTitle, row.installedVersion ?? row.version, row.languageSummary, several]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     var body: some View {
         // At accessibility text sizes the action goes under the text instead of squeezing it into a narrow column.
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -1509,16 +1507,13 @@ private struct ExtensionRow: View, Equatable {
                     ExtensionIcon(ecosystem: row.ecosystem, title: row.title, url: row.iconURL)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(row.title).font(.headline).foregroundStyle(.primary)
+                            Text(row.title).foregroundStyle(.primary)
                             if row.isAdult { AdultBadge() }
                         }
-                        Text([row.ecosystemTitle, row.installedVersion ?? row.version,
-                              row.languageSummary].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(facts)
+                            .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         if row.state == .update, let available = row.available {
-                            Text("新版本 \(available.version)").font(.caption).foregroundStyle(.tint)
-                        } else if row.sourceNames.count > 1 {
-                            Text("包含 \(row.sourceNames.count) 个来源").font(.caption).foregroundStyle(.secondary)
+                            Text("新版本 \(available.version)").font(.footnote).foregroundStyle(.tint)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1530,7 +1525,7 @@ private struct ExtensionRow: View, Equatable {
                 ProgressView().accessibilityLabel("正在安装 \(row.title)")
             } else if status.waiting && row.state == .update {
                 Text("等待中")
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 44, minHeight: 44)
             } else if row.state == .installed {
@@ -1547,10 +1542,12 @@ private struct ExtensionRow: View, Equatable {
                     }
                 } label: {
                     // Says the state in words; the menu behind it holds the details, a reinstall and the removal.
-                    Label("已安装", systemImage: "checkmark.circle.fill")
+                    // Gray: most rows are installed, and the ones to act on are those with a button.
+                    Label("已安装", systemImage: "ellipsis")
                         .labelStyle(.titleAndIcon)
-                        .font(.caption)
-                        .foregroundStyle(.green)
+                        .font(.footnote)
+                        // `.secondary` in a menu's label is a lighter tint, not gray.
+                        .foregroundStyle(Color.secondary)
                         .lineLimit(1)
                         .fixedSize()
                         .frame(minWidth: 44, minHeight: 44)
@@ -1559,7 +1556,7 @@ private struct ExtensionRow: View, Equatable {
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             } else {
                 Button(row.stateTitle, action: install)
-                    .buttonStyle(.glass).controlSize(.small).frame(minHeight: 44)
+                    .buttonStyle(.bordered).controlSize(.small).frame(minHeight: 44)
                     .disabled(status.busy || NativeSourceTransport.isFixtureRuntime)
                     .accessibilityIdentifier("extension.install.\(row.packageName)")
             }
@@ -1797,7 +1794,9 @@ private struct RepositoryDetailsView: View {
             } footer: {
                 Text("已安装的扩展会保留。")
             }
-        }.navigationTitle(repository.title).navigationBarTitleDisplayMode(.inline)
+        }
+            .headerProminence(.increased)
+            .navigationTitle(repository.title).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("移除仓库？", isPresented: $confirmingRemoval, titleVisibility: .visible) {
                 Button("移除仓库", role: .destructive) {
                     Task {
@@ -1915,7 +1914,9 @@ private struct ExtensionDetailsView: View {
                         }.padding(.vertical, 8)
                         LabeledContent("版本", value: row.installedVersion ?? row.version)
                         if !row.languageDescription.isEmpty { LabeledContent("语言", value: row.languageDescription) }
-                        if row.isAdult { Label("成人内容", systemImage: "18.circle").foregroundStyle(.orange) }
+                        if row.isAdult {
+                            LabeledContent("成人内容") { AdultBadge().accessibilityHidden(true) }
+                        }
                         if let available = row.available {
                             LabeledContent("仓库", value: available.repositoryTitle)
                                 .accessibilityIdentifier("extension.repository")

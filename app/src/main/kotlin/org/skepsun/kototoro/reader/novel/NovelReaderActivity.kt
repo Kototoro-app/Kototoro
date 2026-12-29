@@ -53,6 +53,9 @@ import androidx.core.app.ShareCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import org.skepsun.kototoro.sourcescore.ContentProbeOperation
+import org.skepsun.kototoro.sourcescore.domain.ProbeOrigin
+import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
 import org.skepsun.kototoro.reader.ui.remindToTakeReadingBreaks
 import org.skepsun.kototoro.core.model.isNsfw
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -291,6 +294,22 @@ class NovelReaderActivity :
 
     private lateinit var scrollTimer: org.skepsun.kototoro.reader.ui.ScrollTimer
     private lateinit var manga: Content
+
+    private fun currentProbeOrigin(): ProbeOrigin? {
+        if (intent.getBooleanExtra(org.skepsun.kototoro.core.nav.ReaderIntent.EXTRA_INCOGNITO, false)) return null
+        if (!::manga.isInitialized) return null
+        return if (org.skepsun.kototoro.sourcescore.SourceProbeGate.canMarkUserRequest(
+                settings = settings,
+                isNsfw = manga.isNsfw(),
+                sessionIncognito = null,
+                readerSession = false,
+            )
+        ) {
+            ProbeOrigin.User
+        } else {
+            null
+        }
+    }
     private var ambience by mutableStateOf<NovelAmbienceSession?>(null)
 
     /** Chapters whose translation is stored for the current settings; drives the chapter panel badge. */
@@ -2964,6 +2983,7 @@ class NovelReaderActivity :
                                 nextChapterUrl = nextUrl, scopeName = manga.title,
                                 replaceRulesEnabled = replaceRulesEnabled,
                                 disabledReplaceRuleIds = disabledReplaceRuleIds,
+                                probeOrigin = currentProbeOrigin(),
                             ).collect { chapterText = it }
                             chapterText
                         }
@@ -3484,6 +3504,7 @@ class NovelReaderActivity :
                         scopeName = manga.title,
                         replaceRulesEnabled = replaceRulesEnabled,
                         disabledReplaceRuleIds = disabledReplaceRuleIds,
+                        probeOrigin = currentProbeOrigin(),
                     )
                     showLoading(false)
                     boundaryPreloadFailedAt.remove(index)
@@ -3492,92 +3513,8 @@ class NovelReaderActivity :
                     return@launch
                 }
 
-                // 2. SLOW PATH: Need to fetch from network
-                val isLocalChapter = chapter.source is org.skepsun.kototoro.core.model.LocalNovelSource ||
-                                    chapter.source is org.skepsun.kototoro.core.model.LocalMangaSource
-                val isLegadoSource = chapterRepo is org.skepsun.kototoro.core.parser.legado.LegadoRepository
-                android.util.Log.d("NovelReaderActivity", "Cache miss, using repository for source: ${chapter.source}, isLocal: $isLocalChapter, isLegado: $isLegadoSource")
-
-                // For Legado sources, skip EPUB check and go directly to flow-based loading with nextChapterUrl
-                // This ensures proper boundary checking to prevent infinite page loading
-                var prefetchedPages: List<org.skepsun.kototoro.parsers.model.ContentPage>? = null
-                if (!isLegadoSource) {
-                    // Non-Legado sources: check for EPUB type
-                    val pages = chapterRepo.getPages(chapter)
-                    // Kotatsu may return a chapter URL here. Let getChapterContent resolve it after ebook detection.
-                    if (chapterRepo !is KotatsuParserRepository) prefetchedPages = pages
-
-                    android.util.Log.d("NovelReaderActivity", "Got ${pages.size} pages, first page preview: ${pages.firstOrNull()?.preview}, url: ${pages.firstOrNull()?.url?.take(100)}")
-
-                    // 检查是否为文本模态电子书章节（EPUB/FB2/TXT）；页面模态（PDF/DJVU）走文件阅读路径
-                    if (chapter.isTextEbookChapter(pages)) {
-                        android.util.Log.d("NovelReaderActivity", "Detected text ebook chapter, loading ebook content")
-                        // 尝试读取EPUB内容
-                        val epubContent = loadEpubContent(index, chapter)
-                        showLoading(false)
-
-                        if (epubContent != null) {
-                            // 成功读取EPUB，显示内容
-                            renderChapter(index, chapter, epubContent)
-                        } else {
-                            // 读取失败：该分卷尚未下载，向用户正确引导「先下载、后展开」的流程
-                            val volumeName = chapter.title.orEmpty()
-                            val epubMessage = buildString {
-                                append(getString(R.string.novel_epub_volume_not_downloaded_title))
-                                append("\n\n")
-                                if (volumeName.isNotBlank()) {
-                                    append(getString(R.string.novel_epub_volume_name_format, volumeName))
-                                    append("\n\n")
-                                }
-                                append(getString(R.string.novel_epub_download_guide))
-                            }
-                            renderChapter(index, chapter, epubMessage)
-                        }
-                        return@launch
-                    }
-
-                    // 页面模态电子书（PDF/DJVU）：正文是扫描页而非文本，在线阅读无法直接渲染，
-                    // 引导用户下载后通过文件阅读器逐页查看
-                    if (chapter.isPageEbookChapter(pages)) {
-                        android.util.Log.d("NovelReaderActivity", "Detected page-mode ebook chapter (PDF/DJVU), guiding to download")
-                        showLoading(false)
-                        val pageBookMessage = buildString {
-                            append(getString(R.string.novel_epub_volume_not_downloaded_title))
-                            append("\n\n")
-                            append(getString(R.string.novel_epub_download_guide))
-                        }
-                        renderChapter(index, chapter, pageBookMessage)
-                        return@launch
-                    }
-                }
-
-                android.util.Log.d("NovelReaderActivity", "Processing as regular chapter with flow-based loading")
-
-                val nextChapterUrl = chapters.getOrNull(index + 1)?.url
-                android.util.Log.d("NovelReaderActivity", "nextChapterUrl for boundary check: $nextChapterUrl")
-
-                try {
-                    val plainText = novelContentLoader.loadChapterContentFlow(
-                        chapterRepo,
-                        chapter,
-                        prefetchedPages = prefetchedPages,
-                        priority = org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND,
-                        nextChapterUrl = nextChapterUrl,
-                        scopeName = manga.title,
-                        replaceRulesEnabled = replaceRulesEnabled,
-                        disabledReplaceRuleIds = disabledReplaceRuleIds,
-                    ).lastOrNull().orEmpty()
-                    showLoading(false)
-                    boundaryPreloadFailedAt.remove(index)
-                    renderChapter(index, chapter, plainText)
-                    preloadNextChapter(index + 1)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    android.util.Log.e("NovelReaderActivity", "Error collecting novel flow", e)
-                    throw e
-                }
-
+                // 2. SLOW PATH: the page list and the text are one chapter to the reader, and to the source's score
+                ContentProbeOperation.run { loadChapterFromSource(index, chapter, chapterRepo) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -3590,6 +3527,96 @@ class NovelReaderActivity :
                 }
                 showError(getString(R.string.novel_load_chapter_failed, e.message ?: ""))
             }
+        }
+    }
+
+    private suspend fun loadChapterFromSource(index: Int, chapter: ContentChapter, chapterRepo: ContentRepository) {
+        val isLocalChapter = chapter.source is org.skepsun.kototoro.core.model.LocalNovelSource ||
+                            chapter.source is org.skepsun.kototoro.core.model.LocalMangaSource
+        val isLegadoSource = chapterRepo is org.skepsun.kototoro.core.parser.legado.LegadoRepository
+        android.util.Log.d("NovelReaderActivity", "Cache miss, using repository for source: ${chapter.source}, isLocal: $isLocalChapter, isLegado: $isLegadoSource")
+
+        // For Legado sources, skip EPUB check and go directly to flow-based loading with nextChapterUrl
+        // This ensures proper boundary checking to prevent infinite page loading
+        var prefetchedPages: List<org.skepsun.kototoro.parsers.model.ContentPage>? = null
+        if (!isLegadoSource) {
+            // Non-Legado sources: check for EPUB type
+            val pages = withUserProbeOrigin(currentProbeOrigin() == ProbeOrigin.User) {
+                chapterRepo.getPages(chapter)
+            }
+            // Kotatsu may return a chapter URL here. Let getChapterContent resolve it after ebook detection.
+            if (chapterRepo !is KotatsuParserRepository) prefetchedPages = pages
+
+            android.util.Log.d("NovelReaderActivity", "Got ${pages.size} pages, first page preview: ${pages.firstOrNull()?.preview}, url: ${pages.firstOrNull()?.url?.take(100)}")
+
+            // 检查是否为文本模态电子书章节（EPUB/FB2/TXT）；页面模态（PDF/DJVU）走文件阅读路径
+            if (chapter.isTextEbookChapter(pages)) {
+                android.util.Log.d("NovelReaderActivity", "Detected text ebook chapter, loading ebook content")
+                // 尝试读取EPUB内容
+                val epubContent = loadEpubContent(index, chapter)
+                showLoading(false)
+
+                if (epubContent != null) {
+                    // 成功读取EPUB，显示内容
+                    renderChapter(index, chapter, epubContent)
+                } else {
+                    // 读取失败：该分卷尚未下载，向用户正确引导「先下载、后展开」的流程
+                    val volumeName = chapter.title.orEmpty()
+                    val epubMessage = buildString {
+                        append(getString(R.string.novel_epub_volume_not_downloaded_title))
+                        append("\n\n")
+                        if (volumeName.isNotBlank()) {
+                            append(getString(R.string.novel_epub_volume_name_format, volumeName))
+                            append("\n\n")
+                        }
+                        append(getString(R.string.novel_epub_download_guide))
+                    }
+                    renderChapter(index, chapter, epubMessage)
+                }
+                return
+            }
+
+            // 页面模态电子书（PDF/DJVU）：正文是扫描页而非文本，在线阅读无法直接渲染，
+            // 引导用户下载后通过文件阅读器逐页查看
+            if (chapter.isPageEbookChapter(pages)) {
+                android.util.Log.d("NovelReaderActivity", "Detected page-mode ebook chapter (PDF/DJVU), guiding to download")
+                showLoading(false)
+                val pageBookMessage = buildString {
+                    append(getString(R.string.novel_epub_volume_not_downloaded_title))
+                    append("\n\n")
+                    append(getString(R.string.novel_epub_download_guide))
+                }
+                renderChapter(index, chapter, pageBookMessage)
+                return
+            }
+        }
+
+        android.util.Log.d("NovelReaderActivity", "Processing as regular chapter with flow-based loading")
+
+        val nextChapterUrl = chapters.getOrNull(index + 1)?.url
+        android.util.Log.d("NovelReaderActivity", "nextChapterUrl for boundary check: $nextChapterUrl")
+
+        try {
+            val plainText = novelContentLoader.loadChapterContentFlow(
+                chapterRepo,
+                chapter,
+                prefetchedPages = prefetchedPages,
+                priority = org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND,
+                nextChapterUrl = nextChapterUrl,
+                scopeName = manga.title,
+                replaceRulesEnabled = replaceRulesEnabled,
+                disabledReplaceRuleIds = disabledReplaceRuleIds,
+                probeOrigin = currentProbeOrigin(),
+            ).lastOrNull().orEmpty()
+            showLoading(false)
+            boundaryPreloadFailedAt.remove(index)
+            renderChapter(index, chapter, plainText)
+            preloadNextChapter(index + 1)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.e("NovelReaderActivity", "Error collecting novel flow", e)
+            throw e
         }
     }
 

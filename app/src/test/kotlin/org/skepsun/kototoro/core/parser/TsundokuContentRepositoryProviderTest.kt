@@ -17,12 +17,14 @@ import org.skepsun.kototoro.extensions.recovery.SourceRefreshReporter
 import org.skepsun.kototoro.mihon.model.MihonMangaSource
 import org.skepsun.kototoro.tsundoku.TsundokuNovelRepository
 import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
+import org.skepsun.kototoro.sourcescore.SourceProbeTracker
 
 class TsundokuContentRepositoryProviderTest {
 
     private val contentCache = mockk<MemoryContentCache>(relaxed = true)
     private val refreshReporter = mockk<SourceRefreshReporter>(relaxed = true)
-    private val provider = TsundokuContentRepositoryProvider(contentCache, refreshReporter)
+    private val probes = mockk<SourceProbeTracker>(relaxed = true)
+    private val provider = TsundokuContentRepositoryProvider(contentCache, refreshReporter, probes)
 
     private fun tsundokuSource(id: Long = 9001L): TsundokuNovelSource {
         val upstream = mockk<CatalogueSource>(relaxed = true)

@@ -640,15 +640,14 @@ final class ReaderPageTranslator: ObservableObject {
                     terms = await glossary.store.translationTerms(glossary.content, source: source, target: target)
                 }
                 let rawTexts = try await translator.translate(blocks.map(\.text), source: source, target: target,
-                                                              kind: .manga, terms: terms, before: text(before: key))
+                                                              kind: .manga, terms: terms)
                 let texts = qualityFiltered(rawTexts, for: blocks, source: source)
-                let reviewSource = translator is OfflineTranslator ? source : nil
                 let page = await Task.detached(priority: .userInitiated) {
                     PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
-                                                   trackLettering: reviewSource != nil)
+                                                   trackLettering: source != nil)
                 }.value
                 guard generation == self.generation, !Task.isCancelled else { return }
-                finish(key, image: page, texts: texts, reviewSource: reviewSource)
+                finish(key, image: page, texts: texts, reviewSource: source)
             } catch is CancellationError {
                 return
             } catch {
@@ -669,12 +668,6 @@ final class ReaderPageTranslator: ObservableObject {
             sourceLanguage: sourceCode,
             targetLanguage: target.minimalIdentifier,
             qualityFilterEnabled: true)
-    }
-
-    /// The text recognized on the page before [key], which tells the model what the conversation is about.
-    private func text(before key: String) -> [String] {
-        guard let index = order.firstIndex(of: key), index > 0 else { return [] }
-        return recognized[order[index - 1]]?.map(\.text) ?? []
     }
 
     /// The first page with text tells the source language the session is prepared for.
@@ -711,15 +704,11 @@ final class ReaderPageTranslator: ObservableObject {
         updateStatus()
     }
 
-    var reviewModelReady: Bool {
-        ModelTranslation.engine == .offline && OfflineTranslationModel.selected == .gemma &&
-            aiSignature == ModelTranslation.signature
-    }
-
+    /// What a check of the names sees of a page: its bubbles that are drawn and fully visible, whatever translated them.
     func reviewPage(key: String, image: UIImage, visible: CGRect) -> ReviewPage? {
         let currentTarget = NovelTranslationSettings.target(
             UserDefaults.standard.string(forKey: NovelTranslationSettings.targetKey) ?? "")
-        guard enabled, reviewModelReady, options == .current, target == currentTarget,
+        guard enabled, aiSignature == ModelTranslation.signature, options == .current, target == currentTarget,
               images.sources[key] != nil, finished.contains(key), images.rendered[key] === image,
               let render = reviewRenders[key], let blocks = recognized[key], let texts = texts[key],
               blocks.count == texts.count else { return nil }
@@ -757,11 +746,12 @@ final class ReaderPageTranslator: ObservableObject {
                     let source = options.language ?? NovelTranslationSettings.source(of: blocks.map(\.text))
                     let texts = qualityFiltered(rawTexts, for: blocks, source: source)
                     let page = await Task.detached(priority: .userInitiated) {
-                        PageTranslationRenderer.render(image, blocks: blocks, translations: texts)
+                        PageTranslationRenderer.render(image, blocks: blocks, translations: texts,
+                                                       trackLettering: source != nil)
                     }.value
                     // Options changed meanwhile: this copy is stale, pick the next page again.
                     guard generation == self.generation else { continue }
-                    finish(key, image: page, texts: texts)
+                    finish(key, image: page, texts: texts, reviewSource: source)
                 }
             }
         } catch is CancellationError {
@@ -883,9 +873,8 @@ struct PageTranslationSettingsView: View {
     @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.styleKey) private var aiStyle = AITranslationStyle.standardID
     @AppStorage(AITranslationSettings.customStylesKey) private var aiCustomStyles = Data()
-    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.gemma.rawValue
+    @AppStorage(OfflineTranslationModel.selectedKey) private var offlineModel = OfflineTranslationModel.standard.rawValue
     // Pages are redone when a download ends and its model is used from then on.
-    @ObservedObject private var gemma = DownloadedModelStore.translation
     @ObservedObject private var plamoSmall = DownloadedModelStore.plamoSmall
     @ObservedObject private var plamoLarge = DownloadedModelStore.plamoLarge
     @ObservedObject private var comicText = DownloadedModelStore.comicText
@@ -930,7 +919,7 @@ struct PageTranslationSettingsView: View {
                     note(PageTranslationOptionControls.spacingNote)
                 }
             }
-            options.resetButton.buttonStyle(.glass)
+            options.resetButton.buttonStyle(.bordered)
         }
         .onChange(of: signature) { onChange() }
     }
@@ -989,7 +978,7 @@ struct TranslationSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.translation.offline")
             } footer: {
-                Text("下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。")
+                Text("下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。")
             }
             Section {
                 NavigationLink { ComicTextSettingsView() } label: {
@@ -1055,24 +1044,54 @@ struct PageRecognitionTuningPage: View {
     }
 }
 
-/// Holds the reader's translation session and shows its progress over the page.
+/// Holds the reader's translation session. While the controls are hidden it shows the progress where the controls'
+/// own row has it, at the bottom of the leading side. A message that nothing will replace, such as an error, leaves
+/// after a few seconds there: a page that fills the screen would stay covered. The controls' row keeps it.
 struct ReaderTranslationHost: View {
     @ObservedObject var translator: ReaderPageTranslator
+    let showsStatus: Bool
+    /// The lasting message that has been up long enough.
+    @State private var readMessage: String?
+
+    /// The current message when it lasts; nil while pages are being translated.
+    private var lastingMessage: String? {
+        guard translator.enabled else { return nil }
+        if case .translating = translator.status { return nil }
+        return translator.status.text
+    }
 
     var body: some View {
         Group {
-            if translator.enabled, let text = translator.status.text {
-                Label(text, systemImage: "translate")
-                    .font(.footnote.weight(.medium)).lineLimit(6)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
-                    .padding(.top, 64).padding(.horizontal, 16)
+            if showsStatus, translator.enabled, let text = translator.status.text, text != readMessage {
+                ReaderStatusPill(text: text).lineLimit(3)
+                    .padding(12)
                     .accessibilityIdentifier("reader.translationStatus")
             } else {
                 Color.clear.frame(width: 1, height: 1)
             }
         }
         .allowsHitTesting(false)
+        .animation(.default, value: readMessage)
+        .task(id: lastingMessage) {
+            readMessage = nil
+            guard let message = lastingMessage, (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+            readMessage = message
+        }
         .translationTask(translator.configuration) { session in await translator.run(session) }
+    }
+}
+
+/// The row above the progress bar in the manga reader, which follows the translator's progress on its own so the
+/// reader does not redraw with it.
+struct ReaderTranslationRow<Actions: View>: View {
+    @ObservedObject var translator: ReaderPageTranslator
+    let hasActions: Bool
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        let status = translator.enabled ? translator.status.text : nil
+        if status != nil || hasActions {
+            ReaderControlRow(status: status, statusIdentifier: "reader.translationStatus", actions: actions)
+        }
     }
 }

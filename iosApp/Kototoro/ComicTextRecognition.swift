@@ -51,7 +51,7 @@ extension DownloadedModelStore {
     static let comicText: DownloadedModelStore = {
         ComicTextModel.removeFormerFiles()
         return DownloadedModelStore(
-            model: ComicTextModel.model, didInstall: {}, willDelete: { await ComicTextReader.shared.release() })
+            model: ComicTextModel.model, willDelete: { await ComicTextReader.shared.release() })
     }()
 }
 
@@ -102,9 +102,6 @@ final class ComicTextReader: @unchecked Sendable {
             queue.async { self.models = nil; continuation.resume() }
         }
     }
-
-    /// Frees the models' memory, after the page being read. Not to be called from the main thread.
-    func releaseAndWait() { queue.sync { models = nil } }
 
     /// The text of a page, one block for each bubble or caption, in the order the detector found them; nil when the
     /// models cannot be used.

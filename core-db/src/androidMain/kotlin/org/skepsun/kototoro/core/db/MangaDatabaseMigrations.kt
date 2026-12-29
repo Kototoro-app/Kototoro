@@ -177,6 +177,7 @@ fun getDatabaseMigrations(context: Context): Array<Migration> = arrayOf(
     AndroidMigration94To95(),
     AndroidMigration95To96(),
     AndroidMigration96To97(),
+    AndroidMigration97To98(),
 )
 
 /** Android's framework driver calls the SupportSQLiteDatabase overload of the shared migration. */
@@ -261,5 +262,11 @@ private class AndroidMigration95To96 : org.skepsun.kototoro.core.db.migrations.M
 private class AndroidMigration96To97 : org.skepsun.kototoro.core.db.migrations.Migration96To97() {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL(ADD_MODE_ORIGIN)
+    }
+}
+
+private class AndroidMigration97To98 : org.skepsun.kototoro.core.db.migrations.Migration97To98() {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        for (statement in org.skepsun.kototoro.sourcescore.data.SourceScoreTables.statements) db.execSQL(statement)
     }
 }

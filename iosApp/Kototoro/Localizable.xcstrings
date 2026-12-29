@@ -2,7 +2,6 @@
   "sourceLanguage": "zh-Hans",
   "strings": {
     "名字与术语": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Names and terms"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名字與術語"}}}},
-    "内存不足，无法载入离线模型。请重启应用后再试，或改用更小的 PLaMo 模型。自行签名安装时，签名需包含「扩展虚拟寻址」和「提高内存上限」权限。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough memory to load the offline model. Restart the app and try again, or use a smaller PLaMo model. If you signed the app yourself, the signature must include the Extended Virtual Addressing and Increased Memory Limit entitlements."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "記憶體不足，無法載入離線模型。請重新啟動應用程式後再試，或改用較小的 PLaMo 模型。自行簽署安裝時，簽署需包含「擴充虛擬定址」和「提高記憶體上限」權限。"}}}},
     "接口与模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API and model"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "介面與模型"}}}},
     "下载与管理离线模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download and manage offline models"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "下載與管理離線模型"}}}},
     "%@（未下载）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ (not downloaded)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%@（未下載）"}}}},
@@ -13,7 +12,7 @@
     "系统识别选项": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "System recognition options"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統識別選項"}}}},
     "只用于系统识别，对下载的识别模型不起作用。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only for system recognition; downloaded recognition models ignore them."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "只用於系統識別，對下載的識別模型不起作用。"}}}},
     "检查本页译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check names on this page"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查本頁譯名"}}}},
-    "仅在本机检查，不会更改译文或词库。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checked on this device only. Translations and glossary entries stay unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "僅在本機檢查，不會更改譯文或詞庫。"}}}},
+    "只给出建议，不会更改译文或词库。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only a suggestion. Translations and glossary entries stay unchanged."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "只給出建議，不會更改譯文或詞庫。"}}}},
     "候选": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Candidate"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "候選"}}}},
     "第 %lld 处": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Match %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "第 %lld 處"}}}},
     "原句": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Original text"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "原句"}}}},
@@ -21,9 +20,12 @@
     "本书词条": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Book glossary"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本書詞條"}}}},
     "气泡 %lld": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Bubble %lld"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "氣泡 %lld"}}}},
     "正在读取本书词条…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Reading the book glossary…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在讀取本書詞條…"}}}},
-    "请选用已安装的离线 Gemma 4 E2B，将日文漫画译为简体中文，并确保本书有有效词条且本页有完整可见的译文。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Use the installed offline Gemma 4 E2B model to translate Japanese manga into Simplified Chinese. This book needs an active glossary entry and a fully visible translation on this page."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請選用已安裝的離線 Gemma 4 E2B，將日文漫畫譯為簡體中文，並確保本書有有效詞條且本頁有完整可見的譯文。"}}}},
+    "请将日文漫画译为简体中文，并确保本书有有效词条且本页有完整可见的译文。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Translate Japanese manga into Simplified Chinese. This book needs an active glossary entry and a fully visible translation on this page."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請將日文漫畫譯為簡體中文，並確保本書有有效詞條且本頁有完整可見的譯文。"}}}},
+    "点按后，这句台词的原文和译文、前面最多两句原文，以及对应的词条，会发送到你配置的 AI 接口（%@），由其服务商按其条款处理。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tapping this sends the line with its translation, up to two lines before it and the glossary entry to the AI API you set up (%@). Its provider handles them under its own terms."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "點按後，這句臺詞的原文和譯文、前面最多兩句原文，以及對應的詞條，會傳送到你設定的 AI 介面（%@），由其服務商按其條款處理。"}}}},
+    "检查译名要用你自己的 AI 接口，目前还没有配置。填好接口后回到这里即可检查，不必改用它来翻译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checking a name uses your own AI API, which is not set up yet. Fill it in and come back to check; you do not have to translate with it."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查譯名要用你自己的 AI 介面，目前還沒有設定。填好介面後回到這裡即可檢查，不必改用它來翻譯。"}}}},
+    "设置 AI 接口": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set up the AI API"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "設定 AI 介面"}}}},
     "本页可见的译文中没有需要检查的译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No names to check in the visible translations on this page."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本頁可見的譯文中沒有需要檢查的譯名。"}}}},
-    "正在本机检查…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checking on this device…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在本機檢查…"}}}},
+    "正在检查…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Checking…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在檢查…"}}}},
     "取消检查": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cancel check"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "取消檢查"}}}},
     "已取消检查。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check cancelled."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已取消檢查。"}}}},
     "页面或设置已变化，请关闭后重新检查。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The page or settings changed. Close and check again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "頁面或設定已變化，請關閉後重新檢查。"}}}},
@@ -35,18 +37,18 @@
     "建议保留原译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep the current translation."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "建議保留原譯。"}}}},
     "证据不足，无法确定译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough evidence to decide on a name."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "證據不足，無法確定譯名。"}}}},
     "检查这处译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check this name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查這處譯名"}}}},
-    "下载语言模型后在本机翻译，并使用作品词库。可选 Gemma 4（约 2.5 GB，需要至少 6 GB 内存的设备）或体积更小的 PLaMo 3 Translate。": {
+    "下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download a language model to translate on this device, with glossaries. Choose Gemma 4 (about 2.5 GB, needs a device with at least 6 GB of memory) or the smaller PLaMo 3 Translate."
+            "value": "Download a language model to translate on this device, with glossaries. PLaMo 3 Translate comes in two sizes."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選 Gemma 4（約 2.5 GB，需要至少 6 GB 記憶體的裝置）或體積更小的 PLaMo 3 Translate。"
+            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選兩種大小的 PLaMo 3 Translate。"
           }
         }
       }
@@ -67,34 +69,18 @@
         }
       }
     },
-    "Built with PLaMo。整页一起翻译，体积比 Gemma 4 小。个人与非商业用途免费。": {
+    "Built with PLaMo。整页一起翻译。个人与非商业用途免费。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Built with PLaMo. Translates the lines of a page together, and is smaller than Gemma 4. Free for personal and non-commercial use."
+            "value": "Built with PLaMo. Translates the lines of a page together. Free for personal and non-commercial use."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Built with PLaMo。整頁一起翻譯，體積比 Gemma 4 小。個人與非商業用途免費。"
-          }
-        }
-      }
-    },
-    "通用语言模型，整页一起翻译，并参考前文。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A general language model. Translates the lines of a page together, with the text before them as context."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通用語言模型，整頁一起翻譯，並參考前文。"
+            "value": "Built with PLaMo。整頁一起翻譯。個人與非商業用途免費。"
           }
         }
       }
@@ -13271,6 +13257,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "影象快取"
+          }
+        }
+      }
+    },
+    "图片文件已损坏或不完整": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image file is damaged or incomplete"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖片檔案已損壞或不完整"
+          }
+        }
+      }
+    },
+    "内存不足，暂时无法打开这张图片。请稍后重试，或先关闭翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough memory to open this image right now. Try again later, or turn off translation first."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶體不足，暫時無法開啟這張圖片。請稍後重試，或先關閉翻譯。"
           }
         }
       }

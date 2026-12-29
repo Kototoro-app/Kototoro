@@ -283,7 +283,7 @@ private struct SourceChangeResultsGrid: View {
                         CoverImage(runtime: runtime, content: candidate.item)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .clipShape(RoundedRectangle(cornerRadius: AppShape.cover))
                     .overlay(alignment: .bottomLeading) {
                         if candidate.exact {
                             Text("标题一致")

@@ -43,7 +43,7 @@ enum HayaiTextModel {
 
 extension DownloadedModelStore {
     static let hayaiText = DownloadedModelStore(
-        model: HayaiTextModel.model, didInstall: {}, willDelete: { await ComicTextReader.shared.release() })
+        model: HayaiTextModel.model, willDelete: { await ComicTextReader.shared.release() })
 }
 
 /// Settings → Translation → Chinese, English and Korean manga recognition.

@@ -417,45 +417,30 @@ struct SourceBrowseView: View {
 
 
     private var categoryBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    // Every source has the entry: an empty panel explains itself, a failed one can be retried.
-                    filterChip
-                    if !model.categories.isEmpty {
-                    chip(String(localized: "全部"), selected: model.allCategoriesSelected) { await model.select(nil) }
-                    ForEach(model.categories, id: \.key) { tag in
-                        chip(tag.title, selected: model.selectedCategory?.key == tag.key) { await model.select(tag) }
-                    }
-                    }
+        FilterBar {
+            // Every source has the entry: an empty panel explains itself, a failed one can be retried.
+            filterButton
+            if !model.categories.isEmpty {
+                chip(String(localized: "全部"), selected: model.allCategoriesSelected) { await model.select(nil) }
+                ForEach(model.categories, id: \.key) { tag in
+                    chip(tag.title, selected: model.selectedCategory?.key == tag.key) { await model.select(tag) }
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
             }
         }
     }
 
-    @ViewBuilder
-    private var filterChip: some View {
-        let button = Button { editingFilter = true } label: {
+    private var filterButton: some View {
+        Button { editingFilter = true } label: {
             Label(model.filter.count > 0 ? "筛选 \(model.filter.count)" : "筛选", systemImage: "line.3.horizontal.decrease")
+                .font(.filterChip)
         }
+        .filterChipStyle(selected: model.panel.map(model.filter.isActive) ?? false)
         .accessibilityIdentifier("browse.filterChip")
-        if model.panel.map(model.filter.isActive) ?? false {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button.buttonStyle(.glass)
-        }
     }
 
-    @ViewBuilder
     private func chip(_ title: String, selected: Bool, action: @escaping () async -> Void) -> some View {
-        let button = Button(title) { Task { await action() } }.accessibilityIdentifier("category.\(title)")
-        if selected {
-            button.buttonStyle(.glassProminent)
-        } else {
-            button.buttonStyle(.glass)
-        }
+        FilterChip(title, selected: selected) { Task { await action() } }
+            .accessibilityIdentifier("category.\(title)")
     }
 
     @ViewBuilder
@@ -472,7 +457,7 @@ struct SourceBrowseView: View {
                     }
                 }
                 Button("重试") { Task { await model.retry() } }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("browse.retry")
             }
             .padding()
@@ -643,10 +628,10 @@ final class CoverCache: @unchecked Sendable {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 256 * 1024 * 1024
         cache.countLimit = 500
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
-        ) { [weak cache] _ in
-            cache?.removeAllObjects()
+        for name in [UIApplication.didReceiveMemoryWarningNotification, .readerMemoryShortage] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak cache] _ in
+                cache?.removeAllObjects()
+            }
         }
         return cache
     }()
@@ -903,7 +888,7 @@ private struct FilterPanelPlaceholder: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        Button("重试") { Task { await retry() } }.buttonStyle(.glassProminent)
+                        Button("重试") { Task { await retry() } }.buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("filter.retry")
                     }
                 } else {

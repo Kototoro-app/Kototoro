@@ -488,7 +488,10 @@ internal fun TrackingSuggestionRow(
                             item.displayTitle(), style = MaterialTheme.typography.titleSmall,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        if (isRead && CharacterNamesApi.sites.any { it.id == match.service.id }) {
+                        if (!org.skepsun.kototoro.core.edition.EditionProfile.isPure &&
+                            isRead &&
+                            CharacterNamesApi.sites.any { it.id == match.service.id }
+                        ) {
                             Text(
                                 stringResource(R.string.book_glossary_tracking_hint),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -66,6 +66,7 @@ import org.skepsun.kototoro.core.util.ext.requireValue
 import org.skepsun.kototoro.details.data.ContentDetails
 import org.skepsun.kototoro.details.domain.DetailsInteractor
 import org.skepsun.kototoro.details.domain.DetailsLoadUseCase
+import org.skepsun.kototoro.details.domain.DetailsRequest
 import org.skepsun.kototoro.details.ui.pager.ChaptersPagesViewModel
 import org.skepsun.kototoro.space.domain.awaitCompletion
 import org.skepsun.kototoro.details.ui.pager.EmptyContentReason
@@ -374,6 +375,7 @@ class ReaderViewModel @Inject constructor(
     }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
 
     init {
+        chaptersLoader.setReaderSession { isIncognitoMode.value }
         initIncognitoMode()
         observeTranslationLayerState()
         observeTranslationDebugLogs()
@@ -510,7 +512,11 @@ class ReaderViewModel @Inject constructor(
     )
 
     /** The glossary of the work that is open. */
-    internal fun glossaryBook(): GlossaryBook? = getContentOrNull()?.glossaryBook()
+    internal fun glossaryBook(): GlossaryBook? = if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+        null
+    } else {
+        getContentOrNull()?.glossaryBook()
+    }
 
     internal suspend fun openNameReview(frame: ReviewFrame, stillVisible: () -> Boolean): ReaderNameReview? {
         if (!nameReviewAllowed(isIncognitoMode.value)) return null
@@ -525,26 +531,33 @@ class ReaderViewModel @Inject constructor(
     }
 
     /** How many names found in the text wait to be confirmed. */
-    fun waitingNamesCount(): Int = glossaryBook()?.let { nameFinder.waitingNames(it.key).size } ?: 0
+    fun waitingNamesCount(): Int = if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+        0
+    } else {
+        glossaryBook()?.let { nameFinder.waitingNames(it.key).size } ?: 0
+    }
 
     /** Reads the character names of a linked comic while it is translated, unless nothing of it is to be recorded. */
-    private fun fillGlossary() = launchJob(Dispatchers.Default) {
-        val isWanted = settings.observeAsFlow(
-            setOf(
-                AppSettings.KEY_READER_TRANSLATION_ENABLED,
-                AppSettings.KEY_BOOK_GLOSSARY_AUTO_FILL,
-                AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
-            ),
-        ) { readerTranslationTargetLanguage.takeIf { isReaderTranslationEnabled && isBookGlossaryAutoFillEnabled } }
-        val openBook = content.map { if (it.pages.isEmpty()) null else glossaryBook() }
-        combine(isWanted, openBook, isIncognitoMode) { targetLang, book, isIncognito ->
-            if (targetLang == null || book == null || isIncognito != false) null else book to targetLang
-        }.distinctUntilChanged().collectLatest { wanted ->
-            val (book, targetLang) = wanted ?: return@collectLatest
-            runCatchingCancellable { glossaryAutoFill.fill(book.key, book.mangaId, targetLang) }
-                .onFailure { it.printStackTraceDebug() }
-                .onSuccess { if (it > 0) onGlossaryFilled.call(it) }
-            if (glossaryAutoFill.isWithoutNames(book.mangaId, targetLang)) findNames(book, targetLang)
+    private fun fillGlossary() {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
+        launchJob(Dispatchers.Default) {
+            val isWanted = settings.observeAsFlow(
+                setOf(
+                    AppSettings.KEY_READER_TRANSLATION_ENABLED,
+                    AppSettings.KEY_BOOK_GLOSSARY_AUTO_FILL,
+                    AppSettings.KEY_READER_TRANSLATION_TARGET_LANG,
+                ),
+            ) { readerTranslationTargetLanguage.takeIf { isReaderTranslationEnabled && isBookGlossaryAutoFillEnabled } }
+            val openBook = content.map { if (it.pages.isEmpty()) null else glossaryBook() }
+            combine(isWanted, openBook, isIncognitoMode) { targetLang, book, isIncognito ->
+                if (targetLang == null || book == null || isIncognito != false) null else book to targetLang
+            }.distinctUntilChanged().collectLatest { wanted ->
+                val (book, targetLang) = wanted ?: return@collectLatest
+                runCatchingCancellable { glossaryAutoFill.fill(book.key, book.mangaId, targetLang) }
+                    .onFailure { it.printStackTraceDebug() }
+                    .onSuccess { if (it > 0) onGlossaryFilled.call(it) }
+                if (glossaryAutoFill.isWithoutNames(book.mangaId, targetLang)) findNames(book, targetLang)
+            }
         }
     }
 
@@ -563,6 +576,7 @@ class ReaderViewModel @Inject constructor(
     private fun Content.glossaryBook() = GlossaryBook(key = "${source.name}:$id", mangaId = id)
 
     fun retranslateCurrent() {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
         val page = getCurrentPage() ?: return
         retranslationScheduler.schedulePage(page) {
             onShowToast.call(R.string.reader_translation_retranslate_started)
@@ -570,6 +584,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun retranslateFailedInCurrentChapter() {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
         val states = translationStateStore.state.value.statesByPageId
         val failed = getCurrentChapterPages().orEmpty().filter {
             states[it.id] == TranslationLayerState.FAILED
@@ -584,6 +599,7 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun retranslateCurrentChapter() {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return
         retranslationScheduler.scheduleBatch(getCurrentChapterPages().orEmpty()) {
             onShowToast.call(R.string.reader_translation_retranslate_chapter_started)
         }
@@ -651,10 +667,11 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun shouldShowTranslationToggle(): Boolean {
-        return !isTranslationBypassedForCurrentContent()
+        return !org.skepsun.kototoro.core.edition.EditionProfile.isPure && !isTranslationBypassedForCurrentContent()
     }
 
     fun hasTranslationEngineConfigured(): Boolean {
+        if (org.skepsun.kototoro.core.edition.EditionProfile.isPure) return false
         return when (settings.readerTranslationMode) {
             ReaderTranslationMode.API_ONLY -> settings.readerTranslationApiEndpoint.isNotBlank()
             ReaderTranslationMode.LOCAL_ONLY,
@@ -1366,13 +1383,22 @@ class ReaderViewModel @Inject constructor(
                         skipBoundaryLoadOnce.set(true)
                         content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
                 }
-                detailsLoadUseCase(intent, force = false, preferLocalWhenOffline = true).collect(collector)
+                detailsLoadUseCase(
+                    intent = intent,
+                    force = false,
+                    preferLocalWhenOffline = true,
+                    request = DetailsRequest.Reader(isIncognitoMode.value),
+                ).collect(collector)
                 // A chapter opened from the subscriptions feed may be newer than the cached snapshot: refresh once.
                 val requestedChapterId = savedStateHandle.get<ReaderState>(ReaderIntent.EXTRA_STATE)?.chapterId
                 if (readingState.value == null && exception == null && requestedChapterId != null &&
                     loadedDetails?.toContent()?.findChapterById(requestedChapterId) == null
                 ) {
-                    detailsLoadUseCase(intent, force = true).collect(collector)
+                    detailsLoadUseCase(
+                        intent = intent,
+                        force = true,
+                        request = DetailsRequest.Reader(isIncognitoMode.value),
+                    ).collect(collector)
                 }
             } catch (e: CancellationException) {
                 throw e

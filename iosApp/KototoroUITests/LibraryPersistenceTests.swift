@@ -171,10 +171,10 @@ final class LibraryPersistenceTests: XCTestCase {
         XCTAssertTrue(all.waitForExistence(timeout: 10))
         if !all.isSelected { all.tap() }
         XCTAssertTrue(all.isSelected)
-        // The categories are the page's first row: they scroll away with the works and come back at the top.
+        // The categories stay under the title while the works scroll.
         let area = app.windows.firstMatch
         area.swipeUp()
-        XCTAssertFalse(all.isHittable, "Categories should scroll away with the works: \(app.debugDescription)")
+        XCTAssertTrue(all.isHittable, "Categories should stay under the title: \(app.debugDescription)")
         area.swipeDown()
         expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: all)
         waitForExpectations(timeout: 5)

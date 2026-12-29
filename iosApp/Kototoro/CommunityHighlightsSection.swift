@@ -25,10 +25,10 @@ struct CommunityHighlightsSection: View {
     }
 
     private func content(_ highlights: IosCommunityHighlights) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: AppSpacing.group) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(highlights.isFallback ? "读者评分" : "社区高分").font(.headline)
+                    Text(highlights.isFallback ? "读者评分" : "社区高分").font(.sectionTitle)
                     Spacer()
                     if !highlights.isFallback {
                         Picker("时间范围", selection: $window) {
@@ -50,7 +50,7 @@ struct CommunityHighlightsSection: View {
                 Text("这段时间暂无上榜作品").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
             } else {
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 10) {
+                    LazyHStack(spacing: AppSpacing.item) {
                         ForEach(Array(highlights.entries.enumerated()), id: \.element.id) { index, entry in
                             Button { searching = CommunityTitle(title: entry.title) } label: {
                                 card(entry, rank: highlights.isFallback ? nil : index + 1)
@@ -78,9 +78,8 @@ struct CommunityHighlightsSection: View {
                         .background(Circle().fill(rank <= 3 ? AnyShapeStyle(Color.orange.gradient) : AnyShapeStyle(.quaternary)))
                 }
                 Spacer()
-                Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange)
-                Text(entry.score.formatted(.number.precision(.fractionLength(1))))
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                StarScore(value: entry.score.formatted(.number.precision(.fractionLength(1))))
+                    .font(.caption.weight(.semibold))
             }
             Text(verbatim: entry.title).font(.subheadline.weight(.medium)).lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -89,8 +88,9 @@ struct CommunityHighlightsSection: View {
         }
         .padding(12)
         .frame(width: 150, height: 108, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(uiColor: .secondarySystemBackground)))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: AppShape.card, style: .continuous)
+            .fill(Color(uiColor: .secondarySystemBackground)))
+        .contentShape(RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
     }
 }
 
@@ -104,10 +104,10 @@ struct CommunityHotSection: View {
     var body: some View {
         Group {
             if !entries.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("热议作品").font(.headline).padding(.horizontal)
+                VStack(alignment: .leading, spacing: AppSpacing.group) {
+                    Text("热议作品").font(.sectionTitle).padding(.horizontal)
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 10) {
+                        LazyHStack(spacing: AppSpacing.item) {
                             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                                 Button { searching = CommunityTitle(title: entry.title) } label: { card(entry, rank: index + 1) }
                                     .buttonStyle(.plain)
@@ -148,8 +148,9 @@ struct CommunityHotSection: View {
         }
         .padding(12)
         .frame(width: 150, height: 108, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(uiColor: .secondarySystemBackground)))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: AppShape.card, style: .continuous)
+            .fill(Color(uiColor: .secondarySystemBackground)))
+        .contentShape(RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
     }
 }
 

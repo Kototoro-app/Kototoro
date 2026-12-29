@@ -214,7 +214,7 @@ private struct ContentSpacePanel: View {
                     NavigationLink { CustomSpacesView() } label: {
                         Label("管理自定义空间", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .accessibilityIdentifier("space.manage")
                 }
                 .padding(16)
@@ -321,9 +321,9 @@ private struct ContentSpacePanel: View {
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .clipShape(RoundedRectangle(cornerRadius: AppShape.card))
         .overlay {
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: AppShape.card)
                 .strokeBorder(.white.opacity(selected ? 0.95 : 0.18), lineWidth: selected ? 2 : 0.5)
                 .allowsHitTesting(false)
         }
@@ -359,7 +359,7 @@ struct SpaceEmptyView: View {
         } description: {
             Text("其他内容空间里还有\(what)。")
         } actions: {
-            Button("显示全部") { kind = "" }.buttonStyle(.glass).accessibilityIdentifier("space.showAll")
+            Button("显示全部") { kind = "" }.buttonStyle(.bordered).accessibilityIdentifier("space.showAll")
         }
     }
 }
@@ -443,9 +443,9 @@ struct SourceToggleRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(source.title).lineLimit(1)
                         if let provider {
-                            Text(provider).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(provider).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
-                        Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(details).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -458,7 +458,7 @@ struct SourceToggleRow: View {
                 // alone for its menu.
                 toggle
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10))
+                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: AppShape.cover))
             } else {
                 toggle
             }
@@ -578,7 +578,7 @@ struct SourceTile: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.card, style: .continuous)
         VStack(spacing: 4) {
             SourceIcon(runtime: runtime, source: source, size: 40)
                 .shadow(color: .black.opacity(0.12), radius: 2.5, y: 1)

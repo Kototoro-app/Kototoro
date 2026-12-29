@@ -209,7 +209,7 @@ struct GlobalSearchView: View {
 
     private var page: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: AppSpacing.section) {
                 if model.submitted.isEmpty { idle } else { results }
             }
             .padding(.vertical, 12)
@@ -302,7 +302,7 @@ struct GlobalSearchView: View {
     private var idle: some View {
         let featured = featuredSources
         if !recent.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 sectionTitle(String(localized: "最近搜索")) {
                     Button("清除") { storedRecent = "" }.font(.subheadline)
                         .accessibilityIdentifier("search.recent.clear")
@@ -312,7 +312,8 @@ struct GlobalSearchView: View {
                         Button { submit(text) } label: {
                             Label(text, systemImage: "clock.arrow.circlepath").lineLimit(1)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
+                        .tint(.primary)
                         .contextMenu {
                             Button("删除", systemImage: "trash", role: .destructive) {
                                 storedRecent = recent.filter { $0 != text }.joined(separator: "\n")
@@ -321,20 +322,21 @@ struct GlobalSearchView: View {
                         .accessibilityIdentifier("search.recent.\(text)")
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
             }
         }
         if let runtime = sources.runtime, !featured.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 sectionTitle(String(localized: "浏览来源")) { EmptyView() }
                 Text(activeCustomSpace.map { "当前空间「\($0.title)」：搜索会同时查找作品库、历史和 \(targets.count) 个已启用的来源。" }
                      ?? "搜索会同时查找作品库、历史和 \(targets.count) 个已启用的来源。")
                     .font(.footnote).foregroundStyle(.secondary)
-                    .padding(.horizontal, 20)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                    .padding(.horizontal, AppSpacing.page)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: AppSpacing.item)],
+                          spacing: AppSpacing.item) {
                     ForEach(featured, id: \.name) { source in sourceTile(source, runtime: runtime) }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, AppSpacing.page)
             }
         }
         if recent.isEmpty && featured.isEmpty {
@@ -346,7 +348,7 @@ struct GlobalSearchView: View {
 
     /// A source as a tile: its artwork, blurred, tints the card the way category tiles in Music carry their art.
     private func sourceTile(_ source: IosSource, runtime: IosSources) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: AppShape.card, style: .continuous)
         return NavigationLink {
             SourceBrowseView(runtime: runtime, source: source, onPick: onSelect)
         } label: {
@@ -433,58 +435,37 @@ struct GlobalSearchView: View {
                 .accessibilityIdentifier("search.progress")
             Spacer()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     /// Where the works were found, as one row of chips: "All" groups everything, any other chip shows that place alone.
     private func scopeBar(runtime: IosSources) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    scopeChip(.all, title: String(localized: "全部"), count: totalFound, identifier: "search.scope.all") {
-                        EmptyView()
-                    }
-                    if !libraryMatches.isEmpty {
-                        scopeChip(.library, title: String(localized: "作品库"), count: libraryMatches.count,
-                                  identifier: "search.scope.library") { Image(systemName: "books.vertical") }
-                    }
-                    if !historyMatches.isEmpty {
-                        scopeChip(.history, title: String(localized: "历史"), count: historyMatches.count,
-                                  identifier: "search.scope.history") { Image(systemName: "clock") }
-                    }
-                    ForEach(model.arrived) { row in
-                        scopeChip(.source(row.source.name), title: row.source.title, count: found(row).count,
-                                  identifier: "search.scope.\(row.source.name)") {
-                            SourceIcon(runtime: runtime, source: row.source, size: 20)
-                        }
-                    }
+        // Not `.searchScopes`: the sources' chips arrive while searching, with icons and counts.
+        FilterBar {
+            scopeChip(.all, title: String(localized: "全部"), count: totalFound, identifier: "search.scope.all") {
+                EmptyView()
+            }
+            if !libraryMatches.isEmpty {
+                scopeChip(.library, title: String(localized: "作品库"), count: libraryMatches.count,
+                          identifier: "search.scope.library") { Image(systemName: "books.vertical") }
+            }
+            if !historyMatches.isEmpty {
+                scopeChip(.history, title: String(localized: "历史"), count: historyMatches.count,
+                          identifier: "search.scope.history") { Image(systemName: "clock") }
+            }
+            ForEach(model.arrived) { row in
+                scopeChip(.source(row.source.name), title: row.source.title, count: found(row).count,
+                          identifier: "search.scope.\(row.source.name)") {
+                    SourceIcon(runtime: runtime, source: row.source, size: 20)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 2)
             }
         }
-        .scrollClipDisabled()
     }
 
-    @ViewBuilder
     private func scopeChip(_ value: Scope, title: String, count: Int, identifier: String,
                            @ViewBuilder icon: () -> some View) -> some View {
-        let button = Button { scope = value } label: {
-            HStack(spacing: 6) {
-                icon()
-                Text(title).lineLimit(1)
-                Text("\(count)").monospacedDigit().opacity(0.7)
-            }
-            .font(.subheadline.weight(.medium))
-        }
-        .accessibilityIdentifier(identifier)
-        .accessibilityAddTraits(scope == value ? .isSelected : [])
-        // Not `.searchScopes`: the sources' chips arrive while searching, with icons and counts.
-        Group {
-            if scope == value { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.glass) }
-        }
-        .contentShape(.hoverEffect, .capsule)
-        .hoverEffect(.highlight)
+        FilterChip(title, count: count, selected: scope == value, action: { scope = value }, icon: icon)
+            .accessibilityIdentifier(identifier)
     }
 
     @ViewBuilder
@@ -496,7 +477,7 @@ struct GlobalSearchView: View {
         // Results append in arrival order, so a source answering later only adds below what is on screen.
         ForEach(model.arrived) { row in
             let works = found(row)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 sourceHeader(row.source, count: works.count, runtime: runtime)
                 carousel(works, runtime: runtime)
             }
@@ -586,8 +567,8 @@ struct GlobalSearchView: View {
                 }
             }
             .padding(14)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .padding(.horizontal, 16)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: AppShape.card, style: .continuous))
+            .padding(.horizontal, AppSpacing.page)
         }
     }
 
@@ -595,7 +576,7 @@ struct GlobalSearchView: View {
     private func localSection(_ title: String, scope value: Scope, identifier: String, icon: String,
                               matches: [IosSourceContent], runtime: IosSources) -> some View {
         if !matches.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: AppSpacing.group) {
                 HStack(spacing: 8) {
                     Image(systemName: icon).foregroundStyle(.tint).frame(width: 24)
                     Text(title).font(.headline)
@@ -603,7 +584,7 @@ struct GlobalSearchView: View {
                     Spacer()
                     if matches.count > 3 { moreButton { scope = value } }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, AppSpacing.page)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier(identifier)
                 carousel(matches, runtime: runtime)
@@ -628,7 +609,7 @@ struct GlobalSearchView: View {
             .hoverEffect(.highlight)
             .accessibilityIdentifier("search.more.\(source.name)")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     private var moreLabel: some View {
@@ -646,21 +627,22 @@ struct GlobalSearchView: View {
 
     private func carousel(_ items: [IosSourceContent], runtime: IosSources) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
+            LazyHStack(alignment: .top, spacing: AppSpacing.item) {
                 ForEach(items, id: \.contentKey) { item in
                     resultLink(item, runtime: runtime).frame(width: 108)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, AppSpacing.page)
         }
         .scrollClipDisabled()
     }
 
     private func grid(_ items: [IosSourceContent], runtime: IosSources) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 14, alignment: .top)], spacing: 18) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: AppSpacing.item, alignment: .top)],
+                  spacing: 18) {
             ForEach(items, id: \.contentKey) { item in resultLink(item, runtime: runtime) }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     private func resultLink(_ item: IosSourceContent, runtime: IosSources) -> some View {
@@ -699,11 +681,11 @@ struct GlobalSearchView: View {
 
     private func sectionTitle(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
         HStack {
-            Text(title).font(.title3.weight(.bold))
+            Text(title).font(.sectionTitle)
             Spacer()
             trailing()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppSpacing.page)
     }
 
     @ViewBuilder

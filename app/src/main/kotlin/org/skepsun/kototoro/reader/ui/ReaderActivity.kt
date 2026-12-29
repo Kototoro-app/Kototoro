@@ -919,7 +919,7 @@ class ReaderActivity :
         ) { chapterId, translatedIds -> chapterId != null && chapterId in translatedIds }
             .distinctUntilChanged()
             .onEach { isTranslatedChapter ->
-                if (isTranslatedChapter && !settings.isReaderTranslationEnabled) {
+                if (!EditionProfile.isPure && isTranslatedChapter && !settings.isReaderTranslationEnabled) {
                     settings.isReaderTranslationShowTranslated = true
                     settings.isReaderTranslationEnabled = true
                 }
@@ -1031,16 +1031,19 @@ class ReaderActivity :
                         composeReaderController.showAutoScroll()
                 }
             }
-            savedInstanceState.getString(STATE_GLOSSARY_KEY)?.let { key ->
-                composeReaderController.showGlossary(
-                    GlossaryBook(key, savedInstanceState.getLong(STATE_GLOSSARY_MANGA_ID)),
-                )
+            if (!EditionProfile.isPure) {
+                savedInstanceState.getString(STATE_GLOSSARY_KEY)?.let { key ->
+                    composeReaderController.showGlossary(
+                        GlossaryBook(key, savedInstanceState.getLong(STATE_GLOSSARY_MANGA_ID)),
+                    )
+                }
+                savedInstanceState.getInt(STATE_NAMES_FOUND, 0).takeIf { it > 0 }?.let(::showNamesFound)
             }
-            savedInstanceState.getInt(STATE_NAMES_FOUND, 0).takeIf { it > 0 }?.let(::showNamesFound)
         }
     }
 
     private fun showNamesFound(count: Int) {
+        if (EditionProfile.isPure) return
         namesFound = count
         composeReaderController.showMessage(
             text = getString(R.string.book_glossary_names_found, count),
@@ -1744,6 +1747,7 @@ class ReaderActivity :
     }
 
     private fun toggleTranslationLayer() {
+        if (EditionProfile.isPure) return
         if (!viewModel.hasTranslationEngineConfigured()) {
             enableTranslationAfterSetup = true
             router.openTranslationSettings()
@@ -1764,6 +1768,7 @@ class ReaderActivity :
     }
 
     private fun enableTranslationLayerNow(showLongPressHint: Boolean) {
+        if (EditionProfile.isPure) return
         translationShortcutVisibleForSession = true
         settings.isReaderTranslationShowTranslated = true
         settings.isReaderTranslationEnabled = true
@@ -1780,6 +1785,7 @@ class ReaderActivity :
     }
 
     private fun runRetranslation(action: () -> Unit) {
+        if (EditionProfile.isPure) return
         if (!viewModel.hasTranslationEngineConfigured() || viewModel.isTranslationBypassedForCurrentContent()) {
             toggleTranslationLayer()
             return
@@ -1851,6 +1857,7 @@ class ReaderActivity :
     }
 
     private fun showTranslationLanguageQuickActions() {
+        if (EditionProfile.isPure) return
         val actions = arrayOf(
             getString(R.string.reader_translation_quick_change_source),
             getString(R.string.reader_translation_quick_change_target),
@@ -1967,14 +1974,14 @@ class ReaderActivity :
 
     private fun dispatchNavigateUp() {
         if (intent.getBooleanExtra(AppRouter.EXTRA_HAS_IN_APP_CALLER, false)) {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
             return
         }
         val upIntent = parentActivityIntent
         if (upIntent != null) {
             if (!navigateUpTo(upIntent)) startActivity(upIntent)
         } else {
-            finishAfterTransition()
+            if (EditionProfile.isPure) finish() else finishAfterTransition()
         }
     }
 
@@ -2002,7 +2009,7 @@ class ReaderActivity :
 
     private fun dismissIncognitoModeDialog() {
         pendingIncognitoDialog = null
-        finishAfterTransition()
+        if (EditionProfile.isPure) finish() else finishAfterTransition()
     }
 
     private fun consumeIncognitoMode(isIncognito: Boolean) {

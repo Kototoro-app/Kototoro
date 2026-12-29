@@ -171,7 +171,7 @@ struct NovelSpeechBar: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
         .frame(height: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .readerGlass(in: .capsule)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("novel.speechBar")
     }

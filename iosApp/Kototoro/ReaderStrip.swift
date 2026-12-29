@@ -627,12 +627,16 @@ final class ReaderStripController: UIViewController, UIScrollViewDelegate, UIGes
         singleTap.delegate = self
         for gesture in [doubleTap, singleTap] { scrollView.addGestureRecognizer(gesture) }
         model.strip = self
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryRanShort),
+                                               name: .readerMemoryShortage, object: nil)
     }
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         model.trimDecodedImages()
     }
+
+    @objc private func memoryRanShort() { model.trimDecodedImages() }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()

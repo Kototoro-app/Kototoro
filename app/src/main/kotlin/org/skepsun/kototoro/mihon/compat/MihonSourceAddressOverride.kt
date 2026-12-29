@@ -110,6 +110,12 @@ internal object MihonSourceAddressOverride {
         }
     }
 
+    /** Whether requests currently go to an address the reader typed instead of the source's own. */
+    fun isOverridden(source: ContentSource): Boolean {
+        val instance = instanceOf(source) ?: return false
+        return synchronized(lock) { states[instance]?.overridden == true }
+    }
+
     /** Restores the declared address immediately, before the next request re-applies it. */
     fun reset(source: ContentSource) {
         val instance = instanceOf(source) ?: return

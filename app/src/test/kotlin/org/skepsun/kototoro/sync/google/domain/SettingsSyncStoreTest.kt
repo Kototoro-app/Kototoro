@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
 import org.skepsun.kototoro.reader.data.TapGridSettings
 import org.skepsun.kototoro.reader.ui.tapgrid.TapGridConfig
 
@@ -108,6 +109,42 @@ class SettingsSyncStoreTest {
         assertTrue(initial.all { reset[it]?.isDeleted == true })
         assertTrue(initial.all { reset.getValue(it).at >= beforeReset })
         assertTrue(prefs("tap_grid").getBoolean(TapGridConfig.KEY_INIT, false))
+    }
+
+    @Test
+    fun `source score switches and their state stay on the device that set them`() {
+        val keys = listOf(
+            "source_score_download",
+            "source_score_adult",
+            "source_score_region",
+            "source_score_sync_state",
+            "source_score_upload",
+            "source_score_upload_since",
+            "source_score_upload_state",
+        )
+        app.edit {
+            putBoolean(keys[0], true).putBoolean(keys[1], true).putString(keys[2], "CN").putString(keys[3], "{}")
+            putBoolean(keys[4], true).putLong(keys[5], 20_000L).putString(keys[6], "{}")
+            putString("theme", "dark")
+        }
+        val uploaded = store.buildLocal().getValue("app")
+        assertEquals(setOf("theme"), uploaded.keys, "nothing about scores is exported")
+        // A device of an older version has uploaded them all the same.
+        val remote = keys.associateWith { SettingEntry("s", "remote", Long.MAX_VALUE) } +
+            (keys[0] to SettingEntry.deleted(Long.MAX_VALUE))
+        assertEquals(emptyMap<String, SettingEntry>(), SettingsSyncMerger.merge(emptyMap(), remote))
+        assertEquals(0, store.apply(mapOf("app" to remote)))
+        assertTrue(app.getBoolean(keys[0], false))
+        assertTrue(app.getBoolean(keys[1], false))
+        assertEquals("CN", app.getString(keys[2], null))
+        assertEquals("{}", app.getString(keys[3], null))
+        assertTrue(app.getBoolean(keys[4], false))
+        assertEquals(20_000L, app.getLong(keys[5], 0L))
+        assertEquals("{}", app.getString(keys[6], null))
+        for (key in keys) {
+            assertFalse(BackupSettingsFilter.isBackupableKey(key), key)
+            assertFalse(BackupSettingsFilter.isRestorableKey(key, isPure = false), key)
+        }
     }
 
     @Test
