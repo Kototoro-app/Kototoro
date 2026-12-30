@@ -111,6 +111,7 @@ import org.skepsun.kototoro.reader.domain.TapGridArea
 import org.skepsun.kototoro.reader.domain.resolveChapterBrowserUrl
 import org.skepsun.kototoro.reader.translate.ui.GlossaryBook
 import org.skepsun.kototoro.reader.ui.config.ImageServerDelegate
+import org.skepsun.kototoro.reader.translate.domain.SmartZoomTextModel
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderController
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderChromeCallbacks
 import org.skepsun.kototoro.reader.ui.compose.ComposeReaderOptionsCallbacks
@@ -172,6 +173,9 @@ class ReaderActivity :
 
     @Inject
     lateinit var contentDataRepository: ContentDataRepository
+
+    @Inject
+    lateinit var smartZoomModel: SmartZoomTextModel
 
     @Inject
     lateinit var superResolutionManager: ReaderSuperResolutionManager
@@ -332,6 +336,7 @@ class ReaderActivity :
             imagePipeline = composeReaderImagePipeline,
             errorHost = this,
             initialEInkModeEnabled = settings.isEInkModeEnabled,
+            smartZoomModel = smartZoomModel,
             chaptersPanelContent = { selectedTabId, panelState, onSelectionStateChange, dragModifier ->
                 ChaptersPagesTabsContent(
                     viewModel = viewModel,
@@ -484,6 +489,10 @@ class ReaderActivity :
                         settings.isReaderDoubleOnFoldable = enabled
                         composeReaderController.updateOptions { copy(doublePageFoldable = enabled) }
                         onDoubleModeChanged(settings.isReaderDoubleOnLandscape)
+                    },
+                    onSmartZoomChanged = { enabled ->
+                        settings.isReaderSmartZoomEnabled = enabled
+                        composeReaderController.updateOptions { copy(smartZoom = enabled) }
                     },
                     onDoublePageCoverChanged = { enabled ->
                         settings.isReaderDoubleCoverPage = enabled
@@ -1436,6 +1445,7 @@ class ReaderActivity :
                 panBeforePageTurn = settings.isReaderPanBeforePageTurnEnabled,
                 doublePage = settings.isReaderDoubleOnLandscape,
                 doublePageFoldable = settings.isReaderDoubleOnFoldable,
+                smartZoom = settings.isReaderSmartZoomEnabled,
                 doublePageCover = settings.isReaderDoubleCoverPage,
                 splitPages = settings.isReaderSplitPagesEnabled,
                 fullscreen = settings.isReaderFullscreenEnabled,

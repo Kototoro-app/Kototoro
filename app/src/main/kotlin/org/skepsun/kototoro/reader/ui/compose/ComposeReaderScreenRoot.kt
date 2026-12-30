@@ -52,6 +52,7 @@ fun ComposeReaderScreenRoot(
     animationsEnabled: Boolean = true,
     isDoublePage: Boolean = false,
     layoutGeneration: Int = 0,
+    smartZoomModel: SmartZoomModel? = null,
     pageOverlay: @Composable BoxScope.() -> Unit = {},
     shouldAcceptReaderPosition: (Int) -> Boolean = { true },
     shouldAcceptReaderPageKey: (Long) -> Boolean = { true },
@@ -125,6 +126,8 @@ fun ComposeReaderScreenRoot(
     val requestedPage = resolvePageKeyPosition(content.pages.map { it.readerKey }, requestedPageKey)
     val readerModifier = modifier.readerTapGestures(
         onInteraction = onReaderInteraction,
+        smartZoom = readerSettings.smartZoom,
+        smartZoomModel = smartZoomModel,
         onTap = onGridTap,
         onLongTap = onGridLongTap,
         doubleTapSlop = doubleTapSlop,

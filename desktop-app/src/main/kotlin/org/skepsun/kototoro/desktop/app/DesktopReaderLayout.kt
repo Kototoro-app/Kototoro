@@ -97,6 +97,7 @@ data class DesktopReaderSettings(
      */
     val webtoonWidthPercent: Int? = null,
     val liveSeek: Boolean = true,
+    val smartZoom: Boolean = false,
     val hideMenuBlur: Boolean = false,
     val panBeforePageTurn: Boolean = true,
 ) {

@@ -4791,4 +4791,7 @@
         <item quantity="one">已清除 %1$d 项更新</item>
         <item quantity="other">已清除 %1$d 项更新</item>
     </plurals>
+    <string name="reader_smart_zoom">智能放大</string>
+    <string name="reader_smart_zoom_hint">长按放大，滑动切换，松手收起</string>
+    <string name="reader_smart_zoom_model_hint">长按放大气泡或文字，滑动切换，松手收起</string>
 </resources>

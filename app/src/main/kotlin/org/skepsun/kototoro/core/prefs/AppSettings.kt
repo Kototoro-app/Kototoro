@@ -1171,6 +1171,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         get() = prefs.getBoolean(KEY_READER_DOUBLE_FOLDABLE, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_DOUBLE_FOLDABLE, value) }
 
+    var isReaderSmartZoomEnabled: Boolean
+        get() = prefs.getBoolean(KEY_READER_SMART_ZOOM, false)
+        set(value) = prefs.edit { putBoolean(KEY_READER_SMART_ZOOM, value) }
+
     var isReaderDoubleCoverPage: Boolean
         get() = prefs.getBoolean(KEY_READER_DOUBLE_COVER_PAGE, false)
         set(value) = prefs.edit { putBoolean(KEY_READER_DOUBLE_COVER_PAGE, value) }
@@ -3888,6 +3892,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_LOCAL_VIDEO_DIR_URIS = "local_video_dir_uris"
         const val KEY_READER_DOUBLE_PAGES = "reader_double_pages"
         const val KEY_READER_DOUBLE_FOLDABLE = "reader_double_foldable"
+        const val KEY_READER_SMART_ZOOM = "reader_smart_zoom"
         const val KEY_READER_DOUBLE_COVER_PAGE = "reader_double_cover_page"
         const val KEY_READER_SPLIT_PAGES = "reader_split_pages"
         const val KEY_READER_ZOOM_BUTTONS = "reader_zoom_buttons"

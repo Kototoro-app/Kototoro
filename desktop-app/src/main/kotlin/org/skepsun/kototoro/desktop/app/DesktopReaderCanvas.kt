@@ -296,7 +296,9 @@ internal fun DesktopReaderCanvas(controller: DesktopController, state: DesktopAp
                 .trackComposeReaderPageCurl(curlState, transition == ScenePageTransition.CURL)
                 // Android's reader actions per tap-grid area; a long press or a right click runs the long-tap action.
                 .readerTapGestures(tapHandlers.interaction, tapHandlers.tap, tapHandlers.longTap,
-                    with(density) { 48.dp.toPx() }, tapHandlers.longTap)
+                    with(density) { 48.dp.toPx() }, tapHandlers.longTap,
+                    smartZoom = enabled && state.readerSettings.smartZoom,
+                    smartZoomModel = controller.session.smartZoomModel)
                 .pointerInput(slot, enabled) {
                     detectTapGestures(onDoubleTap = { position ->
                         if (enabled) { if (current().scale > 1f) reset() else transform(2f, anchor = position) }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
@@ -459,6 +460,11 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     sectionTwoPages = stringResource(R.string.reader_panel_section_two_pages),
     doublePageLandscape = stringResource(R.string.double_page_landscape),
     doublePageFoldable = stringResource(R.string.double_page_foldable),
+    smartZoom = stringResource(R.string.reader_smart_zoom),
+    smartZoomHint = stringResource(
+        // Pure ships without the text model; there the lens only follows the finger.
+        if (EditionProfile.isPure) R.string.reader_smart_zoom_hint else R.string.reader_smart_zoom_model_hint,
+    ),
     doublePageCoverPage = stringResource(R.string.double_page_cover_page),
     cropPages = stringResource(R.string.crop_pages),
     splitDoublePages = stringResource(R.string.split_double_pages),

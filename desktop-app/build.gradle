@@ -82,6 +82,14 @@ def prepareDesktopIcons = tasks.register('prepareDesktopIcons') {
 sourceSets.main.resources.srcDir(desktopIconResources)
 tasks.named('processResources').configure { dependsOn prepareDesktopIcons }
 
+// The reader's smart zoom model: one file in the repository, bundled by both hosts.
+tasks.named('processResources').configure {
+    from(rootProject.file('app/src/standard/assets/models')) {
+        include 'smart_zoom.*'
+        into 'models'
+    }
+}
+
 // One Android-owned source for native launchers and the running desktop window. No platform artwork copies.
 def androidAppIcon = rootProject.file('app/src/main/ic_launcher-playstore.png')
 def desktopAppIcons = layout.buildDirectory.dir('generated/app-icons')

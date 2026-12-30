@@ -319,7 +319,9 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                 }
                 // Android's reader actions on the webtoon reader: page actions scroll a screen.
                 .readerTapGestures(tapHandlers.interaction, tapHandlers.tap, tapHandlers.longTap,
-                    with(density) { 48.dp.toPx() }, tapHandlers.longTap)
+                    with(density) { 48.dp.toPx() }, tapHandlers.longTap,
+                    smartZoom = !closing && state.readerSettings.smartZoom,
+                    smartZoomModel = controller.session.smartZoomModel)
                 // The list scrolls under touch already; a mouse drag scrolls it too, and a flick keeps it moving.
                 .pointerInput(list, restored, closing, horizontal, reversed) {
                     awaitEachGesture {
@@ -334,7 +336,7 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                            if (!change.pressed || change.isConsumed) break
                             // Positive is "toward the next page" for both strips: up for the vertical one, and toward
                             // the reading direction — left to right, or right to left — for the horizontal one.
                             val advance = if (horizontal) {

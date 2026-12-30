@@ -323,6 +323,9 @@ class DesktopSession private constructor(
 
     init { startupErrors.addAll(downloadStore.errors); startupErrors.addAll(repositories.errors) }
 
+    /** Finds balloons and lettering for the reader's smart zoom. */
+    internal val smartZoomModel = DesktopSmartZoomModel()
+
     /** NCNN super-resolution of reader pages; the controller keeps [upscale] in step with the reader settings. */
     val superResolution = org.skepsun.kototoro.desktop.runtime.DesktopSuperResolution(storage.paths.root, shaderUpscaler = {
         // Anime4K pages render offscreen through the same libmpv and shaders as video enhancement.

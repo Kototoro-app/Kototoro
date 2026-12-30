@@ -44,6 +44,7 @@ import org.skepsun.kototoro.core.ui.adaptive.tvHorizontalEdgeGuard
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.compose.StableSheetAnchor
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderIconChoiceBar
+import org.skepsun.kototoro.reader.ui.compose.design.ReaderOptionSwitchRow
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelColors
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelTabBar
@@ -392,6 +393,16 @@ private fun ReaderPageDestinationContent(
                     modifier = Modifier.testTag("reader-options-modes"),
                 )
             }
+        }
+
+        item {
+            ReaderOptionSwitchRow(
+                label = strings.smartZoom,
+                subtitle = strings.smartZoomHint,
+                checked = state.smartZoom,
+                onCheckedChange = callbacks.onSmartZoomChanged,
+                modifier = Modifier.testTag("reader-smart-zoom"),
+            )
         }
 
         if (pageInfoContent != null) {
