@@ -596,7 +596,7 @@ fun KototoroApp(
     // enter/exit via suppressNavigationTransitions), so there is nothing to
     // double-animate -- only reduced-visual-effects should disable heroes.
     val effectiveSharedElementTransitionsEnabled =
-        !EditionProfile.isPure && !isReducedVisualEffectsEnabled && glassMotion?.reduced != true
+        !reducedMotion && glassMotion?.reduced != true
     val spaceMotionMode = if (suppressSpaceContentMotion) {
         SpaceMotionMode.DISABLED
     } else {
@@ -997,13 +997,15 @@ fun KototoroApp(
     // alive, so UP from the content can land on a pill that is off-screen: no ring, and CENTER still fires.
     // Track focus inside the chrome and keep the bar at its rest place while it holds focus.
     var isChromeFocused by remember { mutableStateOf(false) }
-    var pendingChromeRestoreFromDetails by rememberSaveable { mutableStateOf(isImmersiveRoute) }
+    var pendingChromeRestoreFromDetails by rememberSaveable {
+        mutableStateOf(isImmersiveRoute && (!EditionProfile.isPure || isDetailsRoute))
+    }
     val shouldHideChromeForEnteringDetails =
         isDetailsChromeTransitionPending && heroTransitionPhase == HeroTransitionPhase.EnteringDetails
     val shouldDelayChromeRestoreFromDetails =
         pendingChromeRestoreFromDetails && shouldShowChrome && !isImmersiveRoute
     LaunchedEffect(
-        shouldShowChrome, isImmersiveRoute, isDetailsChromeTransitionPending,
+        shouldShowChrome, isImmersiveRoute, isDetailsRoute, isDetailsChromeTransitionPending,
         glassDetailsActive, glassOriginChromeActive, glassScene, glassMotion?.phase,
     ) {
         fun clearChromeTransitionFlags(clearPendingRestore: Boolean = true) {
@@ -1026,15 +1028,17 @@ fun KototoroApp(
             }
             shouldHideChromeForEnteringDetails -> {
                 isChromeVisible = false
-                pendingChromeRestoreFromDetails = false
+                // Pure now has a real details return transition as well. Keep its
+                // chrome restore pending even if the user backs out during entry.
+                pendingChromeRestoreFromDetails = EditionProfile.isPure && isDetailsRoute
             }
             isImmersiveRoute -> {
-                pendingChromeRestoreFromDetails = true
+                pendingChromeRestoreFromDetails = !EditionProfile.isPure || isDetailsRoute
                 isChromeVisible = false
                 if (!isDetailsChromeTransitionPending) {
                     return@LaunchedEffect
                 }
-                if (!EditionProfile.isPure) {
+                if (!EditionProfile.isPure || isDetailsRoute) {
                     delay(MainNavigationMotion.ChromeEnterExitDelayMillis)
                 }
                 chromeState.setDetailsChromeTransitionPending(false)
@@ -1044,16 +1048,11 @@ fun KototoroApp(
                 clearChromeTransitionFlags()
             }
             shouldDelayChromeRestoreFromDetails -> {
-                if (EditionProfile.isPure) {
-                    isChromeVisible = true
-                    clearChromeTransitionFlags()
-                } else {
-                    // Wait until the details pop animation settles before restoring the main chrome.
-                    restoreChromeAfterDetailsDelay(
-                        setChromeVisible = { isChromeVisible = it },
-                        clearChromeTransitionFlags = ::clearChromeTransitionFlags,
-                    )
-                }
+                // Wait until the details pop animation settles before restoring the main chrome.
+                restoreChromeAfterDetailsDelay(
+                    setChromeVisible = { isChromeVisible = it },
+                    clearChromeTransitionFlags = ::clearChromeTransitionFlags,
+                )
             }
             else -> {
                 isChromeVisible = true
@@ -1076,8 +1075,9 @@ fun KototoroApp(
         isImmersiveRoute,
         lastHeroTransitionStartedAtMs,
         glassDetailsActive,
+        isDetailsRoute,
     ) {
-        if (EditionProfile.isPure || glassDetailsActive) {
+        if (glassDetailsActive || (EditionProfile.isPure && !isDetailsRoute && !isDetailsChromeTransitionPending)) {
             value = false
             return@produceState
         }
@@ -1697,10 +1697,12 @@ fun KototoroApp(
                 }
             }
             val mainShellChrome: @Composable BoxScope.() -> Unit = {
-                val shouldMountMainShellChrome = if (glassMotion != null && !glassMotion.reduced && glassDetailsActive) {
-                    glassOriginChromeActive
-                } else {
-                    shouldShowChrome || isChromeVisible || chromeAlpha > 0f
+                val shouldMountMainShellChrome = when {
+                    glassMotion != null && !glassMotion.reduced && glassDetailsActive -> glassOriginChromeActive
+                    // Pure's bottom bar snaps instead of using chromeAlpha. Keep it off the
+                    // outgoing Details dock until the details return has settled.
+                    uiPolicy.isPureEdition && shouldDelayChromeRestoreFromDetails -> false
+                    else -> shouldShowChrome || isChromeVisible || chromeAlpha > 0f
                 }
                 if (shouldMountMainShellChrome) {
                     OriginChromeVisibilityHost(

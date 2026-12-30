@@ -35,14 +35,11 @@ class FrontPageTest {
         fun cover(
             style: ListToDetailsTransition = ListToDetailsTransition.HERO_EXPAND,
             motion: GlassDetailsMotion? = null,
-            isPureEdition: Boolean = false,
-        ) = detailsCoverMillis(style, motion, isPureEdition)
+        ) = detailsCoverMillis(style, motion)
         assertEquals(280, cover(motion = glass()))
         assertEquals(140, cover(motion = glass(speed = 200)))
         assertEquals(0, cover(motion = glass(reduced = true)))
         assertEquals(320, cover())
         assertEquals(0, cover(ListToDetailsTransition.LEGACY_SLIDE))
-        assertEquals(0, cover(motion = glass(), isPureEdition = true))
-        assertEquals(0, cover(isPureEdition = true))
     }
 }
