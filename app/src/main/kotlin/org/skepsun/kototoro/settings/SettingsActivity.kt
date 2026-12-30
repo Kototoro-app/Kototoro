@@ -1017,6 +1017,10 @@ class SettingsActivity :
         }
     }
 
+    /** The page is titled like the row that opens it, which each edition words in its own way. */
+    private val trackingAccountsTitleRes
+        get() = if (EditionProfile.isPure) R.string.pure_settings_tracking_accounts_title else R.string.tracking_accounts
+
     private fun composeDestinationTitle(destination: SettingsDestination): String {
         return when (destination) {
             SettingsDestination.Root -> getString(R.string.settings)
@@ -1032,7 +1036,7 @@ class SettingsActivity :
             SettingsDestination.AppearanceSearchFiltersSettings -> getString(R.string.search_bar_filters)
             SettingsDestination.AppearanceNavigationSettings -> getString(R.string.appearance_navigation_group)
             SettingsDestination.PanoramaSettings -> getString(R.string.panorama_settings_title)
-            SettingsDestination.UsersSettings -> getString(R.string.users)
+            SettingsDestination.UsersSettings -> getString(trackingAccountsTitleRes)
             SettingsDestination.SpacesSettings -> getString(R.string.spaces)
             SettingsDestination.AISettings -> getString(R.string.ai_settings)
             SettingsDestination.OcrModelsSettings -> getString(R.string.reader_translation_ocr_models_title)
@@ -1169,7 +1173,7 @@ class SettingsActivity :
             ) {
                 PanoramaSettingsRoute(settings = kototoroAppSettings)
             }
-            SettingsDestination.UsersSettings -> RenderComposeSection(title = getString(R.string.users)) {
+            SettingsDestination.UsersSettings -> RenderComposeSection(title = getString(trackingAccountsTitleRes)) {
                 val refreshKey by usersResumeTick.collectAsStateWithLifecycle()
                 UsersSettingsRoute(
                     settings = kototoroAppSettings,
