@@ -1,4 +1,4 @@
-smart_zoom.onnx
+smart_zoom.onnx (smart_zoom.weights in Pure)
 
 A small network that finds speech balloons and lettering for the reader's smart zoom. It was trained from scratch for
 Kototoro (211,938 parameters) and works offline. The file holds only the network and its weights, no pictures.

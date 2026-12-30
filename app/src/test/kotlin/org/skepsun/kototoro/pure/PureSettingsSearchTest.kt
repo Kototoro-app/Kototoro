@@ -47,6 +47,7 @@ class PureSettingsSearchTest {
 
         listOf(
             AppSettings.KEY_READER_MODE to R.string.pure_settings_reading_mode_title,
+            AppSettings.KEY_READER_SMART_ZOOM to R.string.reader_smart_zoom,
             AppSettings.KEY_READER_SCREEN_ON to R.string.keep_screen_on,
             AppSettings.KEY_READER_VOLUME_BUTTONS to R.string.switch_pages_volume_buttons,
         ).forEach { (key, titleRes) ->
@@ -96,7 +97,7 @@ class PureSettingsSearchTest {
 
     @Test
     fun `rows lead to pages pure has, in the order of the page`() {
-        PureSettingsRow.entries.size shouldBe 21
+        PureSettingsRow.entries.size shouldBe 22
         PureSettingsRow.entries.forEach {
             PureSettingsPolicy.isDestinationAllowed(it.destination, isPure = true) shouldBe true
         }

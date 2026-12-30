@@ -63,6 +63,12 @@ set_source_files_properties(textdetector/text_detector.cpp textdetector/text_det
 target_link_options(realesrgan_ncnn PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 target_link_libraries(realesrgan_ncnn -Wl,--start-group ${OPENCV_MOBILE_LIBS} -Wl,--end-group)
 
+# Pure's engine for the smart zoom detector, with nothing but the C++ library inside. The flags at the top ask for OpenMP,
+# which it does not use.
+add_library(smart_zoom SHARED smartzoom/smart_zoom.cpp smartzoom/smart_zoom_jni.cpp)
+target_compile_options(smart_zoom PRIVATE -O3 -fno-openmp -fvisibility=hidden)
+target_link_options(smart_zoom PRIVATE -fno-openmp -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+
 # llama.cpp runs the PLaMo translation models. The prebuilt libraries are packaged from llama/jniLibs, so they are linked
 # by name here: Gradle would add an imported library a second time.
 if(ANDROID_ABI STREQUAL "arm64-v8a")

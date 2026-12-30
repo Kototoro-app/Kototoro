@@ -66,6 +66,7 @@ internal enum class PureSettingsRow(
         R.string.pure_settings_double_page_title,
         PureSettingsGroup.READING,
     ),
+    SMART_ZOOM(AppSettings.KEY_READER_SMART_ZOOM, R.string.reader_smart_zoom, PureSettingsGroup.READING),
     KEEP_SCREEN_ON(AppSettings.KEY_READER_SCREEN_ON, R.string.keep_screen_on, PureSettingsGroup.READING),
     VOLUME_BUTTONS(
         AppSettings.KEY_READER_VOLUME_BUTTONS,

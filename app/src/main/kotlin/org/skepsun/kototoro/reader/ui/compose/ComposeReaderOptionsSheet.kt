@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
-import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
@@ -120,6 +119,7 @@ internal fun ComposeReaderOptionsPanel(
                 landscapeEnabled = state.doublePage,
                 foldableEnabled = state.doublePageFoldable,
             ),
+            smartZoomEnabled = state.smartZoom,
             eInkMode = eInkMode,
             onSelectChoice = { choice ->
                 when (choice) {
@@ -133,6 +133,7 @@ internal fun ComposeReaderOptionsPanel(
                 callbacks.onDoublePageChanged(enabled)
                 callbacks.onDoublePageFoldableChanged(enabled)
             },
+            onSmartZoomChanged = callbacks.onSmartZoomChanged,
             onDismiss = callbacks.onDismiss,
         )
         return
@@ -461,10 +462,7 @@ internal fun rememberReaderOptionsStrings() = ReaderOptionsStrings(
     doublePageLandscape = stringResource(R.string.double_page_landscape),
     doublePageFoldable = stringResource(R.string.double_page_foldable),
     smartZoom = stringResource(R.string.reader_smart_zoom),
-    smartZoomHint = stringResource(
-        // Pure ships without the text model; there the lens only follows the finger.
-        if (EditionProfile.isPure) R.string.reader_smart_zoom_hint else R.string.reader_smart_zoom_model_hint,
-    ),
+    smartZoomHint = stringResource(R.string.reader_smart_zoom_model_hint),
     doublePageCoverPage = stringResource(R.string.double_page_cover_page),
     cropPages = stringResource(R.string.crop_pages),
     splitDoublePages = stringResource(R.string.split_double_pages),

@@ -63,6 +63,7 @@ object BackupSettingsFilter {
         AppSettings.KEY_READER_DOUBLE_PAGES,
         AppSettings.KEY_READER_DOUBLE_FOLDABLE,
         AppSettings.KEY_READER_DOUBLE_COVER_PAGE,
+        AppSettings.KEY_READER_SMART_ZOOM,
         AppSettings.KEY_READER_SPLIT_PAGES,
         AppSettings.KEY_READER_CROP,
         AppSettings.KEY_ZOOM_MODE,

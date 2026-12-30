@@ -437,6 +437,11 @@ android {
 				)
 			}
 
+			// Pure runs the smart zoom detector with this engine, Standard with the ONNX runtime.
+			if (variant.flavorName == 'standard') {
+				variant.packaging.jniLibs.excludes.add('**/libsmart_zoom.so')
+			}
+
 			// AGP compiles a profile only for variants that are not debuggable.
 			if (!variant.debuggable) {
 				def compileProfile = provider { tasks.named("compile${capName}ArtProfile").get() }

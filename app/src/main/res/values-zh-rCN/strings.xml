@@ -5167,6 +5167,5 @@
     <string name="source_score_upload_error_disable_failed">无法在本机保存关闭上传的状态，请重试。</string>
     <string name="source_score_upload_error_withdraw_failed">无法在本机保存撤回请求；在保存成功前不会重新开启上传，请重试。</string>
     <string name="reader_smart_zoom">智能放大</string>
-    <string name="reader_smart_zoom_hint">长按放大，滑动切换，松手收起</string>
     <string name="reader_smart_zoom_model_hint">长按放大气泡或文字，滑动切换，松手收起</string>
 </resources>

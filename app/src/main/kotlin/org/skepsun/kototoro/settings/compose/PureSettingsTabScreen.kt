@@ -194,6 +194,9 @@ internal fun PureSettingsTabContentInternal(
             foldableEnabled = isReaderDoubleOnFoldable,
         )
     }
+    val isReaderSmartZoomEnabled by settings.observeAsState(AppSettings.KEY_READER_SMART_ZOOM) {
+        isReaderSmartZoomEnabled
+    }
     val isTrackerEnabled by settings.observeAsState(AppSettings.KEY_TRACKER_ENABLED) {
         isTrackerEnabled
     }
@@ -367,7 +370,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 3 · 漫画阅读与下载 (Items 8–14)
+        // Group 3 · 漫画阅读与下载 (Items 8–15)
         item(key = "pure_group_reading_downloads") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.READING.titleRes)) {
                 row(PureSettingsRow.READING_MODE) { title ->
@@ -389,6 +392,15 @@ internal fun PureSettingsTabContentInternal(
                             settings.isReaderDoubleOnLandscape = enabled
                             settings.isReaderDoubleOnFoldable = enabled
                         },
+                    )
+                }
+                row(PureSettingsRow.SMART_ZOOM) { title ->
+                    SettingsSwitchPreference(
+                        title = title,
+                        summary = stringResource(R.string.reader_smart_zoom_model_hint),
+                        iconRes = R.drawable.ic_zoom_in,
+                        checked = isReaderSmartZoomEnabled,
+                        onCheckedChange = { settings.isReaderSmartZoomEnabled = it },
                     )
                 }
                 row(PureSettingsRow.KEEP_SCREEN_ON) { title ->
@@ -446,7 +458,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 4 · 数据与追踪 (Items 15–18)
+        // Group 4 · 数据与追踪 (Items 16–19)
         item(key = "pure_group_data_tracking") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.DATA.titleRes)) {
                 row(PureSettingsRow.LOCAL_BACKUP) { title ->
@@ -484,7 +496,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 5 · 隐私与关于 (Items 19–21)
+        // Group 5 · 隐私与关于 (Items 20–22)
         item(key = "pure_group_privacy_about") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.PRIVACY.titleRes)) {
                 row(PureSettingsRow.APP_LOCK) { title ->

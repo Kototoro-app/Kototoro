@@ -327,6 +327,7 @@ internal fun PureReaderBrightnessOverlay(
  * [ReaderOptionSwitchRow], exposing ONLY Pure's manga essentials:
  * - Reading Mode: 自动 (Auto) / 条漫 (Webtoon) / 左翻 (R→L) / 右翻 (L→R)
  * - Landscape / Foldable Double-Page toggle
+ * - Smart zoom toggle
  *
  * Uses [ReaderPanelSurfaceMode.Opaque] (zero backdrop blur) and inherits the user's MaterialKolor
  * HCT theme cleanly in Light, Dark, and AMOLED modes.
@@ -338,9 +339,11 @@ internal fun PureReaderModeModalSheet(
     defaultMode: ReaderMode,
     selectedChoice: PureReaderModeChoice,
     doublePageEnabled: Boolean,
+    smartZoomEnabled: Boolean,
     eInkMode: Boolean,
     onSelectChoice: (PureReaderModeChoice) -> Unit,
     onDoublePageChanged: (Boolean) -> Unit,
+    onSmartZoomChanged: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -433,6 +436,13 @@ internal fun PureReaderModeModalSheet(
                         enabled = doublePageSwitchEnabled,
                         onCheckedChange = onDoublePageChanged,
                         modifier = Modifier.testTag("pure-reader-double-page-switch"),
+                    )
+                    ReaderOptionSwitchRow(
+                        label = stringResource(R.string.reader_smart_zoom),
+                        subtitle = stringResource(R.string.reader_smart_zoom_model_hint),
+                        checked = smartZoomEnabled,
+                        onCheckedChange = onSmartZoomChanged,
+                        modifier = Modifier.testTag("pure-reader-smart-zoom-switch"),
                     )
                 }
             }

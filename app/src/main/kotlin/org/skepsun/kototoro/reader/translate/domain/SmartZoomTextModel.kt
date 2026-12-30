@@ -17,72 +17,95 @@ import java.nio.FloatBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Runs the detector bundled with the Standard edition. Pure has no ONNX runtime and keeps the plain lens. */
+/** Runs the bundled detector: with the ONNX runtime in Standard, with the engine of its own in Pure. */
 @Singleton
 class SmartZoomTextModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SmartZoomModel {
 
     private val lock = Mutex()
-    private var session: OrtSession? = null
+    private var detector: Detector? = null
 
     override suspend fun prepare() {
-        if (EditionProfile.isPure) return
         withContext(Dispatchers.Default) { lock.withLock { load() } }
     }
 
-    override suspend fun run(input: FloatArray, width: Int, height: Int): SmartZoomGrid? {
-        if (EditionProfile.isPure) return null
-        return withContext(Dispatchers.Default) {
+    override suspend fun run(input: FloatArray, width: Int, height: Int): SmartZoomGrid? =
+        withContext(Dispatchers.Default) {
             lock.withLock {
-                val session = load() ?: return@withLock null
+                val detector = load() ?: return@withLock null
                 try {
-                    session.detect(input, width, height)
+                    detector.detect(input, width, height)
                 } catch (e: Exception) {
                     Log.w(LOG_TAG, "Cannot find lettering for smart zoom", e)
                     null
                 }
             }
         }
-    }
 
     override suspend fun release() = lock.withLock {
-        session?.close()
-        session = null
+        detector?.close()
+        detector = null
     }
 
-    private fun load(): OrtSession? {
-        session?.let { return it }
+    private fun load(): Detector? {
+        detector?.let { return it }
         return try {
-            val model = context.assets.open(MODEL_ASSET).use { it.readBytes() }
-            OrtSession.SessionOptions().use { options ->
-                // One run takes milliseconds: more threads and a memory arena would only cost battery and memory.
-                options.setIntraOpNumThreads(2)
-                options.setCPUArenaAllocator(false)
-                OrtEnvironment.getEnvironment().createSession(model, options)
-            }.also { session = it }
+            (if (EditionProfile.isPure) NativeDetector(read(WEIGHTS_ASSET)) else OnnxDetector(read(MODEL_ASSET)))
+                .also { detector = it }
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Cannot load the smart zoom model", e)
             null
         } catch (e: LinkageError) {
-            Log.w(LOG_TAG, "Cannot load the ONNX runtime", e)
+            Log.w(LOG_TAG, "Cannot load the library for the smart zoom model", e)
             null
         }
     }
 
-    private fun OrtSession.detect(input: FloatArray, width: Int, height: Int): SmartZoomGrid {
-        val shape = longArrayOf(1, 1, height.toLong(), width.toLong())
-        return OnnxTensor.createTensor(OrtEnvironment.getEnvironment(), FloatBuffer.wrap(input), shape).use { image ->
-            run(mapOf("image" to image)).use { result ->
-                fun output(name: String) = (result.get(name).orElseThrow() as OnnxTensor).floatBuffer
-                    .let { values -> FloatArray(values.remaining()).also(values::get) }
-                SmartZoomGrid(scores = output("scores"), edges = output("edges"))
+    private fun read(asset: String) = context.assets.open(asset).use { it.readBytes() }
+
+    private interface Detector : AutoCloseable {
+        fun detect(input: FloatArray, width: Int, height: Int): SmartZoomGrid
+    }
+
+    private class NativeDetector(weights: ByteArray) : Detector {
+        private val handle = SmartZoomNative.load(weights).also { check(it != 0L) { "Unknown weights" } }
+
+        override fun detect(input: FloatArray, width: Int, height: Int): SmartZoomGrid {
+            val cells = input.size / 64
+            val grid = SmartZoomGrid(scores = FloatArray(2 * cells), edges = FloatArray(8 * cells))
+            check(SmartZoomNative.run(handle, input, width, height, grid.scores, grid.edges)) { "Detector failed" }
+            return grid
+        }
+
+        override fun close() = SmartZoomNative.free(handle)
+    }
+
+    private class OnnxDetector(model: ByteArray) : Detector {
+        private val session = OrtSession.SessionOptions().use { options ->
+            // One run takes milliseconds: more threads and a memory arena would only cost battery and memory.
+            options.setIntraOpNumThreads(2)
+            options.setCPUArenaAllocator(false)
+            OrtEnvironment.getEnvironment().createSession(model, options)
+        }
+
+        override fun detect(input: FloatArray, width: Int, height: Int): SmartZoomGrid {
+            val shape = longArrayOf(1, 1, height.toLong(), width.toLong())
+            return OnnxTensor.createTensor(OrtEnvironment.getEnvironment(), FloatBuffer.wrap(input), shape).use { image ->
+                session.run(mapOf("image" to image)).use { result ->
+                    fun output(name: String) = (result.get(name).orElseThrow() as OnnxTensor).floatBuffer
+                        .let { values -> FloatArray(values.remaining()).also(values::get) }
+                    SmartZoomGrid(scores = output("scores"), edges = output("edges"))
+                }
             }
         }
+
+        override fun close() = session.close()
     }
 
     private companion object {
         const val LOG_TAG = "SmartZoom"
         const val MODEL_ASSET = "models/smart_zoom.onnx"
+        const val WEIGHTS_ASSET = "models/smart_zoom.weights"
     }
 }
