@@ -4849,6 +4849,5 @@
     <string name="tracker_title_romaji">羅馬字</string>
     <string name="tracker_title_zh">中文</string>
     <string name="reader_smart_zoom">智慧放大</string>
-    <string name="reader_smart_zoom_hint">長按放大，滑動切換，放開收起</string>
     <string name="reader_smart_zoom_model_hint">長按放大氣泡或文字，滑動切換，放開收起</string>
 </resources>

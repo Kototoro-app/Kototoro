@@ -5293,6 +5293,5 @@
     <string name="sync_delete_pure_settings_summary">Delete only the settings Koto has stored on Google Drive. The library shared with the main app stays.</string>
     <string name="sync_delete_pure_settings_confirm">Delete the Koto settings stored on Google Drive? The library shared with the main app is not deleted; to delete it, use the main app. Local data stays unchanged, and the next sync uploads the settings again while settings sync is on.</string>
     <string name="reader_smart_zoom">Smart zoom</string>
-    <string name="reader_smart_zoom_hint">Hold to magnify, drag to explore</string>
     <string name="reader_smart_zoom_model_hint">Hold to magnify a speech bubble or text, drag to move on</string>
 </resources>

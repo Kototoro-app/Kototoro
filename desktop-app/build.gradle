@@ -82,9 +82,9 @@ def prepareDesktopIcons = tasks.register('prepareDesktopIcons') {
 sourceSets.main.resources.srcDir(desktopIconResources)
 tasks.named('processResources').configure { dependsOn prepareDesktopIcons }
 
-// The reader's smart zoom model: one file in the repository, bundled by both hosts.
+// The reader's smart zoom model and the notice on its training data: the files that Android bundles.
 tasks.named('processResources').configure {
-    from(rootProject.file('app/src/standard/assets/models')) {
+    from(rootProject.files('app/src/standard/assets/models', 'app/src/main/assets/models')) {
         include 'smart_zoom.*'
         into 'models'
     }

@@ -348,6 +348,7 @@ class AppSettingsPureLockTest {
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_FOLDABLE, isPure = true) shouldBe true
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_DOUBLE_COVER_PAGE, isPure = true) shouldBe true
         BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_SPLIT_PAGES, isPure = true) shouldBe true
+        BackupSettingsFilter.isRestorableKey(AppSettings.KEY_READER_SMART_ZOOM, isPure = true) shouldBe true
     }
 
     @Test
