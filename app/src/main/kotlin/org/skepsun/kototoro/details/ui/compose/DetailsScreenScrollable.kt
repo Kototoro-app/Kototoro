@@ -3,10 +3,6 @@ package org.skepsun.kototoro.details.ui.compose
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.community.ui.formatCommunityScore
 import org.skepsun.kototoro.community.ui.CommunityRatingViewModel
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import org.skepsun.kototoro.core.ui.compose.DetailsSectionDivider
 import android.os.Build
 import android.util.Log
@@ -321,7 +317,7 @@ internal fun DetailsScrollableContent(
                 CommunityExternalService.of(item.service.name)?.let { CommunityExternalRef(it, item.remoteId) }
             }
         }
-        // One instance for the meta strip's score and the rating section further down.
+        // One instance for the meta strip's score and the ratings and comments sheet.
         val communityViewModel = hiltViewModel<CommunityRatingViewModel>(
             key = "community-rating-${communityContent?.id ?: 0L}",
         )
@@ -333,12 +329,19 @@ internal fun DetailsScrollableContent(
             communityContent?.takeIf { it.hasRating }
                 ?.let { String.format(java.util.Locale.getDefault(), "%.1f", it.rating * 10f) }
         }
-        val ratingBringIntoView = remember { BringIntoViewRequester() }
-        val ratingScope = rememberCoroutineScope()
         val isPureEdition = LocalUiEditionPolicy.current.isPureEdition
-        var showPureRatingCommentsSheet by rememberSaveable(communityContent?.id ?: content?.id) {
+        var showRatingCommentsSheet by rememberSaveable(communityContent?.id ?: content?.id) {
             mutableStateOf(false)
         }
+        val canOpenRatings = hasDetailsDiscussion(
+            communityAvailable = communityState != null,
+            sourceRated = sourceScore != null,
+            trackerAvailable = linkedTrackingItems.any { it.hasScrobblingBinding || it.communityScore != null },
+            discussionCount = trackerCommentCount + trackerReviewCount,
+        )
+        val openRatings: (() -> Unit)? = if (canOpenRatings) {
+            { showRatingCommentsSheet = true }
+        } else null
         DetailsHeader(
             mangaDetails = mangaDetails,
             localSize = localSize,
@@ -422,20 +425,10 @@ internal fun DetailsScrollableContent(
             onUpdateReadingStatus = onUpdateReadingStatus,
             onUpdateUnifiedRating = onUpdateUnifiedRating,
             metaRatingValue = communityState?.rating?.let { formatCommunityScore(it.mean) } ?: sourceScore,
-            onMetaRatingClick = when {
-                isPureEdition -> { { showPureRatingCommentsSheet = true } }
-                communityContent != null && !preferLightweightFirstFrame -> {
-                    { ratingScope.launch { ratingBringIntoView.bringIntoView() } }
-                }
-                else -> null
-            },
+            hasCommunityRating = communityState?.myStars != null,
             trackerCommentCount = trackerCommentCount,
             trackerReviewCount = trackerReviewCount,
-            onOpenRatingAndCommentsSheet = if (isPureEdition) {
-                { showPureRatingCommentsSheet = true }
-            } else {
-                null
-            },
+            onOpenRatingAndCommentsSheet = openRatings,
             onRemoveLinkedTracking = { match -> onActionClick(DetailsAction.RemoveTrackingMatch(match)) },
             onBindTrackingSuggestion = { match -> onActionClick(DetailsAction.BindTrackingMatch(match)) },
             onOpenTrackingSuggestion = { match ->
@@ -446,6 +439,32 @@ internal fun DetailsScrollableContent(
                 onActionClick(DetailsAction.ManageTrackingBinding(match.service, match.remoteId, match.title, match.url, showSuggestions = true))
             },
         )
+        if (showRatingCommentsSheet) {
+            DetailsRatingAndCommentsSheet(
+                content = communityContent ?: content,
+                community = communityState,
+                communityViewModel = communityViewModel,
+                trackerRefs = communityTrackerRefs,
+                sourceScore = sourceScore,
+                linkedTrackingItems = linkedTrackingItems,
+                trackerRating = unifiedRating,
+                onUpdateTrackerRating = onUpdateTrackerRating,
+                onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
+                onOpenContent = { target ->
+                    showRatingCommentsSheet = false
+                    onActionClick(DetailsAction.OpenContent(target))
+                },
+                commentThreads = supplementalCommentThreads,
+                commentsExternalUrl = supplementalCommentsUrl,
+                reviews = supplementalReviews,
+                reviewsExternalUrl = supplementalReviewsUrl,
+                onDismissRequest = { showRatingCommentsSheet = false },
+                onOpenExternal = { url ->
+                    showRatingCommentsSheet = false
+                    onActionClick(DetailsAction.OpenWebUrl(url))
+                },
+            )
+        }
         // This unbounded column can span many viewports. Apply opacity to
         // the separate sections without rasterizing one tall intermediate layer.
         Column(Modifier.detailsReveal(RevealGroup.Tags, modulateAlpha = true)) {
@@ -526,52 +545,6 @@ internal fun DetailsScrollableContent(
                         onSelectMatch = onSelectAutoMatchedSource,
                         onRetryMatch = onRetryAutoMatch,
                         onManualSearch = onOpenReadingSourceSheet,
-                    )
-                }
-                if (!preferLightweightFirstFrame && !isPureEdition && communityContent != null) {
-                    DetailsRatingHost(
-                        content = communityContent,
-                        community = communityState,
-                        communityViewModel = communityViewModel,
-                        trackerRefs = communityTrackerRefs,
-                        sourceScore = sourceScore,
-                        linkedTrackingItems = linkedTrackingItems,
-                        trackerRating = unifiedRating,
-                        onUpdateTrackerRating = onUpdateTrackerRating,
-                        horizontalPadding = outerHorizontalPadding,
-                        onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
-                        onOpenContent = { content -> onActionClick(DetailsAction.OpenContent(content)) },
-                        trackerCommentCount = trackerCommentCount,
-                        trackerReviewCount = trackerReviewCount,
-                        onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
-                        onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
-                        modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
-                    )
-                }
-                if (isPureEdition && showPureRatingCommentsSheet) {
-                    DetailsRatingAndCommentsSheet(
-                        content = communityContent ?: content,
-                        community = communityState,
-                        communityViewModel = communityViewModel,
-                        trackerRefs = communityTrackerRefs,
-                        sourceScore = sourceScore,
-                        linkedTrackingItems = linkedTrackingItems,
-                        trackerRating = unifiedRating,
-                        onUpdateTrackerRating = onUpdateTrackerRating,
-                        onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
-                        onOpenContent = { target ->
-                            showPureRatingCommentsSheet = false
-                            onActionClick(DetailsAction.OpenContent(target))
-                        },
-                        commentThreads = supplementalCommentThreads,
-                        commentsExternalUrl = supplementalCommentsUrl,
-                        reviews = supplementalReviews,
-                        reviewsExternalUrl = supplementalReviewsUrl,
-                        onDismissRequest = { showPureRatingCommentsSheet = false },
-                        onOpenExternal = { url ->
-                            showPureRatingCommentsSheet = false
-                            onActionClick(DetailsAction.OpenWebUrl(url))
-                        },
                     )
                 }
             }

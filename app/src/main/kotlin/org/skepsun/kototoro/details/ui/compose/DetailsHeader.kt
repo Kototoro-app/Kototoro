@@ -215,9 +215,9 @@ internal fun DetailsHeader(
     onUpdateLinkedTrackingStatus: (LinkedTrackingItemUiModel, ScrobblingStatus) -> Unit,
     onUpdateReadingStatus: (ScrobblingStatus) -> Unit,
     onUpdateUnifiedRating: (Float) -> Unit,
-    /** The score the meta strip leads with (the community mean when known), and where tapping it scrolls. */
+    /** The score the meta strip leads with (the community mean when known), also displayed in the discussion button. */
     metaRatingValue: String? = null,
-    onMetaRatingClick: (() -> Unit)? = null,
+    hasCommunityRating: Boolean = false,
     trackerCommentCount: Int = 0,
     trackerReviewCount: Int = 0,
     onOpenRatingAndCommentsSheet: (() -> Unit)? = null,
@@ -399,12 +399,21 @@ internal fun DetailsHeader(
     val isNsfw = content?.isNsfw() == true
     val renderCinemaHero = mediaStylePolicy.useCenteredHeroHeader && panoramaEnabled
     val authorClick: (() -> Unit)? = primaryAuthor?.let { name -> { onAuthorClick(name) } }
-    // The score sits on the cover badge; the rating section below has the breakdown.
+    // The score sits on the cover badge; the sheet has the breakdown.
     val headerRating = metaRatingValue ?: ratingLabel
     val totalTrackerComments = trackerCommentCount + trackerReviewCount
-    val showCompactRatingButton = isPureEdition &&
-        onOpenRatingAndCommentsSheet != null &&
-        (headerRating != null || totalTrackerComments > 0 || linkedTrackingItems.isNotEmpty())
+    val ratingButton: @Composable (Dp) -> Unit = { height ->
+        if (onOpenRatingAndCommentsSheet != null) {
+            DetailsCompactRatingCommentsButton(
+                ratingText = headerRating ?: linkedTrackingItems.firstNotNullOfOrNull { it.communityScore }
+                    ?.let { String.format(defaultLocale, "%.1f", it) },
+                discussionCount = totalTrackerComments,
+                hasUserRating = hasCommunityRating || unifiedRating > 0f,
+                buttonHeight = height,
+                onClick = onOpenRatingAndCommentsSheet,
+            )
+        }
+    }
 
     val stateLabel = state?.let { stringResource(it.titleResId) } ?: stringResource(R.string.unknown)
     val videoSourceMetadata = remember(renderCinemaHero, content?.source, content?.sourceData) {
@@ -470,7 +479,7 @@ internal fun DetailsHeader(
                             sharedElementKey = sharedElementKey,
                             topBadgeText = headerRating,
                             topBadgeIconRes = R.drawable.ic_star_small,
-                            onTopBadgeClick = onMetaRatingClick,
+                            onTopBadgeClick = onOpenRatingAndCommentsSheet,
                             onClick = { onCoverClick(currentCoverUrl) },
                             onState = { state ->
                                 if (state is coil3.compose.AsyncImagePainter.State.Error) {
@@ -558,6 +567,9 @@ internal fun DetailsHeader(
                             buttonSize = 36.dp,
                             iconSize = 18.dp,
                         )
+                    }
+                    ratingButton(36.dp)
+                    if (showWorkActions) {
                         ReadingStatusChip(
                             status = readingStatus,
                             scrobblingStatuses = scrobblingStatuses,
@@ -718,6 +730,9 @@ internal fun DetailsHeader(
                             buttonSize = 32.dp,
                             iconSize = 17.dp,
                         )
+                    }
+                    ratingButton(32.dp)
+                    if (showWorkActions) {
                         ReadingStatusChip(
                             status = readingStatus,
                             scrobblingStatuses = scrobblingStatuses,
@@ -744,7 +759,7 @@ internal fun DetailsHeader(
                 // The score rides on the cover so the action row under the title stays short enough to fit (#761).
                 topBadgeText = headerRating,
                 topBadgeIconRes = R.drawable.ic_star_small,
-                onTopBadgeClick = onMetaRatingClick,
+                onTopBadgeClick = onOpenRatingAndCommentsSheet,
                 onClick = { onCoverClick(currentCoverUrl) },
                 onState = { state ->
                     if (state is coil3.compose.AsyncImagePainter.State.Error) {
@@ -913,15 +928,7 @@ internal fun DetailsHeader(
                                 iconSize = 17.dp,
                             )
                         }
-                        if (showCompactRatingButton && onOpenRatingAndCommentsSheet != null) {
-                            DetailsCompactRatingCommentsButton(
-                                ratingText = headerRating,
-                                discussionCount = totalTrackerComments,
-                                hasUserRating = unifiedRating > 0f,
-                                buttonHeight = 32.dp,
-                                onClick = onOpenRatingAndCommentsSheet,
-                            )
-                        }
+                        ratingButton(32.dp)
                         if (showWorkActions) {
                             ReadingStatusChip(
                                 status = readingStatus,
@@ -1211,7 +1218,7 @@ private fun DetailsSummaryCard(
 }
 
 /**
- * Compact tonal rating & comments pill placed right beside the Favorite button in Pure edition,
+ * Compact tonal rating & comments pill placed right beside the Favorite button,
  * matching [DetailsHeaderIconButton] and [ReadingStatusChip] height, corner radius, and Monet
  * tonal styling. Tapping opens the draggable [DetailsRatingAndCommentsSheet].
  */
@@ -1226,13 +1233,6 @@ private fun DetailsCompactRatingCommentsButton(
 ) {
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
     val shape = RoundedCornerShape(if (expressive) 20.dp else 16.dp)
-    val label = when {
-        !ratingText.isNullOrBlank() && discussionCount > 0 ->
-            stringResource(R.string.pure_details_rating_comments_pill, ratingText)
-        !ratingText.isNullOrBlank() -> ratingText
-        discussionCount > 0 -> stringResource(R.string.pure_details_comments_pill_count, discussionCount)
-        else -> stringResource(R.string.pure_details_comments_pill)
-    }
     val containerColor = if (hasUserRating) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
     } else {
@@ -1271,13 +1271,22 @@ private fun DetailsCompactRatingCommentsButton(
                 tint = if (hasUserRating) contentColor else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(15.dp),
             )
-            Text(
-                text = label,
+            if (!ratingText.isNullOrBlank()) Text(
+                text = ratingText,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Icon(
+                painter = rememberSafePainter(R.drawable.ic_comment),
+                contentDescription = stringResource(R.string.pure_details_rating_sheet_title),
+                modifier = Modifier.size(14.dp),
+                tint = contentColor,
+            )
+            if (ratingText.isNullOrBlank() && discussionCount > 0) {
+                Text(discussionCount.toString(), style = MaterialTheme.typography.labelMedium, color = contentColor)
+            }
         }
     }
 }
