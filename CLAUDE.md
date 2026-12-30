@@ -284,12 +284,15 @@ Android 与桌面的 UI 按 CMP 共享呈现演进；Windows 与 macOS 始终共
   - 线上测试都要显式开启：`-PnostrLiveRelays`，再加 `-PnostrLivePublish=true` 才会真的发布；
     `-PcommunityResolveBackup` 会查询 AniList/Bangumi。
   - 设计与实测记录见 `docs/architecture/community-nostr-plan-2026-11.md`。
-- 来源质量评分（包 `org.skepsun.kototoro.sourcescore`，跨模块；Android standard 已接入，Pure、桌面与 iOS 未启用）：
+- 来源质量评分（包 `org.skepsun.kototoro.sourcescore`，跨模块；Android standard、桌面与 iOS 已接入，Pure 未启用）：
   - `core-source`：`ProbeOrigin.User` 协程标记（没有标记就不记录）、探针类型、失败归因 `SourceFailureAttribution`、
     装饰器 `ProbingSourceRuntime`；这些类型放在这里是因为 `core-domain` 依赖 `core-source`，反向会成环。
   - `core-domain`：服务端 JSON 模型、来源白名单（与服务端 `source_allowed` 必须一致）、`SourceScoring` 融合/排序/探索位、时区到地区。
   - `core-db`：`source_probe`（本机日桶）与 `source_score`（下发快照），建表 SQL 在 `SourceScoreTables`；两表不进备份和同步。
   - `core-net`：`SourceScoreApi`；`core-library`：`SourceScoreService`（拉取、退避、降级）与 `SourceProbeRecorder`（非阻塞落库）。
+  - 桌面与 iOS 共用 `SourceScoreHost` 调度、授权和排序，通过 `ProbingSourceRuntime` 采集显式用户操作。
+    `DesktopSourceScores` 和 `IosSourceScores` 分别装配本机存储与独立 HTTP 客户端。上传默认关闭，密钥只进系统凭据库。
+    定时任务随应用进程运行，后台更新、预取、下载和无痕阅读不标记为用户请求。
   - `app`：只有前台、非无痕的用户请求才标记 `ProbeOrigin.User`（`SourceProbeGate`），来源资格在请求开始和结束时各查一次，
     中途只要去过非自有域名（`ProbeEligibilityGuard`，由 `MirrorSwitcher` 标记）整次操作都不记；
     开关、清理与地区切换走进程级 `SourceScoreControl`；`SourceScoreRanker` 只排序，探索位只在探索页显示时加；

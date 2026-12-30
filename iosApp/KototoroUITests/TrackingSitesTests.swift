@@ -3,6 +3,26 @@ import XCTest
 final class TrackingSitesTests: XCTestCase {
 
     @MainActor
+    func testSourceScoresRequireSeparateConsent() {
+        continueAfterFailure = false
+        let app = XCUIApplication.isolated()
+        app.launch()
+        app.openSettings("settings.sourceScores")
+        let download = app.switches["scores.download"]
+        let upload = app.switches["scores.upload"]
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        XCTAssertEqual(download.value as? String, "0")
+        XCTAssertEqual(upload.value as? String, "0")
+        upload.switches.firstMatch.tap()
+        let prompt = app.alerts.firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        prompt.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch.tap()
+        XCTAssertEqual(upload.value as? String, "0")
+        XCTAssertEqual(download.value as? String, "0")
+    }
+
+
+    @MainActor
     func testExperimentalProgressSyncSettingStartsOffAndPersists() {
         continueAfterFailure = false
         let app = XCUIApplication.isolated()

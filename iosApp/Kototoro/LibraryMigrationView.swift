@@ -308,10 +308,10 @@ struct BatchMigrationView: View {
 
     private var eligible: [IosSource] {
         let kinds = Set(model.rows.map { $0.original.mediaKind })
-        return sources.ordered(sources.sources.filter {
+        return sources.recommended(sources.ordered(sources.sources.filter {
             $0.ecosystem != "LOCAL" && kinds.contains($0.mediaKind) && sources.isEnabled($0) &&
                 (showAdult || !$0.isAdult || model.rows.contains { $0.original.contentType.hasPrefix("HENTAI_") })
-        })
+        }))
     }
     private var active: [IosSource] {
         sourcesChosen ? eligible.filter { selectedSources.contains($0.name) } : eligible

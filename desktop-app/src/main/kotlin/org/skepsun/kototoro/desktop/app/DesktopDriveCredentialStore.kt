@@ -276,3 +276,12 @@ private class SecretServiceDriveCredentialStore(
         } finally { process.destroyForcibly() }
     }
 }
+
+internal fun desktopScoreCredentialStore(root: Path): DesktopDriveCredentialStore =
+    desktopCredentialStore(DesktopCredentialSlot(
+        identity = slotIdentity(root, "source-score"),
+        macService = "org.skepsun.kototoro.desktop.source-score",
+        windowsPrefix = "Kototoro/SourceScore",
+        linuxLabel = "Kototoro source statistics",
+        linuxAccountPrefix = "source-score-",
+    ))

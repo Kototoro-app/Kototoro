@@ -187,7 +187,8 @@ final class VideoPlayerModel: ObservableObject {
                 play(offline, from: position)
                 return
             }
-            let pages = try await runtime.pages(chapter: selected)
+            let pages = if incognito { try await runtime.pages(chapter: selected) }
+                else { try await runtime.readerPages(chapter: selected) }
             let leases = try await VideoSourceLeases.activate(pages: pages, runtime: runtime)
             try Task.checkCancellation()
             guard self.request == request else { return }

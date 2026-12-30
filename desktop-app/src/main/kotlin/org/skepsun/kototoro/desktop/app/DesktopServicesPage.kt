@@ -6,10 +6,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import org.skepsun.kototoro.core.library.sourcescore.SourceScoreUploadPreview
+import org.skepsun.kototoro.core.ui.settings.SourceScoreRegionOption
+import org.skepsun.kototoro.core.ui.settings.SourceScoreServicesState
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
+import java.util.Date
 import org.skepsun.kototoro.community.ui.CommunitySettingsDialogs
 import org.skepsun.kototoro.core.ui.settings.CommunityServicesState
 import androidx.compose.ui.Modifier
@@ -35,7 +43,99 @@ import org.skepsun.kototoro.core.ui.settings.ServicesSettingsUiState
 @Composable
 internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAppState) {
     val settings = state.services
-    val active = !state.busy
+    val scores = controller.session.scores.host
+    val status by scores.state.collectAsState()
+    val switches = status.settings
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<ScoreDialog?>(null) }
+    var message by remember { mutableStateOf("") }
+    val active = !state.busy && !busy
+    val regions = SourceScoreRegion.entries.map {
+        SourceScoreRegionOption(it.name, AndroidStrings["source_score_region_${it.name.lowercase()}"])
+    }
+    fun runEdit(block: suspend () -> Boolean) {
+        if (busy) return
+        busy = true
+        dialog = null
+        scope.launch {
+            try {
+                if (!runCatching { block() }.getOrDefault(false)) {
+                    message = AndroidStrings["source_score_error_storage"]
+                    dialog = ScoreDialog.MESSAGE
+                }
+            } finally { busy = false }
+        }
+    }
+    fun configure(download: Boolean = switches.download, adult: Boolean = switches.adult,
+                  region: String = switches.region.name) = runEdit { scores.configure(download, adult, region) }
+    fun date(at: Long) = java.text.DateFormat.getDateTimeInstance().format(Date(at))
+    val scoreState = SourceScoreServicesState(
+        downloadEnabled = switches.download,
+        adultEnabled = switches.adult,
+        regionId = switches.region.name,
+        regionLabel = regions.first { it.id == switches.region.name }.label,
+        regionOptions = regions,
+        status = when {
+            status.fetchError != null -> AndroidStrings["source_score_error_${status.fetchError?.name?.lowercase()}"]
+            status.checkedAt > 0 -> AndroidStrings.format("source_score_status_checked", date(status.checkedAt))
+            else -> AndroidStrings["source_score_status_not_downloaded"]
+        },
+        uploadEnabled = switches.upload,
+        uploadStatus = when {
+            status.remaining > 0 -> AndroidStrings.format("source_score_upload_status_withdrawing", status.remaining)
+            status.uploadFailed -> AndroidStrings["source_score_error_http"]
+            !switches.upload -> null
+            status.lastUpload > 0 -> AndroidStrings.format("source_score_upload_status_last", date(status.lastUpload))
+            else -> AndroidStrings["source_score_upload_status_waiting"]
+        },
+    )
+    dialog?.let { current ->
+        val dismiss = { dialog = null }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(AndroidStrings[when (current) {
+                ScoreDialog.ENABLE -> "source_score_upload_explain_title"
+                ScoreDialog.DISABLE -> "source_score_upload_disable_title"
+                ScoreDialog.CLEAR -> "source_score_clear_stats"
+                ScoreDialog.MESSAGE -> "source_score"
+            }]) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    when (current) {
+                        ScoreDialog.ENABLE -> listOf("fields", "private", "retention").forEach {
+                            Text(AndroidStrings["source_score_upload_explain_$it"], Modifier.padding(bottom = 8.dp))
+                        }
+                        ScoreDialog.DISABLE -> Text(AndroidStrings["source_score_upload_disable_body"])
+                        ScoreDialog.CLEAR -> Text(AndroidStrings["source_score_clear_stats_summary"])
+                        ScoreDialog.MESSAGE -> Text(message)
+                    }
+                }
+            },
+            confirmButton = {
+                when (current) {
+                    ScoreDialog.ENABLE -> TextButton({ runEdit { scores.setUpload(true, false) } }) {
+                        Text(AndroidStrings["source_score_upload_enable"])
+                    }
+                    ScoreDialog.DISABLE -> Column {
+                        TextButton({ runEdit { scores.setUpload(false, true) } }) {
+                            Text(AndroidStrings["source_score_upload_disable_withdraw"])
+                        }
+                        TextButton({ runEdit { scores.setUpload(false, false) } }) {
+                            Text(AndroidStrings["source_score_upload_disable_only"])
+                        }
+                    }
+                    ScoreDialog.CLEAR -> TextButton({ runEdit { scores.clear() } }) {
+                        Text(AndroidStrings["source_score_clear_stats"])
+                    }
+                    ScoreDialog.MESSAGE -> TextButton(dismiss) { Text(AndroidStrings["close"]) }
+                }
+            },
+            dismissButton = {
+                if (current != ScoreDialog.MESSAGE) TextButton(dismiss) { Text(AndroidStrings["cancel"]) }
+            },
+        )
+    }
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
         ServicesSettingsContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = LocalDesktopTopInset.current),
@@ -44,6 +144,7 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
                 relatedContent = settings.relatedContent,
                 statsEnabled = settings.statsEnabled,
                 readingTimeEstimation = settings.readingTimeEstimation,
+                sourceScore = scoreState,
                 community = CommunityServicesState(settings.communityEnabled, settings.communityNsfwRatings,
                     settings.communityShareSources),
             ),
@@ -55,6 +156,31 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
             enabled = active,
             // Windows had Android's suggestion artwork on this row before the page was shared; keep it.
             icons = ServicesSettingsRowIcons(suggestions = painterResource("icons/ic_suggestion.svg")),
+            onSourceScoreDownloadChange = { configure(download = it) },
+            onSourceScoreAdultChange = { configure(adult = it) },
+            onSourceScoreRegionChange = { configure(region = it) },
+            onSourceScoreClearStatsClick = { dialog = ScoreDialog.CLEAR },
+            onSourceScoreUploadChange = {
+                dialog = when {
+                    !it -> ScoreDialog.DISABLE
+                    status.remaining == 0 -> ScoreDialog.ENABLE
+                    else -> {
+                        message = AndroidStrings.format("source_score_upload_withdraw_pending_body", status.remaining)
+                        ScoreDialog.MESSAGE
+                    }
+                }
+            },
+            onSourceScoreUploadPreviewClick = {
+                runEdit {
+                    message = when (val result = scores.preview()) {
+                        is SourceScoreUploadPreview.Ready -> result.body
+                        is SourceScoreUploadPreview.TransientError -> AndroidStrings["source_score_upload_preview_error"]
+                        SourceScoreUploadPreview.Empty -> AndroidStrings["source_score_upload_preview_empty"]
+                    }
+                    dialog = ScoreDialog.MESSAGE
+                    true
+                }
+            },
             onCommunityChange = controller.community::setEnabled,
             onCommunityNsfwChange = controller.community::setNsfwRatings,
             onCommunityShareSourcesChange = { controller.servicesSettings(settings.copy(communityShareSources = it)) },
@@ -73,3 +199,5 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
     }
     CommunitySettingsDialogs(controller.community.dialog.collectAsState().value, controller.community.dialogActions)
 }
+
+private enum class ScoreDialog { ENABLE, DISABLE, CLEAR, MESSAGE }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.ui.settings.SourceScoreServicesState
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsAction
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsContent
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsUiState
@@ -24,6 +25,39 @@ class ServicesSettingsContentTest {
         statsEnabled = true,
         readingTimeEstimation = true,
     )
+
+    @Test
+    fun scoreDownloadAndConsentAreIndependentAtNarrowAndWideWidths() {
+        for (width in listOf(360, 900)) runDesktopComposeUiTest(width = width, height = 660) {
+            var scores by mutableStateOf(SourceScoreServicesState(false, false, "CN", "China"))
+            var consentRequested = false
+            setContent {
+                DesktopTheme {
+                    ServicesSettingsContent(
+                        state = windowsState.copy(sourceScore = scores),
+                        onSuggestionsClick = {},
+                        onRelatedContentChange = {},
+                        onStatsClick = {},
+                        onStatsEnabledChange = {},
+                        onReadingTimeChange = {},
+                        onSourceScoreDownloadChange = { scores = scores.copy(downloadEnabled = it) },
+                        onSourceScoreUploadChange = { consentRequested = it },
+                    )
+                }
+            }
+            onNodeWithTag("services-source-score-adult").performScrollTo().assertIsNotEnabled()
+            onNodeWithTag("services-source-score-download").performScrollTo().performClick()
+            runOnIdle {
+                assertEquals(true, scores.downloadEnabled)
+                assertEquals(false, consentRequested)
+            }
+            onNodeWithTag("services-source-score-upload").performScrollTo().performClick()
+            runOnIdle {
+                assertEquals(true, consentRequested)
+                assertEquals(false, scores.uploadEnabled)
+            }
+        }
+    }
 
     @Test
     fun `rows write host state and Android-only rows follow their slots`() =

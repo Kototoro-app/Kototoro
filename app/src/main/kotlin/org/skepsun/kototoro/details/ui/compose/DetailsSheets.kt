@@ -659,7 +659,7 @@ internal fun TrackingCommentsSheet(
 }
 
 /**
- * Unified draggable-to-dismiss rating & comments sheet opened from Pure's compact rating/comments
+ * Unified draggable-to-dismiss rating & comments sheet opened from the compact rating/comments
  * pill beside the Favorite button. Supports smooth drag-down dismissal from both the drag handle /
  * header and the top of the nested LazyColumn scroll.
  */
@@ -686,7 +686,9 @@ internal fun DetailsRatingAndCommentsSheet(
     val listState = rememberLazyListState()
     val hasReviews = reviews.isNotEmpty()
     // 0 = Comments, 1 = Reviews
-    var activeTab by rememberSaveable(hasReviews) { mutableIntStateOf(0) }
+    var activeTab by rememberSaveable(hasReviews, commentThreads.isEmpty()) {
+        mutableIntStateOf(if (hasReviews && commentThreads.isEmpty()) 1 else 0)
+    }
     val cardColor = MaterialTheme.colorScheme.surfaceContainer
 
     DetailsTranslucentBottomSheet(
@@ -746,11 +748,8 @@ internal fun DetailsRatingAndCommentsSheet(
                         linkedTrackingItems = linkedTrackingItems,
                         trackerRating = trackerRating,
                         onUpdateTrackerRating = onUpdateTrackerRating,
-                        horizontalPadding = 0.dp,
                         onSearchTitle = onSearchTitle,
                         onOpenContent = onOpenContent,
-                        showTopDivider = false,
-                        showStandaloneTrackerButtons = false,
                     )
                 }
             }
