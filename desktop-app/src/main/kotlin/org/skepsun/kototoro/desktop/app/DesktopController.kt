@@ -4658,6 +4658,7 @@ class DesktopController(
             "reader_chapter_break" to SourcePreferenceValue.Toggle(settings.chapterBreak),
             "webtoon_width_percent" to settings.webtoonWidthPercent?.let { SourcePreferenceValue.Integer(it) },
             "as_speed" to SourcePreferenceValue.FloatBits(settings.autoScrollSpeed.toRawBits()),
+            "reader_smart_zoom" to SourcePreferenceValue.Toggle(settings.smartZoom),
             "double_cover" to SourcePreferenceValue.Toggle(settings.doublePageCover),
         ) + tapGridPreferences(settings.tapGrid)))
         session.upscale = settings.upscale
@@ -4734,6 +4735,7 @@ class DesktopController(
             (snapshot["webtoon_width_percent"] as? SourcePreferenceValue.Integer)?.value
                 ?.coerceIn(MIN_WEBTOON_WIDTH_PERCENT, MAX_WEBTOON_WIDTH_PERCENT),
             liveSeek = (snapshot["reader_live_seek"] as? SourcePreferenceValue.Toggle)?.value ?: true,
+            smartZoom = (snapshot["reader_smart_zoom"] as? SourcePreferenceValue.Toggle)?.value ?: false,
             hideMenuBlur = (snapshot["reader_hide_menu_blur"] as? SourcePreferenceValue.Toggle)?.value ?: false,
             panBeforePageTurn = (snapshot["reader_pan_before_turn"] as? SourcePreferenceValue.Toggle)?.value ?: true,
         ).also { session.upscale = it.upscale; session.cropPages = it.cropActive }

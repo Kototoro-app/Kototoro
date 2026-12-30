@@ -1356,6 +1356,7 @@ fun ComposeScenePagedReader(
                             lastUpPosition = event.changes.firstOrNull { it.id == down.id }?.position
                                 ?: event.changes.firstOrNull()?.position
                         }
+                        if (event.changes.any { it.isConsumed }) ignoreGesture = true
                         if (waitingForTurnInterrupt) {
                             val activeChange = event.changes.firstOrNull { it.pressed }
                             val primaryDistance = activeChange?.let { change ->

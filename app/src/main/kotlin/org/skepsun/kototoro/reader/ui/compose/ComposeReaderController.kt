@@ -64,6 +64,7 @@ internal class ComposeReaderController(
     private val errorHost: ReaderErrorHost,
     private val chromeCallbacks: ComposeReaderChromeCallbacks,
     initialEInkModeEnabled: Boolean,
+    private val smartZoomModel: SmartZoomModel? = null,
     private val chaptersPanelContent: @Composable (
         Int,
         ReaderChapterPanelUiState,
@@ -261,6 +262,7 @@ internal class ComposeReaderController(
                     animationsEnabled = !chromeState.eInkModeEnabled,
                     isDoublePage = isDoublePage,
                     layoutGeneration = readerLayoutGeneration,
+                    smartZoomModel = smartZoomModel,
                     pageOverlay = {
                         systemStatus?.let {
                             ReaderPageInfoBar(

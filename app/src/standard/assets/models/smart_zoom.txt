@@ -1,0 +1,29 @@
+smart_zoom.onnx
+
+A small network that finds speech balloons and lettering for the reader's smart zoom. It was trained from scratch for
+Kototoro (211,938 parameters) and works offline. The file holds only the network and its weights, no pictures.
+
+Trained with
+- Manga109-s, v2026 release (https://huggingface.co/datasets/hal-utokyo/Manga109-s): pages and text boxes.
+  This model was trained using the Manga109-s dataset.
+  Aizawa et al., "Building a Manga Dataset 'Manga109' with Annotations for Multimedia Applications", IEEE MultiMedia 2020.
+  Matsui et al., "Sketch-based Manga Retrieval using Manga109 Dataset", Multimedia Tools and Applications 2017.
+  Baek et al., "Manga109-v2026: Revisiting Manga109 Annotations for Modern Manga Understanding", 2026.
+- COO: Comic Onomatopoeia Dataset (https://github.com/ku21fan/COO-Comic-Onomatopoeia), as included in Manga109-s.
+  Baek et al., "COO: Comic Onomatopoeia Dataset for Recognizing Arbitrary or Truncated Texts", ECCV 2022.
+- MangaSegmentation (https://huggingface.co/datasets/MS92/MangaSegmentation): balloons. Copyrighted by Minshan Xie.
+  Minshan Xie, Jian Lin, Hanyuan Liu, Chengze Li, and Tien-Tsin Wong, "Advancing Manga Analysis: Comprehensive
+  Segmentation Annotations for the Manga109 Dataset", CVPR 2025.
+  Read from Manga109 Segmentation v3 (https://huggingface.co/datasets/mayocream/manga109-segmentation).
+- Pepper&Carrot comics and artworks by David Revoy (https://www.peppercarrot.com), CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/): colour pages in five languages, translated by the Pepper&Carrot
+  translators credited on each episode, and pictures without lettering.
+- manga-layout by mayocream (https://huggingface.co/datasets/mayocream/manga-layout), `western` subset: the labels of the
+  English, Japanese and Chinese Pepper&Carrot pages, the artworks and the Golden Age pages, CC BY 4.0, turned into boxes.
+- Exciting Comics #6, #18, #44 and #59: public domain, scans from archive.org.
+- Balloons drawn by our own script with SIL Open Font License fonts and Kototoro's interface texts.
+- Screentones, checks, stripes and other plain patterns drawn by our own script, so that they are not taken for lettering.
+
+The detector comic-text-and-bubble-detector by ogkalu (https://huggingface.co/ogkalu/comic-text-and-bubble-detector,
+Apache-2.0) split joined balloons, marked the other Pepper&Carrot pages and checked the pictures that earlier versions
+of this network had mistaken for lettering. Nothing from its weights is in this file.
