@@ -45,7 +45,8 @@ enum ReaderDownloads {
         }
         return FileManager.default.fileExists(atPath: dir.appendingPathComponent(manifest).path)
     }
-    static func pages(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter) async throws -> [IosSourcePage] {
+    static func pages(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,
+                      readerRequest: Bool = false) async throws -> [IosSourcePage] {
         let dir = try directory(content: content, chapter: chapter)
         do {
             if let manifest = try await ReaderDownloadStore.shared.read(in: dir) {
@@ -65,6 +66,7 @@ enum ReaderDownloads {
             try Task.checkCancellation()
             await ReaderDownloadStore.shared.invalidate(dir)
         }
+        if readerRequest { return try await runtime.readerPages(chapter: chapter) }
         return try await runtime.pages(chapter: chapter)
     }
     static func loadedPage(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter,

@@ -84,6 +84,12 @@ struct SettingsView: View {
                     SettingsEntry("自动推荐追踪关联", symbol: "sparkles")
                 }
                 .accessibilityIdentifier("settings.tracking.suggestions")
+                if let scores = SourcesModel.shared.scores {
+                    NavigationLink { SourceScoreSettings(scores: scores) } label: {
+                        SettingsEntry("来源质量评分", symbol: "chart.bar.fill")
+                    }
+                    .accessibilityIdentifier("settings.sourceScores")
+                }
                 if communityEnabled, library.library != nil {
                     Button { showingCommunityIdentity = true } label: {
                         SettingsEntry("社区身份", symbol: "person.fill")
@@ -405,5 +411,125 @@ private struct TrackerTitleLanguagePicker: View {
         }
         .accessibilityHint(Text("没有对应译名时显示站点默认标题。"))
         .accessibilityIdentifier("settings.trackerTitleLanguage")
+    }
+}
+
+private struct SourceScoreSettings: View {
+    let scores: IosSourceScores
+    @State private var download = false
+    @State private var adult = false
+    @State private var upload = false
+    @State private var region = ""
+    @State private var busy = false
+    @State private var confirmUpload = false
+    @State private var confirmDisable = false
+    @State private var confirmClear = false
+    @State private var preview = ""
+    @State private var showPreview = false
+    @State private var failed = false
+    @State private var checked: Date?
+    @State private var sent: Date?
+    @State private var pending = false
+    @State private var syncFailed = false
+
+    private func reload() {
+        download = scores.download
+        adult = scores.adult
+        upload = scores.upload
+        region = scores.region
+        pending = scores.remaining > 0
+        checked = scores.checkedAt > 0 ? Date(timeIntervalSince1970: Double(scores.checkedAt) / 1000) : nil
+        sent = scores.lastUpload > 0 ? Date(timeIntervalSince1970: Double(scores.lastUpload) / 1000) : nil
+        syncFailed = scores.fetchFailed || scores.uploadFailed
+    }
+
+    private func perform(_ action: @escaping () async throws -> KotlinBoolean) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { failed = !(try await action()).boolValue } catch { failed = true }
+            reload()
+        }
+    }
+
+    private func configure(use: Bool? = nil, includeAdult: Bool? = nil, area: String? = nil) {
+        perform {
+            try await scores.configure(download: use ?? download, adult: includeAdult ?? adult, region: area ?? region)
+        }
+    }
+
+    private func changeUpload(_ enabled: Bool, withdraw: Bool = false) {
+        perform { try await scores.changeUpload(enabled: enabled, withdraw: withdraw) }
+    }
+
+    private func regionName(_ id: String) -> String {
+        if id == "GLOBAL" { return String(localized: "全球") }
+        if id == "OTHER" { return String(localized: "其他") }
+        let codes = ["SOUTH_ASIA": "034", "AFRICA": "002", "EU": "150",
+                     "NA": "003", "LATAM": "419"]
+        if id == "MENA" { return String(localized: "中东和北非") }
+        if id == "APAC" { return String(localized: "亚太地区") }
+        return Locale.current.localizedString(forRegionCode: codes[id] ?? id) ?? id
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("使用公开来源评分", isOn: Binding(get: { download }, set: { configure(use: $0) }))
+                    .accessibilityIdentifier("scores.download")
+                Toggle("包含成人来源", isOn: Binding(get: { adult }, set: { configure(includeAdult: $0) }))
+                Picker("地区", selection: Binding(get: { region }, set: { configure(area: $0) })) {
+                    ForEach(scores.regions, id: \.self) { id in Text(regionName(id)).tag(id) }
+                }
+                if download, let checked { LabeledContent("上次检查", value: checked.formatted()) }
+            } footer: {
+                Text("关闭后移除公开评分，仅使用本机统计排序。")
+            }
+            Section {
+                Toggle("自愿上传来源统计", isOn: Binding(get: { upload }, set: {
+                    if $0 { confirmUpload = true } else { confirmDisable = true }
+                })).disabled(pending)
+                    .accessibilityIdentifier("scores.upload")
+                if pending { Text("正在撤回最近的上传") }
+                if upload, let sent { LabeledContent("上次上传", value: sent.formatted()) }
+                Button("查看待上传数据") {
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        guard let body = try? await scores.preview() else { failed = true; return }
+                        preview = body.isEmpty ? String(localized: "暂无待上传数据") : body
+                        showPreview = true
+                    }
+                }
+                if syncFailed { Text("同步失败，将自动重试").foregroundStyle(.secondary) }
+            }
+            Button("清除本机来源统计", role: .destructive) { confirmClear = true }
+        }
+        .disabled(busy)
+        .navigationTitle("来源质量评分")
+        .task(id: SourcesModel.shared.scoreRevision) { reload() }
+        .alert("上传匿名来源统计？", isPresented: $confirmUpload) {
+            Button("同意并开启") { changeUpload(true) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("从下一个 UTC 日起上传公开来源标识、类型、地区、成人标记、操作成功与失败次数及延迟。每日使用不同的匿名标识，不含书名、搜索词和阅读记录。原始统计最多保留 7 天。")
+        }
+        .confirmationDialog("关闭上传", isPresented: $confirmDisable, titleVisibility: .visible) {
+            Button("关闭并撤回最近 7 天") { changeUpload(false, withdraw: true) }
+            Button("仅关闭并删除本机上传密钥", role: .destructive) { changeUpload(false) }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("清除本机来源统计？", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("清除", role: .destructive) { perform { try await scores.clearStatistics() } }
+            Button("取消", role: .cancel) {}
+        }
+        .alert("操作失败，请稍后重试", isPresented: $failed) { Button("好") {} }
+        .sheet(isPresented: $showPreview) {
+            NavigationStack {
+                ScrollView { Text(verbatim: preview).textSelection(.enabled).padding() }
+                    .navigationTitle("查看待上传数据")
+                    .toolbar { Button("完成") { showPreview = false } }
+            }
+        }
     }
 }

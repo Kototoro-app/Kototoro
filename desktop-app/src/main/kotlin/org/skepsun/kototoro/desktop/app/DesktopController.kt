@@ -1668,6 +1668,20 @@ class DesktopController(
         mutableState.update { it.copy(filterDialogOpen = false) }
     }
 
+    private suspend fun <T> userSourceRequest(
+        source: String? = null,
+        adultWork: Boolean = false,
+        block: suspend () -> T,
+    ): T {
+        val current = state.value
+        if (current.readerIncognito) return block()
+        if (source != null && current.sourceSettings.incognitoForNsfw != DesktopTriState.DISABLED) {
+            val listing = current.sources.firstOrNull { it.source.name == source }
+            if (adultWork || listing == null || listing.isNsfwSource(current.sourceNsfwOverrides)) return block()
+        }
+        return withContext(org.skepsun.kototoro.sourcescore.domain.ProbeOrigin.User) { block() }
+    }
+
     private suspend fun browseOnIo(offset: Int, query: String, order: String? = state.value.browseOrder,
         changes: List<SourceFilterChange> = state.value.appliedFilters,
         tags: Set<org.skepsun.kototoro.core.source.SourceTag> = state.value.browseTags, append: Boolean = false) {
@@ -1683,7 +1697,9 @@ class DesktopController(
                 ?: (offsets.last() + (previous.browsePageSize.takeIf { it > 0 } ?: previous.items.size))
         } else offset
         val items = session.library.resolveStoredContents(
-            session.sources.getList(source.source.name, requestOffset, order, filter),
+            userSourceRequest(source.source.name) {
+                session.sources.getList(source.source.name, requestOffset, order, filter)
+            },
         )
         val batch = browseRows(emptyList(), items)
         // A source that ignores the offset would repeat the batch it already sent; appending those rows would
@@ -1943,7 +1959,9 @@ class DesktopController(
         now: Long,
         suppressRecoveredLegacyCollisions: Boolean = false,
     ): SourceContent =
-        session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH).also { fetched ->
+        userSourceRequest(content.source.name, content.isNsfw) {
+            session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH)
+        }.also { fetched ->
             session.library.save(fetched, suppressRecoveredLegacyCollisions = suppressRecoveredLegacyCollisions)
             synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now, version) }
         }
@@ -2242,7 +2260,7 @@ class DesktopController(
         val query = if (search.kind == SearchKind.ADVANCED) search.advanced.title.ifBlank { search.advanced.query } else search.query
         val retrying = only != null
         val pool = if (disabled) current.sources.filter { it.source.name in current.disabledSources } else current.enabledSources
-        val targets = if (!search.isActive) emptyList() else pool.filter {
+        val targets = if (!search.isActive) emptyList() else session.scores.host.recommended(pool) { it.source }.filter {
             (only == null || it.source.name in only) && search.filter.accepts(it) &&
                 !(settings.hidesNsfw(DesktopNsfwTarget.SOURCES) && it.isNsfwSource(current.sourceNsfwOverrides))
         }
@@ -2290,8 +2308,10 @@ class DesktopController(
                 capabilities.tags.firstOrNull { it.title.equals(title, ignoreCase = true) }
             }
             val found = session.library.resolveStoredContents(
-                session.sources.getList(listing.source.name, 0, null, SourceFilter(query = plan.query,
-                    author = plan.author, tags = resolve(plan.tags), tagsExclude = resolve(plan.tagsExclude))),
+                userSourceRequest(listing.source.name) {
+                    session.sources.getList(listing.source.name, 0, null, SourceFilter(query = plan.query,
+                        author = plan.author, tags = resolve(plan.tags), tagsExclude = resolve(plan.tagsExclude)))
+                },
             )
             SearchOutcome(SearchRules.sortByRelevance(
                 found.filterNot { work -> work.tags.any { blacklist.containsTagTitle(it.title) } }
@@ -2803,7 +2823,7 @@ class DesktopController(
         val restoredId = progress?.let { recoverHistoryChapterId(false, it.chapterId, it.parentChapterId,
             it.percent, chapters.map { c -> c.id }) ?: it.chapterId }
         val selected = chapter ?: chapters.firstOrNull { it.id == restoredId } ?: firstChapterOfBranch(chapters)
-        val (blocks, images) = loadNovelBlocks(content, selected)
+        val (blocks, images) = userSourceRequest { loadNovelBlocks(content, selected) }
         val scopeValues = listOf(content.title, content.source.name)
         val bookRules = session.replaceRules.forBook(content.title, content.source.name)
         val chapterTitles = DesktopNovelTextRules.titles(chapters.map { it.title.orEmpty() },
@@ -2851,7 +2871,7 @@ class DesktopController(
         val progress = session.library.progress(content.id)
         val selected = chapter ?: chapters.firstOrNull { it.id == progress?.chapterId } ?: firstChapterOfBranch(chapters)
         val next = SourceChapterNavigation.adjacent(chapters, selected.id, true)?.url
-        val response = session.sources.getPages(selected, next)
+        val response = userSourceRequest { session.sources.getPages(selected, next) }
         val owned = linkedMapOf<String, String>()
         var published = false
         try {
@@ -3099,7 +3119,7 @@ class DesktopController(
      */
     internal fun beginMigration(id: Long) = action {
         val content = requireNotNull(session.library.find(id)) { desktopText("error.workNotFound") }
-        val targets = desktopMigrationSources(state.value.enabledSources, content)
+        val targets = session.scores.host.recommended(desktopMigrationSources(state.value.enabledSources, content)) { it.source }
         require(targets.isNotEmpty()) { desktopText("library.migrateNoSources") }
         mutableState.update {
             it.copy(migration = DesktopMigrationState(contentId = content.id, title = content.title,
@@ -3138,7 +3158,9 @@ class DesktopController(
         val content = requireNotNull(session.library.find(migration.contentId)) { desktopText("error.workNotFound") }
         mutableState.update { it.copy(migration = migration.copy(searching = true, searched = false)) }
         val items = session.library.resolveStoredContents(
-            session.sources.getList(target, 0, null, SourceFilter(query = migration.query.takeIf { it.isNotBlank() })),
+            userSourceRequest(target) {
+                session.sources.getList(target, 0, null, SourceFilter(query = migration.query.takeIf { it.isNotBlank() }))
+            },
         )
         val candidates = desktopMigrationCandidates(items, target, content)
         mutableState.update { current ->
@@ -4252,7 +4274,7 @@ class DesktopController(
             skippedChapter = null
             nextChapter?.takeIf { it.first == selected.id }?.second.also { nextChapter = null }
         }
-            ?: session.chapterPages(content.id, selected)
+            ?: userSourceRequest { session.chapterPages(content.id, selected) }
         require(pages.isNotEmpty()) { desktopText("error.noPages") }
         val settings = state.value.readerSettings
         val mode = resolvedReaderMode(settings, content.id, pages)

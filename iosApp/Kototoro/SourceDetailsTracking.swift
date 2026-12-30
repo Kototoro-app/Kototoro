@@ -252,7 +252,7 @@ final class SourceDetailsEntry: ObservableObject {
             sources.isEnabled($0) && $0.mediaKind == kind && (showAdult || !$0.isAdult)
         }
         let ordered = sources.ordered(enabled)
-        return Array((ordered.filter(sources.isPinned) + ordered.filter { !sources.isPinned($0) })
+        return Array(sources.recommended(ordered)
             .prefix(TrackingSourceMatcher.sourceLimit))
     }
 

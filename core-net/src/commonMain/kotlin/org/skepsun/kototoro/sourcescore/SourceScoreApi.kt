@@ -22,6 +22,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
+const val SOURCE_SCORE_BASE_URL = "https://129-225-148-40.sslip.io"
+
 sealed interface SourceScoreResponse {
 
     /** A snapshot of a supported schema, as text; core-domain's `SourceScoreSnapshot` reads it. */
@@ -94,7 +96,7 @@ sealed interface SourceScoreUploadResponse {
  */
 class SourceScoreApi(
     private val httpClient: HttpClient,
-    private val baseUrl: String,
+    private val baseUrl: String = SOURCE_SCORE_BASE_URL,
     private val nowMillis: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
 

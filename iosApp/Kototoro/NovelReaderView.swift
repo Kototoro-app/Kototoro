@@ -469,8 +469,10 @@ final class NovelReaderModel: NSObject, ObservableObject {
 
     /// A downloaded book's chapter whose download is gone reads its part of the book from the source.
     private func onlineText(_ chapter: IosSourceChapter) async throws -> IosChapterText? {
-        guard let book = content.bookOf(chapter: chapter) else { return try await runtime.chapterText(chapter: chapter) }
-        return try await runtime.chapterText(chapter: book)?.section(index: content.bookIndex(chapter: chapter))
+        let book = content.bookOf(chapter: chapter)
+        let text = if incognito { try await runtime.chapterText(chapter: book ?? chapter) }
+            else { try await runtime.readerText(chapter: book ?? chapter) }
+        return book == nil ? text : text?.section(index: content.bookIndex(chapter: chapter))
     }
 
     /// Opens another chapter at its start, or at its end when going back a page from the first one.

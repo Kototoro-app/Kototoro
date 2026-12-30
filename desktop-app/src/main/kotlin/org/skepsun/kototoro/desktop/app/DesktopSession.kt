@@ -209,16 +209,17 @@ class DesktopSession private constructor(
     internal suspend fun importJsonDocument(content: String, locator: String, title: String?) =
         org.skepsun.kototoro.tvbox.TvBoxImport.importDocument(jsonHttp, content, locator, title)
 
+    internal val scores = DesktopSourceScores(this)
     val sources: SourceRuntime = SourceProtocolClient(
         SourceEndpoint(
-            RoutedSourceRuntime(listOf(
+            scores.host.probing(RoutedSourceRuntime(listOf(
                 RoutedSourceRuntime.Route(mihonRuntime::owns, mihonRuntime),
                 RoutedSourceRuntime.Route(aniyomiRuntime::owns, aniyomiRuntime),
                 RoutedSourceRuntime.Route(parsers::owns, parserRuntime),
                 RoutedSourceRuntime.Route(cloudstreamRuntime::owns, cloudstreamRuntime),
                 RoutedSourceRuntime.Route(org.skepsun.kototoro.tvbox.MacCmsSourceRuntime::owns, tvboxRuntime),
                 RoutedSourceRuntime.Route(DesktopLegadoSourceRuntime::owns, legadoRuntime),
-            )),
+            ))) { listingOf(it)?.source },
             sourceDiagnostics::record,
             challengeOf = { null },
             releasePlaybackLease = { releasePlaybackLeases(setOf(it)) },
@@ -938,7 +939,7 @@ class DesktopSession private constructor(
 
     override fun close() {
         var failure: Throwable? = null
-        for (owner in listOfNotNull(favicons, covers, browser, repositories, parsers, cloudstream,
+        for (owner in listOfNotNull(scores, favicons, covers, browser, repositories, parsers, cloudstream,
             playbackResources, aniyomiRuntime, registry, platform, storage)) {
             try { owner.close() } catch (error: Throwable) {
                 if (failure == null) failure = error else failure.addSuppressed(error)

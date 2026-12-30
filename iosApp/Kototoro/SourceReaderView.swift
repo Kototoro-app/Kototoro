@@ -375,7 +375,8 @@ final class SourceReaderModel: ObservableObject {
             if let early {
                 result = early
             } else {
-                result = try await ReaderDownloads.pages(runtime: runtime, content: content, chapter: selected)
+                result = try await ReaderDownloads.pages(runtime: runtime, content: content, chapter: selected,
+                                                         readerRequest: !incognito)
             }
             let saved = try await library?.position(content: content)
             try Task.checkCancellation()

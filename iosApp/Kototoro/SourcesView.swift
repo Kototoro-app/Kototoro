@@ -1,5 +1,6 @@
 import KototoroShared
 import Observation
+import Security
 import SwiftUI
 
 /// Owns the routed source runtime for the app's lifetime: Apple CMS sites run natively, extensions use the JVM.
@@ -25,6 +26,20 @@ final class SourcesModel {
     private(set) var ecosystemKeys: Set<String> = []
     /// Bumped whenever the catalog or the source settings change, for values views derive from both.
     private(set) var revision = 0
+    private(set) var scores: IosSourceScores?
+
+    private(set) var scoreRevision = 0
+
+    private func scoresChanged() {
+        scoreRevision += 1
+        revision += 1
+        searchSettingsRevision += 1
+    }
+
+    func recommended(_ list: [IosSource]) -> [IosSource] {
+        let rest = list.filter { !isPinned($0) }
+        return list.filter(isPinned) + (scores?.recommended(sources: rest) ?? rest)
+    }
     /// Rows look their source up while scrolling; a linear scan bridged every Kotlin name of a large catalog.
     private var byName: [String: IosSource] = [:]
 
@@ -121,14 +136,15 @@ final class SourcesModel {
             lhs.sortKey != rhs.sortKey ? lhs.sortKey < rhs.sortKey : lhs.offset < rhs.offset
         }
         let pinned = matched.filter(\.pinned)
-        let others = matched.filter { !$0.pinned }
+        let unpinned = matched.filter { !$0.pinned }.map(\.facts.source)
+        let others = scores?.recommended(sources: unpinned) ?? unpinned
         let signature = SearchSignature(hiddenKinds: hiddenKinds, selectionMediaKind: selectionMediaKind,
                                         pinnedOnly: pinnedOnly, showAdult: showAdult,
-                                        names: pinned.map(\.facts.name) + others.map(\.facts.name),
+                                        names: pinned.map(\.facts.name) + others.map(\.name),
                                         localPinned: pinnedOnly ? allPinnedNames : [])
         let plan = SearchPlan(key: key, signature: signature,
-                              sources: pinned.map(\.facts.source) + others.map(\.facts.source),
-                              pinned: pinned.map(\.facts.source), others: others.map(\.facts.source),
+                              sources: pinned.map(\.facts.source) + others,
+                              pinned: pinned.map(\.facts.source), others: others,
                               allPinnedNames: allPinnedNames)
         if searchPlanCache.count >= 4 { searchPlanCache.removeAll() }
         searchPlanCache[key] = plan
@@ -208,6 +224,7 @@ final class SourcesModel {
             if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
             return lhs.2 != rhs.2 ? lhs.2 < rhs.2 : lhs.3 < rhs.3
         }.map(\.0)
+        inventory.others = scores?.recommended(sources: inventory.others) ?? inventory.others
         inventoryCache = (key, inventory)
         return inventory
     }
@@ -408,6 +425,10 @@ final class SourcesModel {
                                         imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
                                         lnReaderPlugins: plugins)
         createdRuntime.attachLibrary(library: library)
+        let storage = DeviceScoreStorage { [weak self] in self?.scoresChanged() }
+        let service = IosSourceScores(library: library, storage: storage, zone: TimeZone.current.identifier)
+        createdRuntime.attachScores(service: service)
+        scores = service
         runtime = createdRuntime
         ownedRuntime = createdRuntime
     }
@@ -1181,4 +1202,75 @@ struct SourceRoute: Hashable {
     let source: IosSource
     static func == (lhs: SourceRoute, rhs: SourceRoute) -> Bool { lhs.source.name == rhs.source.name }
     func hash(into hasher: inout Hasher) { hasher.combine(source.name) }
+}
+
+/// Consent, pending withdrawals and snapshots belong only to this installation.
+private final class DeviceScoreStorage: IosScoreStorage {
+    private let onChange: @MainActor () -> Void
+
+    init(onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+
+    func scoresChanged() {
+        Task { @MainActor in onChange() }
+    }
+
+    private let directory = URL.applicationSupportDirectory.appending(path: "SourceScores", directoryHint: .isDirectory)
+    private let lock = NSLock()
+    private var cache = [String: String]()
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "org.skepsun.kototoro.source-score",
+         kSecAttrAccount as String: "upload"]
+    }
+
+    func value(key: String) -> String? {
+        lock.withLock {
+            if let value = cache[key] { return value }
+            let value = try? String(contentsOf: directory.appending(path: key), encoding: .utf8)
+            cache[key] = value
+            return value
+        }
+    }
+
+    func save(key: String, value: String?) -> Bool {
+        lock.withLock {
+            do {
+                var folder = directory
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                var options = URLResourceValues()
+                options.isExcludedFromBackup = true
+                try folder.setResourceValues(options)
+                let path = folder.appending(path: key)
+                if let value {
+                    try Data(value.utf8).write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                } else if FileManager.default.fileExists(atPath: path.path) {
+                    try FileManager.default.removeItem(at: path)
+                }
+                cache[key] = value
+                return true
+            } catch { return false }
+        }
+    }
+
+    func readSecret() -> String? {
+        var attributes = query
+        attributes[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let bytes = result as? Data else { return "" }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    func createSecret() -> String? {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else { return nil }
+        var attributes = query
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        attributes[kSecValueData as String] = Data(bytes)
+        guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { return nil }
+        return readSecret()
+    }
+
+    func removeSecret() { SecItemDelete(query as CFDictionary) }
 }

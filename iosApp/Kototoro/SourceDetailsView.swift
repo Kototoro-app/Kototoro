@@ -182,7 +182,7 @@ final class SourceDetailsModel: ObservableObject {
         defer { if detailsRequest == request { isLoading = false } }
         let identity = ContentMarks.key(content)
         do {
-            let fetchedResult = try await runtime.refreshDetails(content: details ?? content)
+            let fetchedResult = try await runtime.refreshUserDetails(content: details ?? content)
             guard !Task.isCancelled, detailsRequest == request, identity == ContentMarks.key(content) else { return }
             error = nil; challenge = nil
             let result = await settled(fetchedResult)

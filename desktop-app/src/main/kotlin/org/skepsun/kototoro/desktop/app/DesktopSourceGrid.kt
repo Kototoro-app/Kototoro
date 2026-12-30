@@ -44,12 +44,17 @@ import org.skepsun.kototoro.explore.ui.compose.sourceQuickAccessMetrics
 internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
     val settings = state.sourceSettings
-    val sources = remember(state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
-        settings.sorted(state.enabledSources.filter {
+    val scores = controller.session.scores.host
+    val board = scores.state.collectAsState().value.board
+    val sources = remember(board, state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
+        val matches = state.enabledSources.filter {
             (it.displayName.contains(query, true) || it.source.locale.contains(query, true)) &&
                 state.exploreFilter.accepts(it) &&
                 !(settings.hidesNsfw(DesktopNsfwTarget.SOURCES) && it.isNsfwSource(state.sourceNsfwOverrides))
-        })
+        }
+        if (settings.sort == org.skepsun.kototoro.desktop.runtime.DesktopSourceSort.DEFAULT) {
+            scores.recommended(matches) { it.source }
+        } else settings.sorted(matches)
     }
     val groups = remember(sources, settings) { settings.groups(sources) }
     val metrics = sourceQuickAccessMetrics(1.15f)

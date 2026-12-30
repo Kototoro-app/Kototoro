@@ -712,6 +712,22 @@ class IosSources(
             extensions?.let { RoutedSourceRuntime.Route({ true }, it) },
         ),
     )
+    private val scoreSources = AtomicReference<Map<String, IosSource>>(emptyMap())
+    private var scores: IosSourceScores? = null
+    private var foreground: org.skepsun.kototoro.core.source.SourceRuntime = runtime
+
+    fun attachScores(service: IosSourceScores) {
+        scores = service
+        foreground = service.host.probing(runtime) { scoreSources.load()[it]?.ref() }
+    }
+
+    private suspend fun <T> userRequest(adult: Boolean = false, block: suspend () -> T): T {
+        val defaults = platform.Foundation.NSUserDefaults.standardUserDefaults
+        if (defaults.boolForKey("incognito") ||
+            (adult && defaults.stringForKey("incognito_nsfw") != "DISABLED")) return block()
+        return withContext(org.skepsun.kototoro.sourcescore.domain.ProbeOrigin.User) { block() }
+    }
+
     private val descriptors = HashMap<String, SourceDescriptor>()
     private val descriptorsMutex = Mutex()
     private val panels = mutableMapOf<String, IosFilterPanel>()
@@ -763,7 +779,9 @@ class IosSources(
             IosSource(LocalSourceRuntime.NOVEL.name, localized("本地小说"), "", LocalSourceRuntime.NOVEL.contentType, "local"),
             IosSource(LocalSourceRuntime.VIDEO.name, localized("本地视频"), "", LocalSourceRuntime.VIDEO.contentType, "local"),
         )
-        return IosSourceCatalog(imported + video + plugins + external, extensionError)
+        val all = imported + video + plugins + external
+        scoreSources.store(all.associateBy { it.name })
+        return IosSourceCatalog(all, extensionError)
     }
 
     /** True when local import is available in this build. */
@@ -995,7 +1013,10 @@ class IosSources(
                 else selection?.order ?: MacCmsSourceRuntime.ORDER_NEWEST
             else -> selection?.order?.takeIf { it in descriptor.sortOrders }
         }
-        return resolveStored(runtime.getList(sourceName, offset, order, filter)).map(::IosSourceContent)
+        val adult = scoreSources.load()[sourceName]?.isAdult ?: true
+        return resolveStored(userRequest(adult) {
+            foreground.getList(sourceName, offset, order, filter)
+        }).map(::IosSourceContent)
     }
 
     /**
@@ -1027,7 +1048,9 @@ class IosSources(
     suspend fun details(content: IosSourceContent): IosSourceContent {
         val resolved = resolveStored(content.value)
         attachedLibrary.load()?.records?.rekeyLegacyExtensionWork(resolved.id)
-        return IosSourceContent(runtime.getDetails(resolved, SourceDetailsFetchMode.ALLOW_CACHE))
+        return IosSourceContent(userRequest(content.isNsfw) {
+            foreground.getDetails(resolved, SourceDetailsFetchMode.ALLOW_CACHE)
+        })
     }
 
     @Throws(Exception::class)
@@ -1036,6 +1059,25 @@ class IosSources(
         attachedLibrary.load()?.records?.rekeyLegacyExtensionWork(resolved.id)
         return IosSourceContent(runtime.getDetails(resolved, SourceDetailsFetchMode.FORCE_REFRESH))
     }
+
+    @Throws(Exception::class)
+    suspend fun refreshUserDetails(content: IosSourceContent): IosSourceContent {
+        val resolved = resolveStored(content.value)
+        attachedLibrary.load()?.records?.rekeyLegacyExtensionWork(resolved.id)
+        return IosSourceContent(userRequest(content.isNsfw) {
+            foreground.getDetails(resolved, SourceDetailsFetchMode.FORCE_REFRESH)
+        })
+    }
+
+    /** Only explicit reader loads use these. Downloads, prefetches and incognito use the unmarked runtime. */
+    @Throws(Exception::class)
+    suspend fun readerPages(chapter: IosSourceChapter): List<IosSourcePage> =
+        userRequest { foreground.getPages(chapter.value, null) }.map(::IosSourcePage)
+
+    @Throws(Exception::class)
+    suspend fun readerText(chapter: IosSourceChapter): IosChapterText? =
+        userRequest { foreground.getChapterContent(chapter.value, null) }?.let(::IosChapterText)
+
 
     /** Older source hosts do not advertise this capability and continue to receive full-detail requests. */
     internal suspend fun refreshChaptersIfSupported(content: SourceContent): SourceContent? {
@@ -1135,6 +1177,7 @@ class IosSources(
     }
 
     fun close() {
+        scores?.close()
         transport?.close()
     }
 }

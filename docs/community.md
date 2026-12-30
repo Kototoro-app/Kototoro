@@ -6,9 +6,19 @@ Instead of relying on a centralized proprietary server, Kototoro's community run
 
 ---
 
-## Key Principles & Architecture
+## Source scores
 
-- **Zero Dedicated Servers**: Kototoro operates without a proprietary backend server. User identities and interactions exist on open Nostr protocols.
+Open **Settings → Services → Source scores** on Android Standard or desktop, or **Settings → Source scores** on iOS. Android Pure does not include this service.
+
+- **Local statistics** use the last 30 days of searches, work details and reading requests. Incognito reading, prefetches and downloads are excluded.
+- **Use public source scores** downloads a regional snapshot from the [self-hosted source scoring service](https://github.com/Kototoro-app/kototoro-source-score). The app normally checks once every 24 hours. You can change the region suggested by your time zone. With a usable snapshot, the recommended order combines local and public data and weights stability at 80% and popularity at 20%. Turning this off removes the public snapshot and keeps local counts.
+- **Share source availability statistics** is a separate opt-in. Starting with the next UTC day, eligible daily reports include public source IDs, media types, operation counts, latency, region and adult flags. Each day has a different pseudonym. Reports omit titles, URLs, search terms and Nostr identities. You can preview pending data and request withdrawal of the last seven days when turning uploads off.
+
+Both network options default to off. Source scores affect source order only. Work ratings, comments and charts stay on Nostr. Public source scores require no Nostr identity.
+
+## Work community architecture
+
+- The **work community** uses Nostr for identity, ratings and comments.
 - **Fast & Lightweight**: Static snapshots (`manifest.json`, sharded work summaries, leaderboards, and moderation lists) are generated every 6 hours by the `community-indexer` and distributed via CDN. Clients read compact static snapshots instantly and only connect to live Nostr relays for real-time comments and publishing.
 - **Local Privacy**: Your reading history, bookmarks, and favorite lists are never uploaded to any server. Recommendations ("Community picks") are calculated locally by correlating your local reading taste with public work-to-work similarity matrices.
 - **Opt-In & Transparent**: Community features are turned off by default. You control your cryptographic keys, what you rate, whether adult works are included, and whether your sources are named.
@@ -81,7 +91,7 @@ Because events published to Nostr are signed and broadcast to public relays, Kot
 
 ### 1. Work Ratings & Bayesian Scoring
 
-- **Rating a Work**: Open any title's details page and tap **Rate**. Choose a score from 1 to 10 (or 1 to 5 stars with half-star precision).
+- **Rating a Work**: On Android, open a title and tap **Ratings & reviews** next to the favorite button. Choose a score from 1 to 10 (or 1 to 5 stars with half-star precision).
 - **Withdrawing a Rating**: You can withdraw your rating at any time from the rating dialog.
 - **Bayesian Average**: Kototoro aggregates ratings across sources and titles using Bayesian averaging:
   $$\text{Score} = \frac{v \cdot R + m \cdot C}{v + m}$$

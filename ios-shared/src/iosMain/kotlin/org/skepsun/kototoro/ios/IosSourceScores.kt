@@ -1,0 +1,72 @@
+package org.skepsun.kototoro.ios
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
+import io.ktor.client.plugins.HttpTimeout
+import org.skepsun.kototoro.core.library.sourcescore.*
+import org.skepsun.kototoro.core.source.SourceRef
+import org.skepsun.kototoro.sourcescore.SourceScoreApi
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
+
+/** Swift keeps the credential in a WhenUnlockedThisDeviceOnly Keychain slot. */
+interface IosScoreStorage {
+    fun value(key: String): String?
+    fun save(key: String, value: String?): Boolean
+    fun readSecret(): String?
+    fun createSecret(): String?
+    fun removeSecret()
+    fun scoresChanged()
+}
+
+class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: String) {
+    private val client = HttpClient(Darwin) {
+        followRedirects = false
+        engine { configureSession { HTTPShouldSetCookies = false } }
+        install(HttpTimeout) { requestTimeoutMillis = 15_000 }
+    }
+    private val prefs = object : ScorePreferences {
+        override fun read(key: String) = storage.value(key)
+        override fun write(key: String, value: String?) = storage.save(key, value)
+    }
+    internal val host = SourceScoreHost(library.database, SourceScoreApi(client), prefs,
+        ScoreKeyStore(storage::readSecret, storage::createSecret, storage::removeSecret), zone)
+    private val current get() = host.state.value
+
+    init { host.observeChanges(storage::scoresChanged) }
+
+    val download get() = current.settings.download
+    val adult get() = current.settings.adult
+    val upload get() = current.settings.upload
+    val region get() = current.settings.region.name
+    val regions get() = SourceScoreRegion.entries.map { it.name }
+    val remaining get() = current.remaining
+    val checkedAt get() = current.checkedAt
+    val lastUpload get() = current.lastUpload
+    val fetchFailed get() = current.fetchError != null
+    val uploadFailed get() = current.uploadFailed
+
+    fun recommended(sources: List<IosSource>): List<IosSource> = host.recommended(sources) { it.ref() }
+
+    @Throws(Exception::class)
+    suspend fun configure(download: Boolean, adult: Boolean, region: String) = host.configure(download, adult, region)
+
+    @Throws(Exception::class)
+    suspend fun changeUpload(enabled: Boolean, withdraw: Boolean) = host.setUpload(enabled, withdraw)
+
+    @Throws(Exception::class)
+    suspend fun preview(): String? = when (val result = host.preview()) {
+        SourceScoreUploadPreview.Empty -> ""
+        is SourceScoreUploadPreview.TransientError -> null
+        is SourceScoreUploadPreview.Ready -> result.body
+    }
+
+    @Throws(Exception::class)
+    suspend fun clearStatistics() = host.clear()
+
+    internal fun close() {
+        host.close()
+        client.close()
+    }
+}
+
+internal fun IosSource.ref() = SourceRef(name, locale, contentType)
