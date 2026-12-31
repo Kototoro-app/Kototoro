@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -96,6 +97,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.ContentSourceAvailability
 import org.skepsun.kototoro.core.model.getTitle
 import org.skepsun.kototoro.core.model.isLocal
@@ -136,7 +138,6 @@ import org.skepsun.kototoro.explore.ui.PureLocalUpdateItem
 import org.skepsun.kototoro.explore.ui.model.ContentSourceItem
 import org.skepsun.kototoro.list.ui.compose.PureScallopedBadgeShape
 import org.skepsun.kototoro.list.ui.model.ContentListModel
-import org.skepsun.kototoro.list.ui.model.EmptyHint
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.list.ui.model.secondaryTitleText
@@ -305,12 +306,10 @@ internal fun PureBrowseHomeRoute(
 
     val sources = remember(sourceModels) {
         sourceModels.filterIsInstance<ContentSourceItem>()
+            .filterNot { it.source.mangaSource.unwrap().isLocal }
     }
     val isSourcesLoading = remember(sourceModels, sources) {
         sources.isEmpty() && sourceModels.any { it is LoadingState }
-    }
-    val sourcesEmptyHint = remember(sourceModels) {
-        sourceModels.filterIsInstance<EmptyHint>().firstOrNull()
     }
     val sourceInfoById = remember(sources) {
         sources.associate { it.id to it.source }
@@ -625,7 +624,6 @@ internal fun PureBrowseHomeRoute(
                         pureBrowseSourceShortcutsSection(
                             sources = sources,
                             isLoading = isSourcesLoading,
-                            emptyHint = sourcesEmptyHint,
                             isExpanded = isSourcesExpanded,
                             maxRows = exploreSourceRows,
                             selectedSourceIds = selectedSourceIds,
@@ -637,7 +635,7 @@ internal fun PureBrowseHomeRoute(
                                     isWideScreen = isWideScreen,
                                     maxRows = exploreSourceRows,
                                 )
-                                if (sources.size > compactCapacity || isSourcesExpanded) {
+                                if (sources.size + 1 > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
                                     appRouter.openManageSources()
@@ -646,6 +644,7 @@ internal fun PureBrowseHomeRoute(
                             onManageSources = appRouter::openManageSources,
                             onImportLocal = appRouter::showImportDialog,
                             onRestoreBackup = launchBackupRestore,
+                            onOpenLocalManga = { onOpenSourceList(LocalMangaSource) },
                             onSourceClick = handleSourceClick,
                             onSourceLongClick = handleSourceLongClick,
                         )
@@ -797,7 +796,6 @@ internal fun PureBrowseHomeRoute(
                         pureBrowseSourceShortcutsSection(
                             sources = sources,
                             isLoading = isSourcesLoading,
-                            emptyHint = sourcesEmptyHint,
                             isExpanded = isSourcesExpanded,
                             maxRows = exploreSourceRows,
                             selectedSourceIds = selectedSourceIds,
@@ -809,7 +807,7 @@ internal fun PureBrowseHomeRoute(
                                     isWideScreen = isWideScreen,
                                     maxRows = exploreSourceRows,
                                 )
-                                if (sources.size > compactCapacity || isSourcesExpanded) {
+                                if (sources.size + 1 > compactCapacity || isSourcesExpanded) {
                                     isSourcesExpanded = !isSourcesExpanded
                                 } else {
                                     appRouter.openManageSources()
@@ -818,6 +816,7 @@ internal fun PureBrowseHomeRoute(
                             onManageSources = appRouter::openManageSources,
                             onImportLocal = appRouter::showImportDialog,
                             onRestoreBackup = launchBackupRestore,
+                            onOpenLocalManga = { onOpenSourceList(LocalMangaSource) },
                             onSourceClick = handleSourceClick,
                             onSourceLongClick = handleSourceLongClick,
                         )
@@ -1681,6 +1680,7 @@ private fun PureHeroScorePill(score: String) {
 
 internal sealed interface PureQuickSourceGridSlot<out T> {
     data class Source<T>(val item: T) : PureQuickSourceGridSlot<T>
+    data object LocalManga : PureQuickSourceGridSlot<Nothing>
     data object AllSources : PureQuickSourceGridSlot<Nothing>
     data object Collapse : PureQuickSourceGridSlot<Nothing>
     data object Empty : PureQuickSourceGridSlot<Nothing>
@@ -1713,25 +1713,30 @@ internal fun <T> buildPureQuickSourceGridRows(
     isWideScreen: Boolean,
     isExpanded: Boolean,
     maxRows: Int = AppSettings.EXPLORE_SOURCE_ROWS_DEFAULT,
+    includeLocalManga: Boolean = false,
 ): List<List<PureQuickSourceGridSlot<T>>> {
-    if (sources.isEmpty()) return emptyList()
+    if (sources.isEmpty() && !includeLocalManga) return emptyList()
     val columns = pureQuickSourceGridColumns(isWideScreen)
     val isUnlimited = maxRows == AppSettings.EXPLORE_SOURCE_ROWS_ALL || maxRows <= 0
     val compactCapacity = pureQuickSourceCompactCapacity(isWideScreen, maxRows)
 
+    val localCount = if (includeLocalManga) 1 else 0
     val slots = buildList<PureQuickSourceGridSlot<T>> {
-        if (isUnlimited) {
-            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
-        } else if (isExpanded) {
-            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
-            add(PureQuickSourceGridSlot.Collapse)
-        } else if (sources.size > compactCapacity) {
-            sources.take(compactCapacity - 1).forEach { add(PureQuickSourceGridSlot.Source(it)) }
-            add(PureQuickSourceGridSlot.AllSources)
-        } else {
-            sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
-            if (sources.size < compactCapacity) {
+        if (includeLocalManga) add(PureQuickSourceGridSlot.LocalManga)
+        if (sources.isNotEmpty()) {
+            if (isUnlimited) {
+                sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+            } else if (isExpanded) {
+                sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+                add(PureQuickSourceGridSlot.Collapse)
+            } else if (sources.size + localCount > compactCapacity) {
+                sources.take(compactCapacity - localCount - 1).forEach { add(PureQuickSourceGridSlot.Source(it)) }
                 add(PureQuickSourceGridSlot.AllSources)
+            } else {
+                sources.forEach { add(PureQuickSourceGridSlot.Source(it)) }
+                if (sources.size + localCount < compactCapacity) {
+                    add(PureQuickSourceGridSlot.AllSources)
+                }
             }
         }
         val remainder = size % columns
@@ -1748,7 +1753,6 @@ internal fun <T> buildPureQuickSourceGridRows(
 private fun LazyListScope.pureBrowseSourceShortcutsSection(
     sources: List<ContentSourceItem>,
     isLoading: Boolean,
-    emptyHint: EmptyHint?,
     isExpanded: Boolean,
     maxRows: Int,
     selectedSourceIds: Set<Long>,
@@ -1759,28 +1763,17 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
     onManageSources: () -> Unit,
     onImportLocal: () -> Unit,
     onRestoreBackup: () -> Unit,
+    onOpenLocalManga: () -> Unit,
     onSourceClick: (ContentSourceItem) -> Unit,
     onSourceLongClick: (ContentSourceItem) -> Unit,
 ) {
-    if (isLoading) return
-    if (sources.isEmpty()) {
-        item(key = "pure_browse_empty_sources", contentType = "pure_browse_empty_sources") {
-            PureBrowseEmptyOnboardingCard(
-                onAddSourceRepo = onManageSources,
-                onImportLocal = onImportLocal,
-                onRestoreBackup = onRestoreBackup,
-                modifier = Modifier.padding(start = startPadding, end = endPadding),
-            )
-        }
-        return
-    }
-
     val orderedSources = sources.sortedByDescending { it.source.isPinned }
     val gridRows = buildPureQuickSourceGridRows(
         sources = orderedSources,
         isWideScreen = isWideScreen,
         isExpanded = isExpanded,
         maxRows = maxRows,
+        includeLocalManga = true,
     )
 
     item(key = "pure_browse_source_shortcuts", contentType = "pure_browse_source_shortcuts") {
@@ -1898,6 +1891,44 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
                                     }
                                 }
 
+                                PureQuickSourceGridSlot.LocalManga -> {
+                                    // This built-in entry is navigation only. It is not selectable,
+                                    // pinnable or part of the extension/online source inventory.
+                                    Surface(
+                                        onClick = onOpenLocalManga,
+                                        enabled = selectedSourceIds.isEmpty(),
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        border = BorderStroke(
+                                            width = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                        ),
+                                        modifier = Modifier.weight(1f).height(36.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_storage),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.local_manga_storage),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+
                                 PureQuickSourceGridSlot.AllSources,
                                 PureQuickSourceGridSlot.Collapse,
                                 -> {
@@ -1950,6 +1981,16 @@ private fun LazyListScope.pureBrowseSourceShortcutsSection(
                     }
                 }
             }
+        }
+    }
+    if (!isLoading && sources.isEmpty()) {
+        item(key = "pure_browse_empty_sources", contentType = "pure_browse_empty_sources") {
+            PureBrowseEmptyOnboardingCard(
+                onAddSourceRepo = onManageSources,
+                onImportLocal = onImportLocal,
+                onRestoreBackup = onRestoreBackup,
+                modifier = Modifier.padding(start = startPadding, end = endPadding),
+            )
         }
     }
 }

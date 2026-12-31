@@ -548,6 +548,30 @@ private fun MainShellTopLevelEntryContent(
         is org.skepsun.kototoro.main.ui.navigation3.ContentListNavKey -> {
             val pendingFilter = remember(key.sourceName) { PendingContentListNavigation.consumeFilter() }
             val pendingSortOrder = remember(key.sourceName) { PendingContentListNavigation.consumeSortOrder() }
+            if (LocalUiEditionPolicy.current.isPureEdition &&
+                key.sourceName == org.skepsun.kototoro.core.model.LocalMangaSource.name
+            ) {
+                RouteLiquidGlassBackdrop(ownerKey = "content_list:${key.sourceName}", active = true) {
+                    val viewModel = hiltViewModel<org.skepsun.kototoro.local.ui.LocalListViewModel>(
+                        key = "content_list:${key.sourceName}:local",
+                    )
+                    LaunchedEffect(viewModel, pendingFilter, pendingSortOrder) {
+                        pendingSortOrder?.let(viewModel.filterCoordinator::setSortOrder)
+                        pendingFilter?.let(viewModel.filterCoordinator::setAdjusted)
+                    }
+                    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
+                        AppSearchContentListRoute(
+                            appRouter = appRouter,
+                            onBackClick = { mainNavState.pop() },
+                            onOpenDetails = { content, sharedElementKey ->
+                                navigateToDetailsWithContent(content, sharedElementKey)
+                            },
+                            viewModel = viewModel,
+                        )
+                    }
+                }
+                return
+            }
             // Navigation 3 entries do not map route data into SavedStateHandle; hand the source
             // name over explicitly before the list ViewModels are created.
             val pendingSource = remember(key.sourceName) {

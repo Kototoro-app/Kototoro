@@ -209,6 +209,13 @@ internal fun SearchInputRow(
     }
 }
 
+/** Local storage is a built-in source, not an extension with source settings. */
+internal data class LocalLibraryTopActions(
+    val onImport: () -> Unit,
+    val onDirectories: () -> Unit,
+    val onDownloads: () -> Unit,
+)
+
 @Composable
 internal fun SourceListTopActionsRow(
     sourceTitle: String,
@@ -229,6 +236,7 @@ internal fun SourceListTopActionsRow(
     onListModeChange: (ListMode) -> Unit,
     onGridSizeChange: (Int) -> Unit,
     onShowDisplayOptionsSheet: () -> Unit,
+    localActions: LocalLibraryTopActions? = null,
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val controlSize = tokens.topBarButtonSize
@@ -254,14 +262,24 @@ internal fun SourceListTopActionsRow(
                 label = stringResource(R.string.search),
                 onClick = onSearchClick,
             ),
-            TopBarActionItem(
-                key = "random",
-                icon = painterResource(R.drawable.ic_dice),
-                label = stringResource(R.string.random),
-                onClick = onRandomClick,
-                enabled = !isRandomLoading,
-                minWidth = 420.dp,
-            ),
+            if (localActions == null) {
+                TopBarActionItem(
+                    key = "random",
+                    icon = painterResource(R.drawable.ic_dice),
+                    label = stringResource(R.string.random),
+                    onClick = onRandomClick,
+                    enabled = !isRandomLoading,
+                    minWidth = 420.dp,
+                )
+            } else {
+                TopBarActionItem(
+                    key = "import",
+                    icon = painterResource(R.drawable.ic_import),
+                    label = stringResource(R.string._import),
+                    onClick = localActions.onImport,
+                    minWidth = 420.dp,
+                )
+            },
             TopBarActionItem(
                 key = "display",
                 icon = painterResource(listMode.iconRes()),
@@ -270,14 +288,33 @@ internal fun SourceListTopActionsRow(
                 minWidth = 476.dp,
                 dividerBefore = true,
             ),
-            TopBarActionItem(
-                key = "settings",
-                icon = painterResource(R.drawable.ic_settings),
-                label = stringResource(R.string.settings),
-                onClick = onSettingsClick,
-                minWidth = 532.dp,
-            ),
+            if (localActions == null) {
+                TopBarActionItem(
+                    key = "settings",
+                    icon = painterResource(R.drawable.ic_settings),
+                    label = stringResource(R.string.settings),
+                    onClick = onSettingsClick,
+                    minWidth = 532.dp,
+                )
+            } else {
+                TopBarActionItem(
+                    key = "directories",
+                    icon = painterResource(R.drawable.ic_folder_file),
+                    label = stringResource(R.string.directories),
+                    onClick = localActions.onDirectories,
+                    minWidth = 532.dp,
+                )
+            },
         ) + listOfNotNull(
+            localActions?.let {
+                TopBarActionItem(
+                    key = "downloads",
+                    icon = painterResource(R.drawable.ic_download),
+                    label = stringResource(R.string.local_download_manager),
+                    onClick = it.onDownloads,
+                    overflowOnly = true,
+                )
+            },
             TopBarActionItem(
                 key = "reset",
                 icon = rememberVectorPainter(Icons.Default.Clear),

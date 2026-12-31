@@ -164,6 +164,7 @@ import org.skepsun.kototoro.list.ui.model.ErrorState
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.space.domain.SpaceId
+import org.skepsun.kototoro.local.ui.LocalListViewModel
 import org.skepsun.kototoro.remotelist.ui.RemoteListViewModel
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
@@ -375,7 +376,13 @@ fun AppSearchContentListRoute(
     val filterSnapshot by viewModel.filterCoordinator.observe()
         .collectAsStateWithLifecycle(viewModel.filterCoordinator.snapshot())
     val listMode by viewModel.listMode.collectAsStateWithLifecycle(ListMode.GRID)
-    val resolvedSourceTitle = rememberResolvedSourceTitle(viewModel.source)
+    val localLibraryViewModel = viewModel as? LocalListViewModel
+    val displaySection = if (localLibraryViewModel == null) ListDisplaySection.SEARCH else ListDisplaySection.LOCAL
+    val resolvedSourceTitle = if (localLibraryViewModel == null) {
+        rememberResolvedSourceTitle(viewModel.source)
+    } else {
+        stringResource(R.string.local_manga_storage)
+    }
     val source = viewModel.source
     val sortOrderProperty by viewModel.filterCoordinator.sortOrder.collectAsStateWithLifecycle()
     val tagsProperty by viewModel.filterCoordinator.tags.collectAsStateWithLifecycle()
@@ -393,8 +400,8 @@ fun AppSearchContentListRoute(
     val configuration = LocalConfiguration.current
     val settings = remember(context.applicationContext) { AppSettings(context.applicationContext) }
     val gridSize = settings.observeAsState(
-        *AppSettings.gridSizeKeysOf(ListDisplaySection.SEARCH).toTypedArray(),
-    ) { gridSizeOf(ListDisplaySection.SEARCH) }.value
+        *AppSettings.gridSizeKeysOf(displaySection).toTypedArray(),
+    ) { gridSizeOf(displaySection) }.value
     val gridScale = gridSize / 100f
     val tabletUiMode by settings.observeAsState(AppSettings.KEY_TABLET_UI_MODE) { tabletUiMode }
     val tabletListPreviewMode by settings.observeAsState(AppSettings.KEY_TABLET_LIST_PREVIEW_MODE) {
@@ -507,7 +514,25 @@ fun AppSearchContentListRoute(
     val selectedItems by lazy(LazyThreadSafetyMode.NONE) {
         contentListItems.asSequence().filter { it.id in selectedItemsIds }.map { it.manga }.toSet()
     }
-    val isAllNonLocal = selectionIsRemote(cards, selectedItemsIds)
+    val isAllNonLocal = localLibraryViewModel == null && selectionIsRemote(cards, selectedItemsIds)
+    var pendingLocalRemove by remember { mutableStateOf<Set<Long>?>(null) }
+    pendingLocalRemove?.let { ids ->
+        AlertDialog(
+            onDismissRequest = { pendingLocalRemove = null },
+            title = { Text(stringResource(R.string.delete_manga)) },
+            text = { Text(stringResource(R.string.text_delete_local_manga_batch)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingLocalRemove = null
+                    localLibraryViewModel?.delete(ids)
+                    clearSelection()
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLocalRemove = null }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
 
     BackHandler(enabled = searchMode) {
         searchMode = false
@@ -820,6 +845,8 @@ fun AppSearchContentListRoute(
             includeContextualActions = false,
             isAllNonLocal = isAllNonLocal,
             isSingleSelection = selectedItemsIds.size == 1,
+            showRemoveOption = localLibraryViewModel != null,
+            removeActionTitleRes = R.string.delete.takeIf { localLibraryViewModel != null },
             onDeselect = { id ->
                 selectionMode = true
                 selectedItemsIds = selectedItemsIds - id
@@ -832,6 +859,7 @@ fun AppSearchContentListRoute(
                 add(SelectionAction.SHARE)
                 add(SelectionAction.FAVOURITE)
                 if (isAllNonLocal) add(SelectionAction.SAVE)
+                if (localLibraryViewModel != null) add(SelectionAction.REMOVE)
             },
             onClearSelection = ::clearSelection,
             onActionClick = { action ->
@@ -841,7 +869,26 @@ fun AppSearchContentListRoute(
                         selectionMode = true
                         selectedItemsIds = cards.keys
                     }
-                    SelectionAction.SHARE -> ShareHelper(context).shareContentLinks(selectedItems)
+                    SelectionAction.SHARE -> {
+                        if (localLibraryViewModel == null) {
+                            ShareHelper(context).shareContentLinks(selectedItems)
+                        } else {
+                            // Same local file sharing path as the existing On device library.
+                            val files = selectedItems.mapNotNull { content ->
+                                val uri = android.net.Uri.parse(content.url)
+                                uri.path?.takeIf { uri.scheme == "file" }?.let { path ->
+                                    java.io.File(path).takeIf { it.isFile }
+                                }
+                            }
+                            if (files.size != selectedItems.size || runCatching {
+                                    ShareHelper(context).shareCbz(files)
+                                }.isFailure
+                            ) {
+                                Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    SelectionAction.REMOVE -> if (localLibraryViewModel != null) pendingLocalRemove = selectedItemsIds.toSet()
                     SelectionAction.FAVOURITE -> appRouter.showSelectionCategories(selectedItems, feedback.takeIf { glass })
                     SelectionAction.SAVE -> if (isAllNonLocal) appRouter.showDownloadDialog(selectedItems)
                     else -> Unit
@@ -923,9 +970,9 @@ fun AppSearchContentListRoute(
                 },
                 onResetFilterClick = viewModel.filterCoordinator::reset,
                 onSettingsClick = { appRouter.openSourceSettings(viewModel.source) },
-                onListModeChange = { settings.setListModeOf(ListDisplaySection.SEARCH, it) },
+                onListModeChange = { settings.setListModeOf(displaySection, it) },
                 onGridSizeChange = { size ->
-                    settings.setGridSizeOf(ListDisplaySection.SEARCH, size.coerceIn(GridSizeRange))
+                    settings.setGridSizeOf(displaySection, size.coerceIn(GridSizeRange))
                 },
                 onClearActiveQuery = {
                     searchQuery = ""
@@ -936,6 +983,14 @@ fun AppSearchContentListRoute(
                 },
                 onToggleTag = { tag, selected -> viewModel.filterCoordinator.toggleTag(tag, selected) },
                 edgeBackdrop = topEdgeBackdrop,
+                displaySection = displaySection,
+                localActions = localLibraryViewModel?.let {
+                    LocalLibraryTopActions(
+                        onImport = appRouter::showImportDialog,
+                        onDirectories = appRouter::openDirectoriesSettings,
+                        onDownloads = appRouter::openDownloads,
+                    )
+                },
             )
         }
     }
@@ -959,7 +1014,7 @@ fun AppSearchContentListRoute(
                         .then(liquidGlassSourceModifier),
                 ) {
                     KototoroContentListScreen(
-                        displaySection = ListDisplaySection.SEARCH,
+                        displaySection = displaySection,
                         items = contentItems,
                         gridScale = gridScale,
                         listMode = listMode,
@@ -1001,7 +1056,13 @@ fun AppSearchContentListRoute(
                         } else null,
                         selectedItemsIds = selectedItemsIds,
                         showInlineSelectionTopBar = false,
-                        onEmptyActionClick = viewModel.filterCoordinator::reset,
+                        onEmptyActionClick = {
+                            if (localLibraryViewModel != null && !viewModel.filterCoordinator.isFilterApplied) {
+                                appRouter.showImportDialog()
+                            } else {
+                                viewModel.filterCoordinator.reset()
+                            }
+                        },
                         onRetry = ::resolveErrorAndRetry,
                         onSecondaryAction = ::openErrorInBrowser,
                         highlightedItemId = panels.previewContentId,

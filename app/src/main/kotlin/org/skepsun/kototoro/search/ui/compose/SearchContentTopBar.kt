@@ -56,6 +56,7 @@ import org.skepsun.kototoro.core.ui.compose.immersiveEdgeBlurRadius
 import org.skepsun.kototoro.core.ui.compose.resolveTopImmersiveAlpha
 import org.skepsun.kototoro.core.ui.glass.rememberGlassPrefsOrFallback
 
+import org.skepsun.kototoro.list.ui.ListDisplaySection
 import org.skepsun.kototoro.list.domain.ListFilterOption
 import org.skepsun.kototoro.list.ui.model.QuickFilter
 import org.skepsun.kototoro.space.domain.SpaceId
@@ -102,6 +103,8 @@ internal fun SearchContentTopBar(
     onJumpToPage: () -> Unit = {},
     edgeBackdrop: Backdrop? = null,
     pinnedRowModifier: Modifier = Modifier,
+    displaySection: ListDisplaySection = ListDisplaySection.SEARCH,
+    localActions: LocalLibraryTopActions? = null,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val topActionsHeightPx = with(density) { topActionsHeight.toPx() }
@@ -189,7 +192,8 @@ internal fun SearchContentTopBar(
                         onSettingsClick = onSettingsClick,
                         onListModeChange = onListModeChange,
                         onGridSizeChange = onGridSizeChange,
-                        onShowDisplayOptionsSheet = { showDisplayOptionsSheet = true }
+                        onShowDisplayOptionsSheet = { showDisplayOptionsSheet = true },
+                        localActions = localActions,
                     )
 
                     if (showDisplayOptionsSheet) {
@@ -203,7 +207,7 @@ internal fun SearchContentTopBar(
                             // The results grid may sit in a split layout beside the
                             // filter panel, so a window-width column estimate lies.
                             supportsGridColumnsHint = false,
-                            section = org.skepsun.kototoro.list.ui.ListDisplaySection.SEARCH,
+                            section = displaySection,
                             onDismissRequest = { showDisplayOptionsSheet = false },
                         )
                     }
