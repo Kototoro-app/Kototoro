@@ -41,6 +41,19 @@ class PureSettingsSearchTest {
     }
 
     @Test
+    fun `continue button opens the editable pure appearance row`() {
+        assumeTrue(EditionProfile.isPure, "The Pure settings page exists in Pure only")
+        val index = SettingsSearchHelper(context).inflatePreferences()
+        val item = index.single { it.key == AppSettings.KEY_MAIN_FAB }
+        item.title shouldBe "string-${R.string.main_screen_fab}"
+        item.breadcrumbs shouldBe listOf("string-${R.string.pure_settings_group_appearance}")
+        item.destination shouldBe SettingsDestination.Root
+        item.searchTarget(requestId = 7) shouldBe SettingsSearchTarget(
+            AppSettings.KEY_MAIN_FAB, 7, "string-${R.string.main_screen_fab}",
+        )
+    }
+
+    @Test
     fun `reading options open the settings page and not the reader settings`() {
         assumeTrue(EditionProfile.isPure, "The Pure settings page exists in Pure only")
         val index = SettingsSearchHelper(context).inflatePreferences()
@@ -97,7 +110,7 @@ class PureSettingsSearchTest {
 
     @Test
     fun `rows lead to pages pure has, in the order of the page`() {
-        PureSettingsRow.entries.size shouldBe 22
+        PureSettingsRow.entries.size shouldBe 23
         PureSettingsRow.entries.forEach {
             PureSettingsPolicy.isDestinationAllowed(it.destination, isPure = true) shouldBe true
         }

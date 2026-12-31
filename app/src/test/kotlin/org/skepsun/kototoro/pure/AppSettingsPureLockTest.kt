@@ -352,6 +352,23 @@ class AppSettingsPureLockTest {
     }
 
     @Test
+    fun `continue button is enabled by default, editable and backup-restorable in pure`() {
+        assumeTrue(EditionProfile.isPure, "Pure settings")
+        val settings = AppSettings(context)
+        settings.isMainFabEnabled shouldBe true
+
+        settings.isMainFabEnabled = false
+        settings.isMainFabEnabled shouldBe false
+        assertSurvivesPureBackup(settings)
+        settings.isMainFabEnabled shouldBe false
+        settings.mainNavItems shouldBe pureMainNavItems
+
+        settings.isMainFabEnabled = true
+        settings.isMainFabEnabled shouldBe true
+        settings.mainNavItems shouldBe pureMainNavItems
+    }
+
+    @Test
     fun `display options and settings page values survive a pure backup round trip`() {
         val settings = AppSettings(context)
         store.clear()

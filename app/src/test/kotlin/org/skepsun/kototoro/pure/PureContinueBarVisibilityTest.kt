@@ -399,6 +399,31 @@ class PureContinueBarVisibilityTest {
     }
 
     @Test
+    fun `dock without continue keeps navigation and detached search in a single row`() {
+        listOf(0f, 0.5f, 1f).forEach { progress ->
+            val geometry = resolvePureBottomChromeDockGeometry(
+                progress = progress,
+                dockWidth = 380f,
+                hasContinueBar = false,
+                expandedNavHeight = 64f,
+                minimizedRowHeight = 56f,
+                searchFabSize = 56f,
+                expandedNavSearchGap = 12f,
+                inlineItemGap = 10f,
+                expandedContinueHeight = 68f,
+                expandedContinueRowGap = 10f,
+            )
+            assertEquals(64f, geometry.totalHeight, 0.001f)
+            assertEquals(0f, geometry.navX, 0.001f)
+            assertEquals(324f, geometry.searchX, 0.001f)
+            assertEquals(56f, geometry.searchSize, 0.001f)
+            assertEquals(32f, geometry.navY + geometry.navHeight / 2f, 0.001f)
+            assertEquals(32f, geometry.searchY + geometry.searchSize / 2f, 0.001f)
+            assertTrue(geometry.navX + geometry.navWidth < geometry.searchX)
+        }
+    }
+
+    @Test
     fun `dock morph geometry handles both with-resume inline row and no-resume two-circle minimize`() {
         val dockWidth = 380f
         val expandedNavH = 64f
