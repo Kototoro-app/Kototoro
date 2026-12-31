@@ -181,6 +181,52 @@ class LNReaderCompatTest {
         """,
     )
 
+    /** A missing Madara synopsis container must not promote a descended query to the whole document. */
+    @Test
+    fun emptySynopsisFallbackDoesNotReadPageMetadata() = assertScript(
+        expected = "A young traveller discovers a new world.|A young traveller discovers a new world.|",
+        script = """
+            const cheerio = require('cheerio');
+            function summary(h) {
+                return h('div.summary__content').text().trim()
+                    || h('#tab-manga-about').text().trim()
+                    || h('.post-content_item h5:contains("Summary")').next().find('span')
+                        .map(function(i, el) { return h(el).text(); }).get().join('\n\n').trim()
+                    || h('.post-content_item h5:contains("Summary")').next().find('p')
+                        .map(function(i, el) { return h(el).text(); }).get().join('\n\n').trim()
+                    || h('.manga-summary p').map(function(i, el) { return h(el).text(); }).get().join('\n\n').trim()
+                    || h('.manga-excerpt p').map(function(i, el) { return h(el).text(); }).get().join('\n\n').trim()
+                    || h('.nhv-novel-synopsis p').map(function(i, el) { return h(el).text(); }).get().join('\n\n').trim();
+            }
+            const noise = '<nav><span>Sign in</span><span>Sign up</span></nav>'
+                + '<div class="post-content_item"><h5>Status</h5><span>Completed</span></div>'
+                + '<span>165 Users bookmarked This</span><span>Read First</span><span>Read Last</span>'
+                + '<span class="chapter-release-date">May 22, 2026</span><span>error: ×</span>';
+            const synopsis = 'A young traveller discovers a new world.';
+            return [
+                summary(cheerio.load(noise + '<div class="manga-excerpt"><p>' + synopsis + '</p></div>')),
+                summary(cheerio.load(noise + '<div class="summary__content"><p>' + synopsis + '</p></div>')),
+                summary(cheerio.load(noise)),
+            ].join('|');
+        """,
+    )
+
+    @Test
+    fun findNeverLeavesEmptySelectionScope() = assertScript(
+        expected = "0|0|0|0|inside|2",
+        script = """
+            const h = require('cheerio').load('<span>outside</span><div id="scope"><span>inside</span></div>');
+            return [
+                h('.missing').find('span').length,
+                h('#scope').find('.missing').find('span').length,
+                h('#scope').eq(42).find('span').length,
+                h('#scope').filter('.missing').find('span').length,
+                h('#scope').find('span').text(),
+                h.root().find('span').length,
+            ].join('|');
+        """,
+    )
+
     @Test
     fun promiseAllStartsBothRequestsBeforeEitherResponseCompletes() = runBlockingTest {
         val first = CompletableDeferred<Unit>()

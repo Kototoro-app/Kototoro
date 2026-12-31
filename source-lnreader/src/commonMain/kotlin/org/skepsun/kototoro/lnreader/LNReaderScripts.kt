@@ -703,15 +703,14 @@ internal object LNReaderScripts {
 								return this;
 							},
 							find: function(subSelector) {
-								if (result.items && result.items.length > 0) {
-									let items = [];
-									result.items.forEach(function(item) {
-										const r = parseQuery(parseInt(item.id), subSelector || '');
-										if (r.items) items = items.concat(r.items);
-									});
-									return selectionFromItems(items);
-								}
-								return createSelection(parentId, parseQuery(parentId, subSelector || ''));
+								// A missing selector stays empty. Searching parentId here would search the
+								// whole document after a failed traversal (e.g. a novel synopsis fallback).
+								let items = [];
+								(result.items || []).forEach(function(item) {
+									const r = parseQuery(parseInt(item.id), subSelector || '');
+									if (r.items) items = items.concat(r.items);
+								});
+								return selectionFromItems(items);
 							},
 							is: function(sel) {
 								if (!result.items || result.items.length === 0) return false;
