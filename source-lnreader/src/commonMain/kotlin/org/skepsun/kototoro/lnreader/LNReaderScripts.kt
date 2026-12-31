@@ -1,8 +1,9 @@
 package org.skepsun.kototoro.lnreader
 
 /**
- * The JavaScript environment LNReader plugins expect, shared by every engine: the same polyfills, `require` modules,
- * cheerio front end and fetch wrapper Android's `LNReaderEngine`/`LNReaderFetchBridge` inject, copied verbatim.
+ * The JavaScript environment LNReader plugins expect, shared by every engine: platform polyfills, explicit
+ * `require` module bindings, the Cheerio bridge and native fetch wrapper. Pinned pure JavaScript dependencies
+ * are loaded separately from [LNReaderUpstreamLibraries].
  * Differences from Android: the native fetch is promise-based on every engine (`__nativeFetch` below, settled by the
  * host) and `fetchProto` uses it instead of a blocking call.
  */
@@ -324,10 +325,13 @@ internal object LNReaderScripts {
     """.trimIndent()
 
     fun moduleStubs(): String = """
-			// Match LNReader's public package shape without a native DOM-handle bridge.
-			globalThis.cheerio = { load: globalThis.__lnBundledCheerio.load };
-			globalThis.htmlparser2 = ${getHtmlParser2Library()};
+			globalThis.__cheerioIdCounter = 0;
+			globalThis.__cheerioQueue = [];
+			globalThis.__cheerioResults = {};
 			
+			globalThis.cheerio = ${getNativeCheerioBridge()};
+			
+
 			// publicUrl via the plugin's own resolveUrl(path, isNovel), when it declares one.
 			globalThis.__lnPublicUrl = function(plugin, path, isNovel) {
 				try {
@@ -361,7 +365,7 @@ internal object LNReaderScripts {
 			};
 			globalThis.__libs_novelStatus = ${getNovelStatusLibrary()};
 			globalThis.__libs_filterInputs = ${getFilterInputsLibrary()};
-			globalThis.__libs_dayjs = ${getDayjsLibrary()};
+
 			globalThis.__libs_aes = ${getAesLibrary()};
 			globalThis.__libs_pluginError = ${getPluginErrorLibrary()};
 			globalThis.__libs_storage = (function() {
@@ -395,21 +399,38 @@ internal object LNReaderScripts {
 				return { storage: storage, localStorage: web, sessionStorage: web };
 			})();
 			
+			// LNReader's @libs/fetch applies request defaults to absent/plain-record headers.
+			// An explicit Headers instance is authoritative; the platform supplies its configured User-Agent.
+			// The transport owns connection management and content encoding, and this is not a browser fetch.
+			function lnLibraryFetchInit(options) {
+				var init = Object.assign({}, options || {});
+				var provided = init.headers;
+				if (typeof globalThis.Headers === 'function' && provided instanceof globalThis.Headers) return init;
+				var headers = Object.assign({}, provided || {});
+				var keys = Object.keys(headers).map(function(key) { return key.toLowerCase(); });
+				var defaults = { 'Accept': '*/*', 'Accept-Language': '*', 'Cache-Control': 'max-age=0' };
+				Object.keys(defaults).forEach(function(key) {
+					if (keys.indexOf(key.toLowerCase()) === -1) headers[key] = defaults[key];
+				});
+				init.headers = headers;
+				return init;
+			}
+
 			// Module stubs for LNReader plugin imports
 			if (typeof globalThis.require === 'undefined') {
 				globalThis.require = function(name) {
 					console.log('REQUIRE:', name);
 					if (name === '@libs/fetch') return {
-						fetchApi: function(url, options) { return globalThis.fetch(url, options); },
+						fetchApi: function(url, options) { return globalThis.fetch(url, lnLibraryFetchInit(options)); },
 						// Mirrors LNReader: '' on any failure / non-2xx, optional charset for legacy sites.
 						fetchText: function(url, options, encoding) {
-							var init = Object.assign({}, options || {});
+							var init = lnLibraryFetchInit(options);
 							if (encoding) init.__responseCharset = encoding;
 							return globalThis.fetch(url, init).then(function(res) {
 								return res.ok ? res.text() : '';
 							}).catch(function() { return ''; });
 						},
-						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
+						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, lnLibraryFetchInit(options)); },
 						// The page rendered in a hidden web view, where the platform has one; otherwise absent, so plugins
 						// take the fallback they keep for apps without it (`typeof fetchViaWebview !== 'function'`).
 						fetchViaWebview: typeof globalThis.__lnWebviewFetch === 'function' ? globalThis.__lnWebviewFetch : undefined,
@@ -436,38 +457,20 @@ internal object LNReaderScripts {
 							return false;
 						}
 					};
-					if (name === 'urlencode') return {
-						encode: function(str) { return encodeURIComponent(String(str)); },
-						decode: function(str) { try { return decodeURIComponent(String(str)); } catch (e) { return String(str); } }
-					};
+					if (name === 'urlencode') return globalThis.__lnBundledLibraries.urlEncoding;
 					if (name === '@libs/utils') return {
 						utf8ToBytes: function(str) { return new TextEncoder().encode(String(str)); },
 						bytesToUtf8: function(bytes) { return new TextDecoder().decode(bytes); }
 					};
 					if (name === '@libs/pluginError') return globalThis.__libs_pluginError;
 
-					if (name === 'htmlparser2') return globalThis.htmlparser2;
+					if (name === 'htmlparser2') return globalThis.__lnBundledLibraries.htmlparser2;
 					if (name === 'cheerio') return globalThis.cheerio;
-					if (name === 'dayjs') return globalThis.__libs_dayjs;
+					if (name === 'dayjs') return globalThis.__lnBundledLibraries.dayjs;
 					
-					// Return a dummy proxy that absorbs any property access without throwing
-					return new Proxy(function() {}, {
-						get: function(target, prop) {
-							if (prop === Symbol.toPrimitive) return () => '';
-							if (prop === 'then') return undefined; // Prevent infinite promise resolving loops 
-							if (prop === 'toJSON') return undefined; // Prevent infinite recursion during JSON.stringify
-							console.log('PROXY GET:', name, prop ? String(prop) : 'unknown');
-							return new Proxy(function() {}, this);
-						},
-						apply: function(target, thisArg, argumentsList) {
-							console.log('PROXY CALL:', name);
-							return new Proxy(function() {}, this);
-						},
-						construct: function(target, args) {
-							console.log('PROXY CONSTRUCT:', name);
-							return new Proxy(function() {}, this);
-						}
-					});
+					// Upstream's package map returns undefined when a module is not provided. Optional
+					// feature probes can check for absence; using it still raises a real JavaScript error.
+					return undefined;
 				};
 			}
 			// CommonJS module support
@@ -486,120 +489,539 @@ internal object LNReaderScripts {
 			}
     """.trimIndent()
 
-    fun getHtmlParser2Library(): String = """
-			(function() {
-				const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
-				const namedEntities = {
-					amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ensp: '\u2002', emsp: '\u2003',
-					thinsp: '\u2009', shy: '\u00ad', ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019',
-					sbquo: '\u201a', ldquo: '\u201c', rdquo: '\u201d', bdquo: '\u201e', hellip: '\u2026', middot: '\u00b7',
-					bull: '\u2022', laquo: '\u00ab', raquo: '\u00bb', copy: '\u00a9', reg: '\u00ae', trade: '\u2122',
-					deg: '\u00b0', times: '\u00d7', eacute: '\u00e9'
-				};
-				function decodeEntities(value) {
-					return value.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, function(entity, body) {
-						if (body.charAt(0) !== '#') {
-							return Object.prototype.hasOwnProperty.call(namedEntities, body) ? namedEntities[body] : entity;
-						}
-						const isHex = body.charAt(1) === 'x' || body.charAt(1) === 'X';
-						const code = parseInt(body.substring(isHex ? 2 : 1), isHex ? 16 : 10);
-						return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-					});
-				}
-				return {
-					Parser: function(handlers, options) {
-						const self = this;
-						// Comments and declarations come first so their content is never reported as text.
-						const tokenRegex = /<!--[\s\S]*?(?:-->|(?![\s\S]))|<[!?][^>]*>|<(\/?)([a-zA-Z][\w:-]*)((?:[^>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*)>/g;
-						let buffer = '';
-						let position = 0;
-						let rawTag = null;
-						let paused = false;
-						let ended = false;
-						let finished = false;
+    fun getNativeCheerioBridge(): String = """
+			{
+				load: function(html) {
+					const docIdStr = globalThis.__nativeCheerio('parse', html);
+					const docId = parseInt(docIdStr);
+					
+					// Bumped on every DOM write so that older selections stop answering from their query-time text.
+					let domVersion = 0;
 
-						this.handlers = handlers || {};
-						this.options = options || {};
-						this.isVoidElement = function(tagName) { return voidElements.has(tagName.toLowerCase()); };
-
-						function emitText(text, decode) {
-							if (text && self.handlers.ontext) self.handlers.ontext(decode ? decodeEntities(text) : text);
-						}
-
-						function emitTag(isClosing, tagName, attrsStr) {
-							if (isClosing) {
-								if (self.handlers.onclosetag) self.handlers.onclosetag(tagName);
-								return;
-							}
-							const attrs = {};
-							const attrRegex = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-							let attr;
-							while ((attr = attrRegex.exec(attrsStr)) !== null) {
-								attrs[attr[1].toLowerCase()] = decodeEntities(attr[2] || attr[3] || attr[4] || '');
-							}
-							const isSelfClosing = attrsStr.trim().endsWith('/');
-							if ((tagName === 'script' || tagName === 'style') && !isSelfClosing) rawTag = tagName;
-							if (self.handlers.onopentag) self.handlers.onopentag(tagName, attrs);
-							if ((voidElements.has(tagName) || isSelfClosing) && self.handlers.onclosetag) {
-								self.handlers.onclosetag(tagName);
-							}
-						}
-
-						// Every callback may call pause(), so the flag is checked again before each token.
-						function parse() {
-							while (!paused && position < buffer.length) {
-								if (rawTag) {
-									const closing = new RegExp('</' + rawTag, 'ig');
-									closing.lastIndex = position;
-									const found = closing.exec(buffer);
-									const text = buffer.substring(position, found ? found.index : buffer.length);
-									position = found ? found.index : buffer.length;
-									rawTag = null;
-									emitText(text, false);
-									continue;
-								}
-								tokenRegex.lastIndex = position;
-								const match = tokenRegex.exec(buffer);
-								const textEnd = match ? match.index : buffer.length;
-								if (textEnd > position) {
-									const text = buffer.substring(position, textEnd);
-									position = textEnd;
-									emitText(text, true);
-									continue;
-								}
-								position = tokenRegex.lastIndex;
-								if (match[2]) emitTag(match[1] === '/', match[2].toLowerCase(), match[3]);
-							}
-						}
-
-						function finish() {
-							if (!ended || paused || finished) return;
-							finished = true;
-							if (self.handlers.onend) self.handlers.onend();
-						}
-
-						this.write = function(html) {
-							buffer = buffer.substring(position) + html;
-							position = 0;
-							parse();
-						};
-						this.pause = function() {
-							paused = true;
-						};
-						this.resume = function() {
-							if (!paused) return;
-							paused = false;
-							parse();
-							finish();
-						};
-						this.end = function(html) {
-							if (html) self.write(html);
-							ended = true;
-							finish();
-						};
+					// The single-node selection handed to each/map/filter callbacks.
+					function wrapNode(item) {
+						const wrapper = createSelection(parseInt(item.id), {
+							items: [item], text: item.text, html: item.html, attrs: item.attrs || {}
+						});
+						wrapper.nodeType = item.type === 'text' ? 3 : (item.type === 'comment' ? 8 : 1);
+						return wrapper;
 					}
-				};
-			})()
+
+					function createSelection(parentId, result) {
+						const createdVersion = domVersion;
+						function markMutated() {
+							result._mutated = true;
+							domVersion++;
+						}
+						function parseQuery(targetId, selector) {
+							const resultStr = globalThis.__nativeCheerio('query', targetId, selector || '');
+							let r = {items:[]};
+							try { r = JSON.parse(resultStr); } catch (e) {}
+							return r;
+						}
+						function selectionFromItems(items) {
+							items = items || [];
+							return createSelection(parentId, {
+								items: items,
+								text: items.map(function(item) { return item.text || ''; }).join(' '),
+								html: items.map(function(item) { return item.html || ''; }).join(''),
+								attrs: items[0] ? (items[0].attrs || {}) : {}
+							});
+						}
+
+						const sel = {
+							_parentId: parentId,
+							_result: result,
+							text: function(val) {
+								if (val !== undefined) {
+									if (result.items) {
+										result.items.forEach(function(item) {
+											globalThis.__nativeCheerio('mutate', item.id, 'setText', String(val));
+										});
+									}
+									result.text = String(val);
+									markMutated();
+									return this;
+								}
+								if (result._mutated || createdVersion !== domVersion) {
+									return (result.items || []).map(function(item) {
+										// Text and comment nodes from contents() have no element to query.
+										if (item.type && item.type !== 'tag') return item.data || '';
+										return globalThis.__nativeCheerio('query', item.id, '__text__') || '';
+									}).join('');
+								}
+								if (result.text !== undefined) return result.text;
+								if (result.items && result.items.length > 0) {
+									return result.items.map(function(item) { return item.text || ''; }).join('');
+								}
+								return '';
+							},
+							attr: function(name, val) {
+								if (val !== undefined) {
+									if (result.items) {
+										result.items.forEach(function(item) {
+											globalThis.__nativeCheerio('mutate', item.id, 'setAttr', name, String(val));
+										});
+									}
+									if (result.attrs) result.attrs[name] = String(val);
+									return this;
+								}
+								return (result.attrs && result.attrs[name]) || '';
+							},
+							removeAttr: function(name) {
+								if (result.items) {
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'removeAttr', String(name));
+									});
+								}
+								if (result.attrs) delete result.attrs[name];
+								return this;
+							},
+							val: function(v) {
+								if (v !== undefined) {
+									return this.attr('value', v);
+								}
+								return this.attr('value');
+							},
+							html: function(val) {
+								if (val !== undefined) {
+									if (result.items) {
+										result.items.forEach(function(item) {
+											globalThis.__nativeCheerio('mutate', item.id, 'setHtml', String(val));
+										});
+									}
+									result.html = String(val);
+									markMutated();
+									return this;
+								}
+								if (result.html !== undefined) return result.html;
+								if (result.items && result.items.length > 0) {
+									return result.items.map(function(item) { return item.html || ''; }).join('');
+								}
+								return '';
+							},
+							replaceWith: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = typeof content === 'function' ? '' : String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'replaceWith', valStr);
+									});
+								}
+								return this;
+							},
+							before: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'before', valStr);
+									});
+								}
+								return this;
+							},
+							after: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'after', valStr);
+									});
+								}
+								return this;
+							},
+							append: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'append', valStr);
+									});
+								}
+								return this;
+							},
+							prepend: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'prepend', valStr);
+									});
+								}
+								return this;
+							},
+							empty: function() {
+								if (result.items) {
+									markMutated();
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'empty', '');
+									});
+								}
+								return this;
+							},
+							wrap: function(content) {
+								if (result.items) {
+									markMutated();
+									const valStr = String(content !== undefined ? content : '');
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'wrap', valStr);
+									});
+								}
+								return this;
+							},
+							unwrap: function() {
+								if (result.items) {
+									markMutated();
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'unwrap', '');
+									});
+								}
+								return this;
+							},
+							addClass: function(cls) {
+								if (result.items) {
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'addClass', String(cls));
+									});
+								}
+								return this;
+							},
+							removeClass: function(cls) {
+								if (result.items) {
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'removeClass', String(cls));
+									});
+								}
+								return this;
+							},
+							toggleClass: function(cls) {
+								if (result.items) {
+									result.items.forEach(function(item) {
+										globalThis.__nativeCheerio('mutate', item.id, 'toggleClass', String(cls));
+									});
+								}
+								return this;
+							},
+							find: function(subSelector) {
+								// A missing selector stays empty. Searching parentId here would search the
+								// whole document after a failed traversal (e.g. a novel synopsis fallback).
+								let items = [];
+								(result.items || []).forEach(function(item) {
+									const r = parseQuery(parseInt(item.id), subSelector || '');
+									if (r.items) items = items.concat(r.items);
+								});
+								return selectionFromItems(items);
+							},
+							is: function(sel) {
+								if (!result.items || result.items.length === 0) return false;
+								for (let i = 0; i < result.items.length; i++) {
+									const flag = globalThis.__nativeCheerio('query', result.items[i].id, '__is__:' + sel);
+									if (flag === 'true') return true;
+								}
+								return false;
+							},
+							hasClass: function(name) {
+								const classes = (this.attr('class') || '').split(/\s+/);
+								return classes.indexOf(name) >= 0;
+							},
+							has: function(selector) {
+								if (!result.items) return createSelection(parentId, {items:[]});
+								const filtered = result.items.filter(function(item) {
+									const r = parseQuery(parseInt(item.id), selector || '');
+									return r.items && r.items.length > 0;
+								});
+								return selectionFromItems(filtered);
+							},
+							add: function(other) {
+								let otherItems = [];
+								if (typeof other === 'string') {
+									const r = parseQuery(docId, other);
+									otherItems = r.items || [];
+								} else if (other && other._result && other._result.items) {
+									otherItems = other._result.items;
+								} else if (other && other.items) {
+									otherItems = other.items;
+								}
+								const currentItems = (result.items || []).slice();
+								const existingIds = new Set(currentItems.map(function(it) { return it.id; }));
+								otherItems.forEach(function(it) {
+									if (!existingIds.has(it.id)) {
+										currentItems.push(it);
+									}
+								});
+								return selectionFromItems(currentItems);
+							},
+							prop: function(name) {
+								if (name === 'tagName' || name === 'nodeName') {
+									const item = result.items && result.items[0];
+									return item && item.tagName ? String(item.tagName).toUpperCase() : undefined;
+								}
+								return this.attr(name);
+							},
+							data: function(name) {
+								if (!name) return {};
+								return this.attr('data-' + name);
+							},
+							parent: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__parent__:' + subSel) : '__parent__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							parents: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__parents__:' + subSel) : '__parents__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							next: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__next__:' + subSel) : '__next__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							nextAll: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__nextAll__:' + subSel) : '__nextAll__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							nextUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__nextUntil__:' + (stopSel || '')));
+							},
+							prevUntil: function(stopSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__prevUntil__:' + (stopSel || '')));
+							},
+							toString: function() {
+								if (!result.items) return '';
+								return result.items.map(function(item) {
+									return globalThis.__nativeCheerio('outerHtml', item.id) || '';
+								}).join('');
+							},
+							prev: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__prev__:' + subSel) : '__prev__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							prevAll: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__prevAll__:' + subSel) : '__prevAll__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							siblings: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__siblings__:' + subSel) : '__siblings__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							closest: function(sel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								return createSelection(docId, parseQuery(result.items[0].id, '__closest__:' + (sel || '')));
+							},
+							children: function(subSel) {
+								if (!result.items || result.items.length === 0) return createSelection(parentId, {items:[]});
+								const q = subSel ? ('__children__:' + subSel) : '__children__';
+								return createSelection(docId, parseQuery(result.items[0].id, q));
+							},
+							contents: function() {
+								let items = [];
+								(result.items || []).forEach(function(item) {
+									const nodes = JSON.parse(globalThis.__nativeCheerio('contents', item.id));
+									items = items.concat(nodes.items || []);
+								});
+								return selectionFromItems(items);
+							},
+							remove: function(subSel) {
+								if (result.items) {
+									markMutated();
+									result.items.forEach(function(item) {
+										if (!subSel || globalThis.__nativeCheerio('query', item.id, '__is__:' + subSel) === 'true') {
+											globalThis.__nativeCheerio('mutate', item.id, 'remove', '');
+										}
+									});
+								}
+								return this;
+							},
+							slice: function(start, end) {
+								if (!result.items) return createSelection(parentId, {items:[]});
+								return selectionFromItems(result.items.slice(start, end));
+							},
+							not: function(selector) {
+								if (!result.items) return createSelection(parentId, {items:[]});
+								if (typeof selector !== 'string') return this;
+								const items = result.items.filter(function(item) {
+									const flag = globalThis.__nativeCheerio('query', item.id, '__is__:' + selector);
+									return flag !== 'true';
+								});
+								return selectionFromItems(items);
+							},
+							first: function() {
+								if (!result.items || result.items.length === 0) return this;
+								return selectionFromItems([result.items[0]]);
+							},
+							last: function() {
+								if (!result.items || result.items.length === 0) return this;
+								const lastIdx = result.items.length - 1;
+								return selectionFromItems([result.items[lastIdx]]);
+							},
+							eq: function(index) {
+								if (!result.items) return createSelection(parentId, {items:[]});
+								let idx = index || 0;
+								if (idx < 0) idx = result.items.length + idx;
+								if (!result.items[idx]) return createSelection(parentId, {items:[]});
+								return selectionFromItems([result.items[idx]]);
+							},
+							each: function(callback) {
+								if (result.items) {
+									result.items.forEach(function(item, index) {
+										const itemObj = wrapNode(item);
+										callback.call(itemObj, index, itemObj);
+									});
+								}
+								return this;
+							},
+							filter: function(callback) {
+								if (!result.items) return createSelection(parentId, {items:[]});
+								if (typeof callback === 'function') {
+									const results = [];
+									result.items.forEach(function(item, index) {
+										const itemObj = wrapNode(item);
+										if (callback.call(itemObj, index, itemObj)) {
+											results.push(item);
+										}
+									});
+									return selectionFromItems(results);
+								} else if (typeof callback === 'string') {
+									const sel = callback;
+									const results = result.items.filter(function(item) {
+										return globalThis.__nativeCheerio('query', item.id, '__is__:' + sel) === 'true';
+									});
+									return selectionFromItems(results);
+								}
+								return this;
+							},
+							map: function(callback) {
+								const results = [];
+								if (result.items) {
+									result.items.forEach(function(item, index) {
+										const itemObj = wrapNode(item);
+										const value = callback.call(itemObj, index, itemObj);
+										if (value !== null && value !== undefined) {
+											results.push(value);
+										}
+									});
+								}
+								return { get: function() { return results; }, toArray: function() { return results; } };
+							},
+							get: function(index) {
+								if (!result.items) return null;
+								if (index === undefined) return result.items;
+								let idx = index;
+								if (idx < 0) idx = result.items.length + idx;
+								return result.items[idx] || null;
+							},
+							toArray: function() {
+								return result.items || [];
+							},
+							clone: function() {
+								return selectionFromItems(result.items ? result.items.slice() : []);
+							},
+							length: (result.items ? result.items.length : 0)
+						};
+
+						if (result.items) {
+							for (let i = 0; i < result.items.length; i++) {
+								sel[i] = result.items[i];
+							}
+						}
+
+						if (typeof Proxy !== 'undefined') {
+							return new Proxy(sel, {
+								get: function(target, prop, receiver) {
+									if (prop in target) {
+										return target[prop];
+									}
+									if (typeof prop === 'symbol' || prop === 'inspect' || prop === 'valueOf' || prop === 'toString') {
+										return target[prop];
+									}
+									if (prop === 'then' || prop === 'toJSON') {
+										return undefined;
+									}
+									if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+										return undefined;
+									}
+									return function() {
+										return receiver;
+									};
+								}
+							});
+						}
+
+						return sel;
+					}
+					
+					var ${'$'} = function(selector) {
+						if (typeof selector === 'object' && selector !== null) {
+							if (selector._parentId !== undefined) {
+								return selector;
+							}
+							if (selector.id !== undefined) {
+								return createSelection(docId, {
+									items: [selector],
+									text: selector.text || '',
+									html: selector.html || '',
+									attrs: selector.attrs || {}
+								});
+							}
+							if (Array.isArray(selector)) {
+								return createSelection(docId, {
+									items: selector,
+									text: selector.map(function(s) { return s.text || ''; }).join(' '),
+									html: selector.map(function(s) { return s.html || ''; }).join(''),
+									attrs: selector[0] ? (selector[0].attrs || {}) : {}
+								});
+							}
+						}
+						if (typeof selector === 'string') {
+							const trimmed = selector.trim();
+							if (trimmed.startsWith('<') && trimmed.endsWith('>')) {
+								const fragDocIdStr = globalThis.__nativeCheerio('parse', trimmed);
+								const fragDocId = parseInt(fragDocIdStr);
+								const fragResStr = globalThis.__nativeCheerio('query', fragDocId, '*');
+								let fragRes = {items:[]};
+								try { fragRes = JSON.parse(fragResStr); } catch (e) {}
+								return createSelection(fragDocId, fragRes);
+							}
+						}
+						const resultStr = globalThis.__nativeCheerio('query', docId, selector || '');
+						let result = {items:[]};
+						try {
+							result = JSON.parse(resultStr);
+						} catch (e) {}
+						
+						return createSelection(docId, result);
+					};
+					${'$'}.text = function() {
+						return globalThis.__nativeCheerio('query', docId, '__root_text__') || '';
+					};
+					${'$'}.html = function(node) {
+						if (node && node.id !== undefined) {
+							return globalThis.__nativeCheerio('outerHtml', node.id) || '';
+						}
+						if (Array.isArray(node)) {
+							return node.map(function(item) { return ${'$'}.html(item); }).join('');
+						}
+						if (node && node._result) return ${'$'}.html(node._result.items || []);
+						return globalThis.__nativeCheerio('query', docId, '__root_html__') || '';
+					};
+					${'$'}.root = function() {
+						return createSelection(docId, {
+							items: [{ id: String(docId), text: ${'$'}.text(), html: ${'$'}.html(), attrs: {}, tagName: 'root' }],
+							text: ${'$'}.text(),
+							html: ${'$'}.html(),
+							attrs: {}
+						});
+					};
+					return ${'$'};
+				}
+			}
     """.trimIndent()
 
     fun getNovelStatusLibrary(): String = """
@@ -666,43 +1088,6 @@ internal object LNReaderScripts {
 						};
 					}
 				};
-			})()
-    """.trimIndent()
-
-    fun getDayjsLibrary(): String = """
-			(function() {
-				function createDay(value) {
-					var date = value === undefined || value === null || value === '' ? new Date() : new Date(value);
-					var valid = !isNaN(date.getTime());
-					function api() {}
-					api.subtract = function(amount, unit) {
-						if (!valid) return api;
-						amount = Number(amount || 0);
-						unit = String(unit || '').toLowerCase();
-						if (unit.indexOf('second') === 0) date = new Date(date.getTime() - amount * 1000);
-						else if (unit.indexOf('minute') === 0) date = new Date(date.getTime() - amount * 60 * 1000);
-						else if (unit.indexOf('hour') === 0) date = new Date(date.getTime() - amount * 60 * 60 * 1000);
-						else if (unit.indexOf('day') === 0) date = new Date(date.getTime() - amount * 24 * 60 * 60 * 1000);
-						else if (unit.indexOf('week') === 0) date = new Date(date.getTime() - amount * 7 * 24 * 60 * 60 * 1000);
-						else if (unit.indexOf('month') === 0) date.setMonth(date.getMonth() - amount);
-						else if (unit.indexOf('year') === 0) date.setFullYear(date.getFullYear() - amount);
-						return api;
-					};
-					api.format = function(pattern) {
-						if (!valid) return 'Invalid Date';
-						var yyyy = String(date.getFullYear());
-						var mm = String(date.getMonth() + 1).padStart(2, '0');
-						var dd = String(date.getDate()).padStart(2, '0');
-						if (pattern === 'LL') return yyyy + '-' + mm + '-' + dd;
-						return yyyy + '-' + mm + '-' + dd;
-					};
-					api.toDate = function() { return date; };
-					api.valueOf = function() { return valid ? date.getTime() : NaN; };
-					return api;
-				}
-				createDay.default = createDay;
-				createDay.__esModule = true;
-				return createDay;
 			})()
     """.trimIndent()
 

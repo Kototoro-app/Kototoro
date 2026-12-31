@@ -40,6 +40,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.os.OpenDocumentTreeHelper
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvChipRing
@@ -83,6 +84,7 @@ fun ImportDialog(
     }
     val storageManager = entryPoint.storageManager
     var selectedType by rememberSaveable { mutableStateOf(ImportContentType.AUTO) }
+    val importType = if (EditionProfile.isPure) ImportContentType.MANGA else selectedType
 
     fun showResult(isStarted: Boolean) {
         Toast.makeText(
@@ -97,7 +99,7 @@ fun ImportDialog(
             return
         }
         uris.forEach { uri -> storageManager.takePermissions(uri, isReadOnly = true) }
-        showResult(ImportService.start(context, uris, selectedType.kind))
+        showResult(ImportService.start(context, uris, importType.kind))
         onDismissRequest()
     }
 
@@ -106,7 +108,7 @@ fun ImportDialog(
             return
         }
         storageManager.takePermissions(uri, isReadOnly = true)
-        showResult(ImportService.start(context, uri, mode, selectedType.kind))
+        showResult(ImportService.start(context, uri, mode, importType.kind))
         onDismissRequest()
     }
 
@@ -136,16 +138,18 @@ fun ImportDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                ImportTypeSelector(
-                    selectedType = selectedType,
-                    onSelectedTypeChange = { selectedType = it },
-                )
+                if (!EditionProfile.isPure) {
+                    ImportTypeSelector(
+                        selectedType = selectedType,
+                        onSelectedTypeChange = { selectedType = it },
+                    )
+                }
                 Column {
                     ImportOptionItem(
                         option = ImportOption(R.drawable.ic_folder_file, R.string.link_content_folder,
                             R.string.link_content_folder_summary),
                         onClick = {
-                            val kind = when (selectedType) {
+                            val kind = when (importType) {
                                 ImportContentType.NOVEL -> StorageContentKind.NOVEL
                                 ImportContentType.VIDEO -> StorageContentKind.VIDEO
                                 else -> StorageContentKind.MANGA
@@ -156,7 +160,7 @@ fun ImportDialog(
                         },
                     )
                     ImportOptionItem(
-                        option = selectedType.fileOption(),
+                        option = importType.fileOption(),
                         onClick = {
                             if (!importFileLauncher.tryLaunch(arrayOf("*/*"))) {
                                 Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
@@ -164,7 +168,7 @@ fun ImportDialog(
                         },
                     )
                     ImportOptionItem(
-                        option = selectedType.singleDirectoryOption(),
+                        option = importType.singleDirectoryOption(),
                         onClick = {
                             if (!importSingleDirectoryLauncher.tryLaunch(null)) {
                                 Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
@@ -172,7 +176,7 @@ fun ImportDialog(
                         },
                     )
                     ImportOptionItem(
-                        option = selectedType.multipleDirectoryOption(),
+                        option = importType.multipleDirectoryOption(),
                         onClick = {
                             if (!importMultipleDirectoryLauncher.tryLaunch(null)) {
                                 Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()

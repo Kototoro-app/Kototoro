@@ -17,6 +17,9 @@ import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.util.MultiMutex
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
+import org.skepsun.kototoro.lnreader.LNReaderChapterCatalogueException
+import org.skepsun.kototoro.lnreader.collectLNReaderChapterPages
+import org.skepsun.kototoro.core.source.SourceRateLimitException
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentListFilter
@@ -157,7 +160,11 @@ class LNReaderContentRepository(
             } else {
                 // Browse mode
                 executeInPluginContext { bridge ->
-                    bridge.popularNovels(page, selectedFilters).map { it.toContent() }
+                    bridge.popularNovels(
+                        page,
+                        selectedFilters,
+                        showLatestNovels = (order ?: defaultSortOrder) == SortOrder.NEWEST,
+                    ).map { it.toContent() }
                 }
             }
         } catch (e: CancellationException) {
@@ -190,15 +197,9 @@ class LNReaderContentRepository(
                 runCatching {
                     executeInPluginContext { bridge ->
                         val details = bridge.parseNovel(novelPath)
-                        var finalizedChapters = details.chapters
-                        if (finalizedChapters.isEmpty() && details.totalPages > 0) {
-                            Log.d(TAG, "parseNovel returned 0 chapters but totalPages=${details.totalPages}, fetching via parsePage...")
-                            val allChapters = collectLNReaderChapterPages(details.totalPages, { Log.d(TAG, it) }) { page ->
-                                bridge.parsePage(novelPath, page)
-                            }
-                            Log.d(TAG, "Finished fetching chapters. Total aggregated chapters: ${allChapters.size}")
-                            finalizedChapters = allChapters
-                        }
+                        val finalizedChapters = collectLNReaderChapterPages(
+                            details, { Log.d(TAG, it) }, ::rethrowLNReaderFatal,
+                        ) { page -> bridge.parsePage(novelPath, page) }
 
                         manga.copy(
                             title = details.name.ifBlank { manga.title },
@@ -213,7 +214,7 @@ class LNReaderContentRepository(
                             url = details.path.ifBlank { novelPath },
                             publicUrl = details.publicUrl ?: publicUrlFor(details.path.ifBlank { novelPath }),
                             rating = details.rating ?: manga.rating,
-                            chapters = finalizedChapters.mapIndexed { index, ch ->
+                            chapters = finalizedChapters.map { (index, ch) ->
                                 ContentChapter(
                                     id = (ch.path.hashCode().toLong() and 0x7FFFFFFF) + index,
                                     title = ch.name.ifBlank { ch.chapterNumber?.let { "Chapter $it" } ?: "Chapter ${index + 1}" },
@@ -231,6 +232,8 @@ class LNReaderContentRepository(
                 }.onFailure { error ->
                     // A challenge or cancellation is not a bad path: another path or the cached chapters cannot help.
                     rethrowLNReaderFatal(error)
+                    SourceRateLimitException.find(error)?.let { throw it }
+                    LNReaderChapterCatalogueException.find(error)?.let { throw it }
                     if (error is Exception) {
                         lastError = error
                         Log.w(TAG, "getDetails retry with alternate path failed for ${source.name}: path=$novelPath", error)
@@ -252,6 +255,8 @@ class LNReaderContentRepository(
             throw e
         } catch (e: Exception) {
             lnReaderVerificationOf(e)?.let { throw it }
+            SourceRateLimitException.find(e)?.let { throw it }
+            LNReaderChapterCatalogueException.find(e)?.let { throw it }
             Log.e(TAG, "getDetails failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
         }

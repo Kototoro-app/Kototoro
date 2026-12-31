@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.db.entity.toContent
 import org.skepsun.kototoro.core.model.LocalMangaSource
@@ -99,15 +101,25 @@ class LocalMangaRepository @Inject constructor(
         }
 
     override suspend fun getFilterOptions() = ContentListFilterOptions(
-        availableTags = localContentIndex.getAvailableTags(
-            skipNsfw = settings.isNsfwContentDisabled,
-        ).mapToSet { ContentTag(title = it, key = it, source = source) },
+        availableTags = if (EditionProfile.isPure) {
+            getFilteredAndSortedList(order = null, filter = null)
+                .flatMap { item -> item.manga.tags.map { it.title } }
+                .mapToSet { ContentTag(title = it, key = it, source = source) }
+        } else {
+            localContentIndex.getAvailableTags(
+                skipNsfw = settings.isNsfwContentDisabled,
+            ).mapToSet { ContentTag(title = it, key = it, source = source) }
+        },
         availableContentRating = if (!settings.isNsfwContentDisabled) {
             EnumSet.of(ContentRating.SAFE, ContentRating.ADULT)
         } else {
             emptySet()
         },
-        availableContentTypes = EnumSet.of(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO),
+        availableContentTypes = if (EditionProfile.isPure) {
+            emptySet()
+        } else {
+            EnumSet.of(ContentType.MANGA, ContentType.NOVEL, ContentType.VIDEO)
+        },
     )
 
     override suspend fun getList(offset: Int, order: SortOrder?, filter: ContentListFilter?): List<Content> {
@@ -135,6 +147,9 @@ class LocalMangaRepository @Inject constructor(
     private suspend fun getFilteredAndSortedList(order: SortOrder?, filter: ContentListFilter?): ArrayList<LocalContent> {
         localContentIndex.updateIfRequired()
         val list = getIndexedList()
+        if (EditionProfile.isPure) {
+            list.removeAll { !PureBrowseHomePolicy.isAllowedLocalManga(it.manga) }
+        }
         if (settings.isNsfwContentDisabled) {
             list.removeAll { it.manga.isNsfw() }
         }

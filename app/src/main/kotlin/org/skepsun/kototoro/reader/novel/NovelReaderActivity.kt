@@ -227,6 +227,9 @@ class NovelReaderActivity :
     lateinit var settings: AppSettings
 
     @Inject
+    lateinit var networkState: org.skepsun.kototoro.core.os.NetworkState
+
+    @Inject
     lateinit var chapterTranslationStore: ChapterTranslationStore
 
     @Inject
@@ -452,6 +455,7 @@ class NovelReaderActivity :
 
     private fun currentWorkTitle(): String = if (::manga.isInitialized) manga.title else initialWorkTitle
 
+    private var hasSavedNovelContent = false
     private var chapters: List<ContentChapter> = emptyList()
     private var displayChapters: List<ContentChapter> = emptyList()
     private var replaceRulesEnabled: Boolean = true
@@ -474,6 +478,8 @@ class NovelReaderActivity :
     private var lastContinuousTapSource = ""
     private var isLoadingPrevious = false
     private var isLoadingNext = false
+    private var previousBoundaryJob: Job? = null
+    private var nextBoundaryJob: Job? = null
     private val boundaryPreloadFailedAt = mutableMapOf<Int, Long>()
 
     // Translation state
@@ -803,6 +809,7 @@ class NovelReaderActivity :
     private fun onContentResolved(resolved: ResolvedNovelContent) {
         originalContent = resolved.originalContent
         manga = resolved.manga
+        hasSavedNovelContent = resolved.isLocal
         ambience?.release()
         ambience = NovelAmbienceSession(
             store = ReaderAmbienceStore(applicationContext),
@@ -3078,9 +3085,10 @@ class NovelReaderActivity :
      * 修复：改进章节ID查找逻辑，支持数据库映射的章节ID
      */
     private suspend fun restoreReadingProgress(
-        originalChapters: List<ContentChapter>,
+        history: org.skepsun.kototoro.core.model.ContentHistory?,
         firstChapterByVolume: Map<Long, Long>,
-    ) {
+        catalogueFetched: Boolean,
+    ): Boolean {
         android.util.Log.d("NovelReaderActivity", "=== restoreReadingProgress() ===")
 
         // Get ReaderState from Intent
@@ -3088,8 +3096,6 @@ class NovelReaderActivity :
             org.skepsun.kototoro.core.nav.ReaderIntent.EXTRA_STATE
         )
 
-        // Get history
-        val history = historyRepository.getOne(manga)
         data class RestoreCandidate(
             val source: String,
             val chapterId: Long,
@@ -3124,7 +3130,7 @@ class NovelReaderActivity :
                 )
                 val targetUrl = "#chapter/${mapping.chapterIndex}"
                 targetIndex = chapters.indexOfFirst { chapter ->
-                    chapter.url.contains(targetUrl) &&
+                    org.skepsun.kototoro.local.epub.parseEpubChapterIndex(chapter.url) == mapping.chapterIndex &&
                         (chapter.id == chapterId ||
                             chapter.url.contains("chapter_${mapping.parentChapterId}.epub") ||
                             chapter.url.contains("/${mapping.parentChapterId}/"))
@@ -3135,8 +3141,9 @@ class NovelReaderActivity :
             return targetIndex
         }
 
+        val preferredId = preferredNovelChapterId(state?.chapterId, history?.chapterId)
         val restoreCandidates = buildList {
-            if (state != null && state.chapterId != 0L) {
+            if (state != null && state.chapterId == preferredId) {
                 android.util.Log.d("NovelReaderActivity", "Queued intent restore candidate: ${state.chapterId}")
                 add(
                     RestoreCandidate(
@@ -3146,8 +3153,7 @@ class NovelReaderActivity :
                         scroll = state.scroll,
                     ),
                 )
-            }
-            if (history != null && history.chapterId != 0L && history.chapterId != state?.chapterId) {
+            } else if (history != null && history.chapterId == preferredId) {
                 android.util.Log.d("NovelReaderActivity", "Queued history restore candidate: ${history.chapterId}")
                 add(
                     RestoreCandidate(
@@ -3161,6 +3167,7 @@ class NovelReaderActivity :
         }
 
         var restored = false
+        var canOpen = true
         for (candidate in restoreCandidates) {
             val targetIndex = resolveLocalChapterIndex(candidate.chapterId)
             if (targetIndex >= 0) {
@@ -3184,7 +3191,16 @@ class NovelReaderActivity :
             android.util.Log.w("NovelReaderActivity", "❌ Chapter ID ${preferredCandidate.chapterId} not found in local chapters")
 
             var onlineChapter = originalContent?.chapters?.find { it.id == preferredCandidate.chapterId }
-            if (onlineChapter == null && originalContent != null) {
+            if (onlineChapter == null && !catalogueFetched && originalContent?.isLocal == false &&
+                shouldFetchNovelReaderCatalogue(
+                    requestedId = preferredCandidate.chapterId,
+                    availableChapters = chapters,
+                    originalChapters = originalContent?.chapters.orEmpty(),
+                    hasNetwork = networkState.hasNetwork,
+                    restricted = networkState.isRestricted(),
+                    explicitSelection = preferredCandidate.source == "intent",
+                )
+            ) {
                 runCatchingCancellable {
                     val onlineRepo = mangaRepositoryFactory.create(originalContent!!.source)
                     val details = withContext(Dispatchers.IO) { onlineRepo.getDetails(originalContent!!) }
@@ -3197,18 +3213,28 @@ class NovelReaderActivity :
             if (onlineChapter != null) {
                 android.util.Log.d("NovelReaderActivity", "✅ Found chapter in online source: ${onlineChapter.title}")
                 repository = mangaRepositoryFactory.create(originalContent!!.source)
-                chapters = chapters + onlineChapter
-                currentChapterIndex = chapters.size - 1
-                currentPageIndex = 0
+                val selectedOnlineChapter = onlineChapter
+                val remoteCatalogue = originalContent?.chapters.orEmpty()
+                chapters = if (chapters.none { it.url.startsWith("epub://") || it.url.contains("#chapter/") }) {
+                    mergeNovelReaderChapters(remoteCatalogue, chapters)
+                } else {
+                    // Internal EPUB chapter identities are expanded separately from remote volumes.
+                    chapters + selectedOnlineChapter
+                }
+                currentChapterIndex = chapters.indexOfFirst { it.id == selectedOnlineChapter.id }
+                desiredProgressRatio = novelScrollProgress(preferredCandidate.scroll.toFloat())
+                currentPageIndex = preferredCandidate.page
 
                 showReaderMessage(R.string.novel_loading_online_chapter)
             } else {
-                android.util.Log.w("NovelReaderActivity", "Chapter not found in online source either, falling back to first chapter")
-                currentChapterIndex = 0
+                android.util.Log.w("NovelReaderActivity", "Requested chapter not found in the available catalogue")
+                val fallback = novelChapterFallbackIndex(state?.chapterId, chapters.size)
+                canOpen = fallback != null
+                currentChapterIndex = fallback ?: 0
                 currentPageIndex = 0
-
-                if (state != null && state.chapterId != 0L) {
-                    showReaderMessage(R.string.novel_chapter_not_downloaded, SnackbarDuration.Long)
+                desiredProgressRatio = null
+                if (!canOpen && state?.chapterId != null && state.chapterId != 0L) {
+                    showReaderMessage(R.string.chapter_is_missing, SnackbarDuration.Long)
                 }
             }
         } else if (!restored) {
@@ -3220,7 +3246,7 @@ class NovelReaderActivity :
         val startOffset = intent.getIntExtra(EXTRA_START_OFFSET, -1).takeIf { it >= 0 }
         val endOffset = intent.getIntExtra(EXTRA_END_OFFSET, -1).takeIf { it >= 0 }
         val selectedText = intent.getStringExtra(EXTRA_SELECTED_TEXT)
-        if (startOffset != null && !selectedText.isNullOrBlank()) {
+        if (canOpen && startOffset != null && !selectedText.isNullOrBlank()) {
             val targetChapter = chapters.getOrNull(currentChapterIndex)
             if (targetChapter != null) {
                 val target = org.skepsun.kototoro.reader.novel.compose.NovelMarkingTarget(
@@ -3241,6 +3267,7 @@ class NovelReaderActivity :
         intent.removeExtra(EXTRA_END_OFFSET)
         intent.removeExtra(EXTRA_SELECTED_TEXT)
         intent.removeExtra(org.skepsun.kototoro.core.nav.ReaderIntent.EXTRA_STATE)
+        return canOpen
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -3318,13 +3345,15 @@ class NovelReaderActivity :
                 android.util.Log.d("NovelReaderActivity", "Content chapters null or empty: ${manga.chapters.isNullOrEmpty()}, isLocal: ${manga.isLocal}")
 
                 // For local manga, ALWAYS reload from repository to get fresh chapter list from index
+                var catalogueFetched = false
                 val details = if (manga.isLocal || manga.chapters.isNullOrEmpty()) {
                     android.util.Log.d("NovelReaderActivity", "Loading chapters from repository (local=${manga.isLocal}, empty=${manga.chapters.isNullOrEmpty()})...")
                     val startTime = System.currentTimeMillis()
                     // 核心修复：如果是远程解析器，优先使用带有原始远程 URL 的 originalContent 获取详情，避免 SSL 错误
                     val result = if (repository !is org.skepsun.kototoro.local.novel.LocalNovelRepository && originalContent != null) {
                         android.util.Log.d("NovelReaderActivity", "Using originalContent for remote details fetch: ${originalContent!!.url}")
-                        repository.getDetails(originalContent!!)
+                        catalogueFetched = !originalContent!!.isLocal
+                        repository.getDetails(originalContent!!).also { if (catalogueFetched) originalContent = it }
                     } else {
                         repository.getDetails(manga)
                     }
@@ -3336,36 +3365,22 @@ class NovelReaderActivity :
                     manga
                 }
 
-                // 如果本地启动且 originalContent 还没有目录，尝试拉取远端目录用于占位（历史入口常见）
-                if (manga.isLocal && originalContent?.chapters.isNullOrEmpty() && originalContent != null) {
-                    runCatching {
-                        val onlineRepo = mangaRepositoryFactory.create(originalContent!!.source)
-                        val remoteDetails = onlineRepo.getDetails(originalContent!!)
-                        originalContent = remoteDetails
-                        android.util.Log.d(
-                            "NovelReaderActivity",
-                            "Fetched remote details for originalContent, chapters=${remoteDetails.chapters?.size ?: 0}",
-                        )
-                    }.onFailure {
-                        android.util.Log.w("NovelReaderActivity", "Failed to fetch remote details for originalContent", it)
-                    }
-                }
-
-                // 若当前是本地且有原始远端目录，合并远端目录与本地章节，保留未下载章节的占位
+                // A saved copy can have a REMOTE source and URL after content resolution. In
+                // that case manga.isLocal is false even though its catalogue only has downloaded
+                // chapters. Merge the original remote list before restoring an exact chapter ID.
                 var originalChapters = details.chapters.orEmpty()
-                if (manga.isLocal && originalContent?.chapters != null) {
-                    val remoteChapters = originalContent?.chapters.orEmpty()
-                    val localById = originalChapters.associateBy { it.id }
-                    val merged = remoteChapters.map { localById[it.id] ?: it }.toMutableList()
-                    // 添加仅本地存在的章节（例如本地缓存的特殊章节）
-                    val remoteIds = remoteChapters.map { it.id }.toSet()
-                    originalChapters.filterNot { it.id in remoteIds }.forEach { merged.add(it) }
-                    originalChapters = merged
-                    android.util.Log.d(
-                        "NovelReaderActivity",
-                        "Merged remote chapters (${remoteChapters.size}) with local overrides (${localById.size}), result=${originalChapters.size}",
-                    )
+                val original = originalContent
+                // Combine the cached original catalogue and saved payloads without network I/O;
+                // resolve exact and mapped local chapter IDs before deciding a remote refresh is needed.
+                if (original != null && !original.isLocal && hasSavedNovelContent) {
+                    originalChapters = mergeNovelReaderChapters(original.chapters.orEmpty(), originalChapters)
                 }
+                val explicitChapterId = intent.getParcelableExtraCompat<ReaderState>(
+                    org.skepsun.kototoro.core.nav.ReaderIntent.EXTRA_STATE,
+                )?.chapterId?.takeUnless { it == 0L }
+                // Reading history may repair missing local IDs as a side effect; do not consult
+                // it at all when the caller explicitly selected a different chapter.
+                val history = if (explicitChapterId == null) historyRepository.getOne(manga) else null
                 android.util.Log.d("NovelReaderActivity", "Original chapters count: ${originalChapters.size}")
 
                 // 本地 CBZ/ZIP 或无电子书迹象时直接使用原章节，避免错误展开
@@ -3396,17 +3411,25 @@ class NovelReaderActivity :
 
                 // Restore reading progress (Requirements 7.5, 7.6)
                 // Priority: Intent parameters > History > First chapter
-                restoreReadingProgress(
-                    originalChapters,
+                val canOpen = restoreReadingProgress(
+                    history,
                     downloaded.filter { it.chapterIndex == 0 }.associate { it.parentChapterId to it.internalChapterId },
+                    catalogueFetched,
                 )
                 displayChapters = processChapterTitles(chapters)
 
                 if (chapters.isEmpty()) {
                     showLoading(false)
                     showError(getString(R.string.no_chapters_in_manga))
-                } else {
+                } else if (canOpen) {
                     loadChapter(currentChapterIndex)
+                } else {
+                    // An unavailable explicit selection leaves the library available for a deliberate
+                    // choice. Never render chapter one (or old history) on the user's behalf.
+                    showLoading(false)
+                    setUiVisible(true)
+                    composeReaderViewModel.publishChapterLibrary(displayChapters.ifEmpty { chapters }, currentChapterIndex)
+                    showChaptersSheet()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -3442,6 +3465,11 @@ class NovelReaderActivity :
         )
 
         chapterLoadJob?.cancel()
+        previousBoundaryJob?.cancel()
+        nextBoundaryJob?.cancel()
+        isLoadingPrevious = false
+        isLoadingNext = false
+        val generation = composeReaderViewModel.beginChapterLoad(index)
         chapterLoadJob = lifecycleScope.launch(org.skepsun.kototoro.core.parser.legado.RequestPriority(org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND)) {
             try {
                 // Determine if we need to show the loading spinner
@@ -3526,6 +3554,17 @@ class NovelReaderActivity :
                     return@launch
                 }
                 showError(getString(R.string.novel_load_chapter_failed, e.message ?: ""))
+            } finally {
+                if (composeReaderViewModel.finishUnrenderedChapterLoad(generation)) {
+                    // Keep the last rendered chapter selected if the new load failed.
+                    val rendered = composeReaderViewModel.uiState.value
+                    if (rendered.chapterId != 0L && rendered.chapterIndex in chapters.indices) {
+                        currentChapterIndex = rendered.chapterIndex
+                        currentPageIndex = rendered.position?.page ?: 0
+                    }
+                    desiredProgressRatio = null
+                    showLoading(false)
+                }
             }
         }
     }
@@ -4408,7 +4447,8 @@ class NovelReaderActivity :
     private fun onChapterSelected(index: Int) {
         if (!isContentInitialized) return
         android.util.Log.d("NovelReaderActivity", "onChapterSelected: index=$index, currentChapterIndex=$currentChapterIndex, chapters.size=${chapters.size}")
-        if (index != currentChapterIndex && index in chapters.indices) {
+        if (index in chapters.indices && (index != currentChapterIndex ||
+                composeReaderViewModel.uiState.value.content.isBlank())) {
             composeReaderViewModel.cancelBookmarkRequest()
             val previousState = currentReaderState()
             val selectedChapter = chapters[index]
@@ -4424,6 +4464,7 @@ class NovelReaderActivity :
             }
             currentChapterIndex = index
             currentPageIndex = 0
+            desiredProgressRatio = null
             loadChapter(currentChapterIndex)
         } else {
             android.util.Log.d("NovelReaderActivity", "Chapter selection ignored: index=$index, same as current or out of bounds")
@@ -4537,6 +4578,8 @@ class NovelReaderActivity :
     ): Job? {
         if (!isContentInitialized) return null
         val chapter = chapters.getOrNull(currentChapterIndex) ?: return null
+        val rendered = composeReaderViewModel.uiState.value
+        if (rendered.pendingChapterIndex != null || rendered.chapterId != chapter.id || rendered.content.isBlank()) return null
 
         return lifecycleScope.launch(CoroutineExceptionHandler { _, error ->
             android.util.Log.e("NovelReaderActivity", "History save job failed", error)
@@ -4629,7 +4672,9 @@ class NovelReaderActivity :
 
     private fun currentReaderState(): ReaderState? {
         val chapter = chapters.getOrNull(currentChapterIndex) ?: return null
-        val position = composeReaderViewModel.uiState.value.position
+        val rendered = composeReaderViewModel.uiState.value
+        if (rendered.pendingChapterIndex != null || rendered.chapterId != chapter.id || rendered.content.isBlank()) return null
+        val position = rendered.position
             ?.takeIf { it.chapterId == chapter.id }
             ?: NovelReadingPosition(
                 chapterId = chapter.id,
@@ -4895,9 +4940,11 @@ class NovelReaderActivity :
             return
         }
 
+        val generation = composeReaderViewModel.uiState.value.chapterWindowGeneration
+        if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return
         if (isPrevious) isLoadingPrevious = true else isLoadingNext = true
 
-        lifecycleScope.launch(Dispatchers.IO + org.skepsun.kototoro.core.parser.legado.RequestPriority(org.skepsun.kototoro.core.parser.legado.RequestPriority.BACKGROUND)) {
+        val job = lifecycleScope.launch(Dispatchers.IO + org.skepsun.kototoro.core.parser.legado.RequestPriority(org.skepsun.kototoro.core.parser.legado.RequestPriority.BACKGROUND)) {
             try {
                 // If it's an EPUB chapter, load using EpubLoader
                 if (chapter.url.contains("#chapter/") || chapter.url.startsWith("epub://")) {
@@ -4906,6 +4953,7 @@ class NovelReaderActivity :
                         val loadResult = result.getOrNull() ?: return@launch
                         val processedContent = processEpubChapterText(loadResult.content, chapter)
                         withContext(Dispatchers.Main) {
+                            if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return@withContext
                             val data = NovelChapterData(
                                 chapterIndex = index,
                                 content = processedContent,
@@ -4913,12 +4961,13 @@ class NovelReaderActivity :
                                 chapterPath = loadResult.chapterHref
                             )
                             boundaryPreloadFailedAt.remove(index)
-                            publishComposeBoundary(data)
+                            publishComposeBoundary(data, generation)
                             loadBookStyles(chapter.id, loadResult.epubFile, loadResult.chapterHref)
                             if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                         }
                     } else {
                         withContext(Dispatchers.Main) {
+                            if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return@withContext
                             boundaryPreloadFailedAt[index] = android.os.SystemClock.elapsedRealtime()
                             if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                         }
@@ -4937,9 +4986,10 @@ class NovelReaderActivity :
                         disabledReplaceRuleIds = disabledReplaceRuleIds,
                     )
                     withContext(Dispatchers.Main) {
+                        if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return@withContext
                         val data = NovelChapterData(index, content, null, null)
                         boundaryPreloadFailedAt.remove(index)
-                        publishComposeBoundary(data)
+                        publishComposeBoundary(data, generation)
                         loadOnlineBookStyles(chapter)
                         if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                     }
@@ -4962,9 +5012,10 @@ class NovelReaderActivity :
                 }
 
                 withContext(Dispatchers.Main) {
+                    if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return@withContext
                     val data = NovelChapterData(index, fullText, null, null)
                     boundaryPreloadFailedAt.remove(index)
-                    publishComposeBoundary(data)
+                    publishComposeBoundary(data, generation)
                     loadOnlineBookStyles(chapter)
                     if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                 }
@@ -4972,14 +5023,16 @@ class NovelReaderActivity :
                 throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
+                    if (!composeReaderViewModel.isCurrentChapterWindow(generation)) return@withContext
                     boundaryPreloadFailedAt[index] = android.os.SystemClock.elapsedRealtime()
                     if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
                 }
             }
         }
+        if (isPrevious) previousBoundaryJob = job else nextBoundaryJob = job
     }
 
-    private fun publishComposeBoundary(data: NovelChapterData) {
+    private fun publishComposeBoundary(data: NovelChapterData, generation: Long) {
         val chapter = chapters.getOrNull(data.chapterIndex) ?: return
         val chapterTitle = displayChapterTitle(chapter)
         composeReaderViewModel.publishAdjacentChapter(
@@ -4994,6 +5047,7 @@ class NovelReaderActivity :
                     chapterPath = data.chapterPath,
                 ),
             ),
+            generation = generation,
         )
     }
 
@@ -5023,7 +5077,8 @@ class NovelReaderActivity :
 
     private fun onComposeVisibleChapterChanged(index: Int) {
         if (!isContentInitialized) return
-        if (composeReaderViewModel.uiState.value.bookmarkRequest != null) return
+        val state = composeReaderViewModel.uiState.value
+        if (state.pendingChapterIndex != null || state.bookmarkRequest != null) return
         if (index !in chapters.indices || index == currentChapterIndex) return
         currentChapterIndex = index
         updateNavigationButtons()
@@ -5037,7 +5092,8 @@ class NovelReaderActivity :
 
     private fun onComposeVisibleProgress(chapterIndex: Int, blockIndex: Int, blockCount: Int) {
         if (!isContentInitialized) return
-        if (composeReaderViewModel.uiState.value.bookmarkRequest != null) return
+        val state = composeReaderViewModel.uiState.value
+        if (state.pendingChapterIndex != null || state.bookmarkRequest != null) return
         if (chapterIndex !in chapters.indices || blockCount <= 0) return
         val chapterProgress = ((blockIndex + 0.5f) / blockCount).coerceIn(0f, 1f)
         composeReaderViewModel.publishPosition(

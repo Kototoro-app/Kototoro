@@ -805,7 +805,25 @@ private fun ComposeNovelChapterWindow(
     val statusBarInset = WindowInsets.statusBarsIgnoringVisibility
         .asPaddingValues()
         .calculateTopPadding()
+    // Prepending a previous chapter into a short initial window makes LazyColumn backfill
+    // the viewport with old content, even when the selected chapter was loaded correctly.
+    // Only insert the previous boundary when the reader actually drags in that direction.
+    // The next boundary can still be loaded eagerly.
+    val requestPrevious by rememberUpdatedState(onRequestPreviousChapter)
+    val previousBoundaryScroll = remember(listState, textSelectionActive) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!textSelectionActive && source == NestedScrollSource.UserInput &&
+                    shouldPreloadPreviousNovelChapter(listState.firstVisibleItemIndex, available.y)
+                ) {
+                    requestPrevious()
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val gestureModifier = Modifier.novelReaderGestures(onTap, onLongPress, textSelectionActive)
+        .nestedScroll(previousBoundaryScroll)
     val reportWindowSelection: (NovelTextSelection?) -> Unit = { selection ->
         if (selection == null) {
             onTextSelectionChanged(null)
@@ -1049,27 +1067,32 @@ private fun ComposeNovelChapterWindow(
             }
         }
     }
+    val blockIndicesByKey = remember(blocks) {
+        blocks.mapIndexed { index, item ->
+            val blockKey = when (val block = item.block) {
+                is NovelDocumentBlock.Image -> block.key
+                is NovelDocumentBlock.Text -> block.key
+            }
+            "${item.chapter.chapterIndex}:$blockKey" to index
+        }.toMap()
+    }
     LaunchedEffect(listState, blocks) {
         snapshotFlow {
             val info = listState.layoutInfo
-            Triple(
-                info.visibleItemsInfo.firstOrNull()?.index ?: -1,
-                info.visibleItemsInfo.lastOrNull()?.index ?: -1,
-                info.totalItemsCount,
+            Pair(info.visibleItemsInfo.firstOrNull()?.key, info.visibleItemsInfo.lastOrNull()?.key)
+        }.distinctUntilChanged().collect { (firstKey, lastKey) ->
+            // A prepended chapter changes indices before LazyColumn remeasures. Use its
+            // stable measured keys, not yesterday's index in today's chapter window.
+            val first = blockIndicesByKey[firstKey as? String ?: return@collect] ?: return@collect
+            val last = blockIndicesByKey[lastKey as? String ?: return@collect] ?: return@collect
+            val visibleBlock = blocks[first]
+            onVisibleChapterChanged(visibleBlock.chapter.chapterIndex)
+            onVisibleProgress(
+                visibleBlock.chapter.chapterIndex,
+                visibleBlock.chapterBlockIndex,
+                visibleBlock.chapterBlockCount.coerceAtLeast(1),
             )
-        }.distinctUntilChanged().collect { (first, last, total) ->
-            if (first in blocks.indices) {
-                val visibleChapter = blocks[first].chapter
-                val visibleBlock = blocks[first]
-                onVisibleChapterChanged(visibleChapter.chapterIndex)
-                onVisibleProgress(
-                    visibleChapter.chapterIndex,
-                    visibleBlock.chapterBlockIndex,
-                    visibleBlock.chapterBlockCount.coerceAtLeast(1),
-                )
-            }
-            if (first in 0..2) onRequestPreviousChapter()
-            if (total > 0 && last >= total - 3) onRequestNextChapter()
+            if (last >= blocks.size - 3) onRequestNextChapter()
         }
     }
 }
@@ -1137,7 +1160,11 @@ fun ComposeNovelReaderRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = state.settings
     val selectionPanelPalette = settings?.let { novelReaderPalette(it.themePreset, isSystemInDarkTheme()) }
-    if (renderContent && settings != null && state.content.isNotBlank()) {
+    val windowGeneration = state.chapterWindowGeneration
+    // The generation key resets the pager/list position only on an explicit foreground load.
+    // During ordinary boundary preloading and scrolling the same state survives.
+    if (renderContent && settings != null && state.content.isNotBlank() && state.pendingChapterIndex == null) {
+        key(windowGeneration) {
         if (settings.readingMode == ReadingMode.PAGED) {
             ComposeNovelPagedChapter(
                 state = state,
@@ -1152,8 +1179,8 @@ fun ComposeNovelReaderRoute(
                 onMarkingClick = onMarkingClick,
                 textSelectionActive = state.textSelection != null || state.selectedMarking != null,
                 onBookmark = onBookmark,
-                    onRequestPreviousChapter = onRequestPreviousChapter,
-                    onRequestNextChapter = onRequestNextChapter,
+                    onRequestPreviousChapter = { if (viewModel.isCurrentChapterWindow(windowGeneration)) onRequestPreviousChapter() },
+                    onRequestNextChapter = { if (viewModel.isCurrentChapterWindow(windowGeneration)) onRequestNextChapter() },
                     onPageRequestConsumed = viewModel::consumePageRequest,
                     onBookmarkPositionsChanged = viewModel::publishBookmarkPositions,
                     onBookmarkRequestConsumed = { id, matched ->
@@ -1163,10 +1190,11 @@ fun ComposeNovelReaderRoute(
                     onBindTtsPagesProvider = viewModel::bindTtsPagesProvider,
                     onTtsJumpConsumed = viewModel::consumeTtsJump,
                     onPositionChanged = { chapterId, chapterIndex, page, pageCount, charStart, charEnd, text ->
-                    viewModel.focusContinuousChapter(chapterIndex)
-                    onVisibleChapterChanged(chapterIndex)
-                    viewModel.publishPagedPosition(page, pageCount, charStart, charEnd, text)
-                    onPagedPositionChanged(chapterId, page, pageCount)
+                    if (viewModel.focusVisibleChapter(windowGeneration, chapterIndex)) {
+                        onVisibleChapterChanged(chapterIndex)
+                        viewModel.publishPagedPosition(page, pageCount, charStart, charEnd, text)
+                        onPagedPositionChanged(chapterId, page, pageCount)
+                    }
                 },
                 chapterBreak = chapterBreak,
                 onPageStepOutOfBounds = onPageStepOutOfBounds,
@@ -1248,9 +1276,10 @@ fun ComposeNovelReaderRoute(
                 if (target != null) listState.scrollToItem(target.windowIndex)
                 if (viewModel.consumeBookmarkRequest(request.id)) {
                     windowBlocks.getOrNull(listState.firstVisibleItemIndex)?.let { visible ->
-                        viewModel.focusContinuousChapter(visible.chapter.chapterIndex)
-                        onVisibleChapterChanged(visible.chapter.chapterIndex)
-                        onVisibleProgress(visible.chapter.chapterIndex, visible.chapterBlockIndex, visible.chapterBlockCount)
+                        if (viewModel.focusVisibleChapter(windowGeneration, visible.chapter.chapterIndex)) {
+                            onVisibleChapterChanged(visible.chapter.chapterIndex)
+                            onVisibleProgress(visible.chapter.chapterIndex, visible.chapterBlockIndex, visible.chapterBlockCount)
+                        }
                     }
                     if (target == null) onBookmarkPositionUnavailable()
                 }
@@ -1266,6 +1295,7 @@ fun ComposeNovelReaderRoute(
                             firstVisibleBlock = listState.firstVisibleItemIndex,
                             firstVisibleBlockOffsetPx = listState.firstVisibleItemScrollOffset,
                         )
+                        if (!viewModel.isCurrentChapterWindow(windowGeneration)) return@bindContinuousScrollDispatcher
                         viewModel.publishScrollPosition(position)
                         currentWindowBlocks.getOrNull(position.firstVisibleBlock)?.let { visible ->
                             viewModel.publishBookmarkText(
@@ -1295,7 +1325,9 @@ fun ComposeNovelReaderRoute(
                     }
                 }.filterNotNull().distinctUntilChanged().collect { position ->
                     val now = System.currentTimeMillis()
-                    if (!isAutoScrolling || now - lastPublishTime >= autoScrollPositionPublishIntervalMs) {
+                    if (viewModel.isCurrentChapterWindow(windowGeneration) &&
+                        (!isAutoScrolling || now - lastPublishTime >= autoScrollPositionPublishIntervalMs)
+                    ) {
                         lastPublishTime = now
                         viewModel.publishScrollPosition(position)
                         currentWindowBlocks.getOrNull(position.firstVisibleBlock)?.let { visible ->
@@ -1332,12 +1364,15 @@ fun ComposeNovelReaderRoute(
                     listState = listState,
                     modifier = modifier,
                     onVisibleChapterChanged = {
-                        viewModel.focusContinuousChapter(it)
-                        onVisibleChapterChanged(it)
+                        if (viewModel.focusVisibleChapter(windowGeneration, it)) onVisibleChapterChanged(it)
                     },
-                    onRequestPreviousChapter = onRequestPreviousChapter,
-                    onRequestNextChapter = onRequestNextChapter,
-                        onVisibleProgress = onVisibleProgress,
+                    onRequestPreviousChapter = { if (viewModel.isCurrentChapterWindow(windowGeneration)) onRequestPreviousChapter() },
+                    onRequestNextChapter = { if (viewModel.isCurrentChapterWindow(windowGeneration)) onRequestNextChapter() },
+                    onVisibleProgress = { chapterIndex, blockIndex, blockCount ->
+                        if (viewModel.isCurrentChapterWindow(windowGeneration)) {
+                            onVisibleProgress(chapterIndex, blockIndex, blockCount)
+                        }
+                    },
                     ttsHighlightChapterId = state.ttsHighlightChapterId,
                     ttsHighlightRange = state.ttsHighlightRange,
                     ttsState = state.ttsState,
@@ -1374,6 +1409,7 @@ fun ComposeNovelReaderRoute(
                     modifier = modifier,
                 )
             }
+        }
         }
         }
     }

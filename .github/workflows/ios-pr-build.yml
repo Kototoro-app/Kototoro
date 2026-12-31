@@ -40,6 +40,26 @@ jobs:
       DERIVED_DATA: iosApp/build/DerivedData
     steps:
       - uses: actions/checkout@v5
+        with:
+          # PR checkout is the merge commit; fetch its first parent for scoped LNReader test selection.
+          fetch-depth: 2
+
+      - name: Check whether LNReader contracts are affected
+        id: lnreader
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet HEAD^1 HEAD -- source-lnreader core-source ios-shared gradle build.gradle settings.gradle gradle.properties .github/workflows/ios-pr-build.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            # git diff returns 1 on changes and >1 on errors; never silently skip an unknown diff.
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.
@@ -81,6 +101,31 @@ jobs:
 
       - name: Prepare the Android SDK platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
+
+      # Reuse this workflow's runner and the preinstalled simulator for the native Kotlin test binary.
+      # No extra macOS runner or simulator is created. Don't enable real-site probes.
+      - name: Run deterministic JavaScriptCore contracts
+        if: steps.lnreader.outputs.run == 'true'
+        env:
+          KOTOTORO_SKIP_FOOJAY: 'true'
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available
+          chmod +x gradlew
+          ./gradlew :source-lnreader:iosSimulatorArm64Test --no-daemon --stacktrace
+          # A skipped native target must not masquerade as a passing cross-engine test run.
+          test -n "$(find source-lnreader/build/test-results/iosSimulatorArm64Test -name '*LNReaderUpstreamContractTest*.xml' -print -quit)"
+
+      - name: Upload JavaScriptCore results
+        if: always() && steps.lnreader.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lnreader-jsc-test-results
+          path: |
+            source-lnreader/build/reports/tests/iosSimulatorArm64Test
+            source-lnreader/build/test-results/iosSimulatorArm64Test
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Cache ONNX Runtime
         uses: actions/cache@v5
