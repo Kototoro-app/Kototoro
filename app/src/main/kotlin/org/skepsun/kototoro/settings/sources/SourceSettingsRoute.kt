@@ -158,7 +158,12 @@ fun SourceSettingsRoute(
                     configKeysFlow.value = emptyList()
                     jsSettingsSchemaFlow.value = emptyList()
                     externalPreferenceScreenFlow.value = null
-                    lnreaderSettingsFlow.value = repository.getPluginSettings()
+                    lnreaderSettingsFlow.value = try {
+                        repository.getPluginSettings()
+                    } catch (error: org.skepsun.kototoro.lnreader.LNReaderResourceLimitException) {
+                        Toast.makeText(context, error.message, Toast.LENGTH_LONG).show()
+                        emptyList()
+                    }
                 }
                 else -> {
                     configKeysFlow.value = emptyList()
@@ -329,6 +334,25 @@ private class SourceSettingsRouteController(
 
         buildExternalPreferenceSection(externalPreferenceScreen)?.let(sections::add)
         buildLNReaderSettingsSection(lnreaderSettings)?.let(sections::add)
+        if (repository is LNReaderContentRepository) {
+            sections += SourceSettingsSectionUiState(
+                id = "lnreader_real_cheerio",
+                title = context.getString(R.string.extension_settings),
+                rows = listOf(
+                    SourceSettingsSwitchRowUiState(
+                        id = "lnreader_real_cheerio",
+                        title = context.getString(R.string.lnreader_real_cheerio_title),
+                        summary = context.getString(R.string.lnreader_real_cheerio_summary),
+                        checked = repository.usesRealCheerio(),
+                        onCheckedChange = { enabled ->
+                            runCatching { repository.setUseRealCheerio(enabled) }
+                                .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                            lnreaderRevision.value += 1
+                        },
+                    ),
+                ),
+            )
+        }
 
         if (viewModel.hasCloudstreamPluginSettings) {
             sections += SourceSettingsSectionUiState(

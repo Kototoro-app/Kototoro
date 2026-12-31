@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 /** Real Cheerio semantics in the shared plugin engine, not just the API shape of the former bridge. */
 class LNReaderRealCheerioTest {
     private fun assertScript(expected: String, script: String) = runBlockingTest {
-        val context = LNReaderPluginContext.load(createTestEngine(), "", "cheerio", FakeHttp(emptyMap()), InMemoryLNReaderStorage())
+        val context = LNReaderPluginContext.load(createTestEngine(), "", "cheerio", FakeHttp(emptyMap()), InMemoryLNReaderStorage(), resourceBudget = LNReaderResourceBudget(64))
         try {
             assertEquals(expected, context.evaluate("(function() {$script})()"))
         } finally {

@@ -54,12 +54,65 @@ fallback for a real-Cheerio operation.
 
 Full Cheerio's measured guest allocations: 1/2 MiB ordinary catalogue
 ~21/39 MB used; 4 MiB ordinary ~76 MB used / 91 MB malloc (96 MiB cap);
-1 MiB densely nested/short-row catalogue ~98 MB used / 115 MB malloc
+1 MiB node-dense short-row catalogue ~98 MB used / 115 MB malloc
 (128 MiB cap). At 64 MiB both real full and real slim fail the large
 cases. Linux JSC fresh process full 4 MiB catalogue ~197 MB RSS; 4 MiB
-node-heavy ~521 MB RSS. These are Windows/Linux JVM and Linux JSC
+node-heavy ~521 MB RSS. These are Linux JVM and Linux JSC
 measurements, not Android/iOS device limits. Do not globally raise the
 heap or silently truncate content. Android uses explicit staged
 operation admission; iOS does not enable a backend whose heap and CPU
 cannot be hard-bounded via public JSC APIs. Device measurements and
 iOS bounded interpreter validation are release-gating work.
+
+### Staged Android enrollment
+
+The per-source switch in Source Settings is off by default. Its marker
+lives in Android's no-backup directory, not plugin storage, sync, or
+backup settings. Legacy contexts use the current compatibility backend;
+an enrolled context always uses the real full parser, never switches
+back on any failure. Backend-specific chapter HTML, filter and image
+header cache keys avoid reusing another mode's values.
+
+Admission tries the operation's preferred 64 MiB (declarations), 96 MiB
+(list/reading), or 128 MiB (details/catalogue) down to 64 MiB when the
+device snapshot permits. It requires available system memory above the
+OS threshold to cover guest heap + 64/96 MiB staged host-copy allowance
++ 64 MiB margin, and Java heap headroom for that host allowance. It
+rejects low-memory/low-RAM devices. These conservative thresholds are
+candidate guardrails based on measured allocations and host copy
+accounting, not a guarantee of process survival. One real context is
+exclusive across LNReader operations; existing legacy contexts can run
+concurrently when there is no staged context. The admission wait is
+cancellable, bounded to 10 seconds, and reports an explicit busy or
+memory error instead of switching parser.
+
+For real mode the per-response decompressed ingress limit is 2 MiB at
+64 MiB engine budget and 4 MiB at 96/128 MiB. Host reads at most one
+detection byte over the cap before failing, including unknown-length
+and transparent-gzip responses. Completion accounting covers at most
+two outstanding fetches until JS takes them, not merely active network
+calls. Per-operation cumulative ingress is capped at the selected
+guest tier; requests are capped at 1024 (covers up to 500 two-request
+chapter pages) and encoded envelope chars at 3x the per-response
+byte limit. An oversized result JSON is rejected inside the guest before transfer.
+An oversized response/host resource limit is latched and
+fails the operation even if the plugin catches the asynchronous error;
+there is no silent truncation. Real Cheerio load failures indicating
+engine OOM/stack exhaustion are also latched. The QuickJS engine has
+1 MiB stack and 25-second per-evaluation deadline, in addition to
+existing plugin-call deadlines. Arbitrary third-party JS may choose to
+catch its own JS errors; the host does not rewrite the full library's
+selector methods or add a simulated fallback. Guest heap caps cannot
+bound all native or other app allocations.
+
+The reservation covers the entire operation including paged catalogues;
+on exit, admitted fetch jobs are cancelled and joined, then quickjs-kt
+1.0.15 interrupts and waits on its native JS lock before close. A
+reservation is released only when native teardown is confirmed (else
+fails closed until restart). Android device performance/low-memory
+and production iOS bounded engine validation remain separate before
+enabling by default.
+
+To recreate the upstream tarballs without re-fetching already verified
+source clones, set CHEERIO_SOURCE_REPO and CHEERIO_SELECT_SOURCE_REPO
+to local clones containing the exact commits before verify-upstream.sh.

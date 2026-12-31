@@ -27,6 +27,7 @@ internal class LNReaderFetch(
     private val userAgent: String? = http.userAgent,
     /** The address the plugin's site was moved to; the plugin keeps seeing its own. */
     private val site: SourceSite? = null,
+    private val resourceBudget: LNReaderResourceBudget? = null,
 ) {
     /**
      * A challenge (or another failure the platform marks fatal) met by any request of the call; thrown afterwards
@@ -53,7 +54,8 @@ internal class LNReaderFetch(
     } catch (error: Exception) {
         observation?.failure = error
         SourceRateLimitException.find(error)?.let { observation?.rateLimit = it }
-        val fatal = http.fatalOf(error)
+        val fatal = LNReaderResourceLimitException.find(error)?.let { resourceBudget?.fail(it) ?: it }
+            ?: http.fatalOf(error)
         if (fatal != null) {
             pendingFatal = fatal
             errorResponse(url, 403, "Protected", fatal.message ?: "Protected")
@@ -87,6 +89,7 @@ internal class LNReaderFetch(
         }
         val request = LNReaderHttpRequest(url, method, headers, body)
         val response = execute(request)
+        resourceBudget?.acceptResponse(response.body.size.toLong())
         val challenge = http.challengeFor(request, response)
         if (challenge != null) {
             pendingFatal = challenge
@@ -107,16 +110,35 @@ internal class LNReaderFetch(
         response.headers.forEach { (name, value) ->
             joined[name] = joined[name]?.let { "$it, $value" } ?: value
         }
+        val isText = isTextContentType(contentType)
+        val responseText = if (isText) toOriginal(text) else text
+        val originalUrl = toOriginal(response.finalUrl)
+        if (resourceBudget != null) {
+            // Bound the serialized envelope before materialising JSON or base64. Count escaped characters
+            // conservatively; actual serialized length is checked again. UTF-16 storage is part of host allowance.
+            fun escapedChars(value: String): Long = value.fold(0L) { size, c ->
+                size + when {
+                    c < ' ' || c.isSurrogate() -> 6L
+                    c == '"' || c == '\\' -> 2L
+                    else -> 1L
+                }
+            }
+            val estimated = 512L + escapedChars(responseText) + escapedChars(originalUrl) +
+                escapedChars(response.statusText) + joined.entries.sumOf { (key, value) ->
+                    8L + escapedChars(key) + escapedChars(value)
+                } + if (isText) 0L else ((response.body.size.toLong() + 2) / 3) * 4 + 32
+            resourceBudget.checkEnvelope(estimated)
+        }
         return buildJsonObject {
             put("ok", response.status in 200..299)
             put("status", response.status)
             put("statusText", response.statusText.ifEmpty { "OK" })
-            put("url", toOriginal(response.finalUrl))
+            put("url", originalUrl)
             put("redirected", response.finalUrl != url)
-            put("text", if (isTextContentType(contentType)) toOriginal(text) else text)
-            if (!isTextContentType(contentType)) put("bodyBase64", Base64.encode(response.body))
+            put("text", responseText)
+            if (!isText) put("bodyBase64", Base64.encode(response.body))
             put("headers", JsonObject(joined.mapValues { JsonPrimitive(it.value) }))
-        }.toString()
+        }.toString().also { resourceBudget?.checkEnvelope(it.length) }
     }
 
     /**

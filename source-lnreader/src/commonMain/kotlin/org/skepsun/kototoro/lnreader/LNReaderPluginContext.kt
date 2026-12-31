@@ -5,6 +5,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -40,6 +44,7 @@ class LNReaderPluginContext private constructor(
     private val userAgent: String?,
     private val timeoutMillis: Long,
     private val log: (level: String, message: String) -> Unit,
+    private val resourceBudget: LNReaderResourceBudget?,
 ) {
     private var chapterPageCall = 0L
     private var catalogueFetchObservation: LNReaderCatalogueFetchObservation? = null
@@ -56,7 +61,7 @@ class LNReaderPluginContext private constructor(
      * a fetch that ends after [close] (its platform call ignoring cancellation, or racing the close on another
      * thread) finds the channel closed, and its result is simply dropped.
      */
-    private val completions = Channel<Pair<String, String>>(Channel.UNLIMITED)
+    private val completions = Channel<Pair<String, String>>(if (resourceBudget != null) 2 else Channel.UNLIMITED)
     /** Touched only by the coroutine running [run] and by JavaScript it is evaluating, never concurrently. */
     private val responses = HashMap<String, String>()
 
@@ -64,14 +69,25 @@ class LNReaderPluginContext private constructor(
     val challengedRequest: Pair<String, String?>? get() = fetch.challengedRequest
 
     private fun startFetch(id: String, url: String, init: String?, bodyBase64: String?) {
+        try {
+            resourceBudget?.beginRequest(id, url.length.toLong() + (init?.length ?: 0) + (bodyBase64?.length ?: 0))
+        } catch (_: LNReaderResourceLimitException) {
+            // The host owns the latched failure. No extra coroutine or response is admitted.
+            return
+        }
         // Capture at the native binding, before the asynchronous HTTP coroutine is scheduled.
         val observation = catalogueFetchObservation
         scope.launch { completions.trySend(id to fetch.fetch(url, init, bodyBase64, observation)) }
     }
 
-    private fun takeResponse(id: String): String? = responses.remove(id)
+    private fun takeResponse(id: String): String? = responses.remove(id)?.also { resourceBudget?.consumed(id) }
 
     private fun startWebviewFetch(web: LNReaderWebView, id: String, url: String, options: String?) {
+        try {
+            resourceBudget?.beginRequest(id, url.length.toLong() + (options?.length ?: 0))
+        } catch (_: LNReaderResourceLimitException) {
+            return
+        }
         scope.launch {
             val parsed = options?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
             fun number(name: String) = (parsed?.get(name) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong()
@@ -88,17 +104,32 @@ class LNReaderPluginContext private constructor(
             } catch (_: Exception) {
                 null
             }
-            val result = buildJsonObject {
-                put("ok", !html.isNullOrEmpty())
-                put("html", html.orEmpty())
+            val result = try {
+                // Production real Cheerio is currently Android only, where no webview is injected.
+                // A bounded test/other host must still account for rendered HTML and the envelope.
+                if (html != null) resourceBudget?.acceptResponse(html.length.toLong() * 2)
+                buildJsonObject {
+                    put("ok", !html.isNullOrEmpty())
+                    put("html", html.orEmpty())
+                }.toString().also { resourceBudget?.checkEnvelope(it.length) }
+            } catch (_: LNReaderResourceLimitException) {
+                """{"ok":false,"html":""}"""
             }
-            completions.trySend(id to result.toString())
+            completions.trySend(id to result)
         }
     }
 
     fun close() {
         scope.cancel()
         completions.close()
+        engine.close()
+    }
+
+    /** Admitted Android contexts must not release their reservation before fetch jobs and native evaluation stop. */
+    suspend fun closeAndJoin() = withContext(NonCancellable) {
+        scope.coroutineContext[Job]?.cancelAndJoin()
+        completions.close()
+        responses.clear()
         engine.close()
     }
 
@@ -342,6 +373,22 @@ class LNReaderPluginContext private constructor(
         }.getOrDefault(emptyMap())
     }
 
+    private suspend fun evaluateGuarded(script: String, fileName: String): String? {
+        resourceBudget?.throwIfFailed()
+        try {
+            return engine.evaluate(script, fileName).also {
+                resourceBudget?.throwIfFailed()
+                if (it != null) resourceBudget?.checkEnvelope(it.length)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            LNReaderResourceLimitException.find(error)?.let { throw resourceBudget?.fail(it) ?: it }
+            resourceBudget?.throwIfFailed()
+            throw error
+        }
+    }
+
     // ==================== Driver ====================
 
     /**
@@ -351,18 +398,23 @@ class LNReaderPluginContext private constructor(
      */
     private suspend fun readDeclaration(fileName: String, script: () -> String): String? {
         val result = try {
-            withTimeoutOrNull(timeoutMillis) { Result.success(engine.evaluate(script(), fileName)) }
+            withTimeoutOrNull(timeoutMillis) { Result.success(evaluateGuarded(script(), fileName)) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             Result.failure(error)
-        } ?: throw LNReaderJsException("$fileName timed out after ${timeoutMillis / 1000} s")
+        } ?: run {
+            val message = "$fileName timed out after ${timeoutMillis / 1000} s"
+            resourceBudget?.let { throw it.fail(LNReaderResourceLimitException(message)) }
+            throw LNReaderJsException(message)
+        }
+        resourceBudget?.throwIfFailed()
         return result.getOrNull()
     }
 
     /** An async IIFE that stores `{success, data}` or `{success: false, error}` in [resultVar]. */
     /** Runs [script] synchronously in the plugin's context (diagnostics and tests); its completion value as text. */
-    suspend fun evaluate(script: String): String? = engine.evaluate(script, "<script>")
+    suspend fun evaluate(script: String): String? = evaluateGuarded(script, "<script>")
 
     /**
      * Runs [body] as the body of an async function in the plugin's context, with `plugin` bound and its fetches
@@ -414,6 +466,7 @@ class LNReaderPluginContext private constructor(
         if (failOnRateLimit) catalogueFetchObservation?.rateLimit?.let { throw it }
         if (text == null) {
             val message = "$methodName timed out after ${timeoutMillis / 1000} s"
+            resourceBudget?.let { throw it.fail(LNReaderResourceLimitException(message)) }
             // Retrying a still-running JS call in the same context could mix its late fetches
             // into the next chapter page. Fail the catalogue and close this context instead.
             if (failOnRateLimit) throw LNReaderChapterCatalogueException(message)
@@ -431,15 +484,21 @@ class LNReaderPluginContext private constructor(
     /** Runs [script] and settles its fetches until it stores [resultVar]; null when [timeoutMillis] ran out. */
     private suspend fun evaluateUntilSettled(script: String, resultVar: String, methodName: String): String? =
         withTimeoutOrNull(timeoutMillis) {
-            engine.evaluate(script, "<$methodName>")
+            evaluateGuarded(script, "<$methodName>")
+            val outputGuard = resourceBudget?.let {
+                "if (out.length > ${it.maxEnvelopeChars}) { __lnCheerioResourceFailure('result'); throw new Error('LNReader result budget exceeded'); } "
+            }.orEmpty()
+            // Check inside the bounded guest before transferring the potentially large JSON result to the host.
             val check = "(function() { var r = globalThis.$resultVar; if (!r) return null; " +
-                "var out = JSON.stringify(r); delete globalThis.$resultVar; return out; })()"
-            var result = engine.evaluate(check, "<check>")
+                "var out = JSON.stringify(r); delete globalThis.$resultVar; " + outputGuard + "return out; })()"
+            var result = evaluateGuarded(check, "<check>")
             while (result == null) {
+                resourceBudget?.throwIfFailed()
                 val (id, response) = completions.receive()
+                resourceBudget?.throwIfFailed()
                 responses[id] = response
-                engine.evaluate("globalThis.__lnFetchSettle(${jsString(id)}); undefined;", "<fetch-settle>")
-                result = engine.evaluate(check, "<check>")
+                evaluateGuarded("globalThis.__lnFetchSettle(${jsString(id)}); undefined;", "<fetch-settle>")
+                result = evaluateGuarded(check, "<check>")
             }
             result
         }
@@ -536,11 +595,12 @@ class LNReaderPluginContext private constructor(
             timeoutMillis: Long = TIMEOUT_MILLIS,
             userAgent: String? = http.userAgent,
             site: SourceSite? = null,
+            // Non-null selects the actual full library. No fallback is permitted for this context.
+            resourceBudget: LNReaderResourceBudget? = null,
         ): LNReaderPluginContext {
-            val fetch = LNReaderFetch(http, cookies, userAgent, site)
-            val context = LNReaderPluginContext(engine, pluginId, fetch, userAgent, timeoutMillis, log)
+            val fetch = LNReaderFetch(http, cookies, userAgent, site, resourceBudget)
+            val context = LNReaderPluginContext(engine, pluginId, fetch, userAgent, timeoutMillis, log, resourceBudget)
             try {
-                val cheerio = LNReaderCheerio()
                 engine.defineFunction("__nativeFetchStart") { args ->
                     val id = args.getOrNull(0) ?: return@defineFunction null
                     context.startFetch(id, args.getOrNull(1).orEmpty(), args.getOrNull(2), args.getOrNull(3))
@@ -556,7 +616,18 @@ class LNReaderPluginContext private constructor(
                     log(args.getOrNull(0) ?: "log", args.drop(1).joinToString(" ") { it ?: "null" })
                     null
                 }
-                engine.defineFunction("__nativeCheerio") { args -> cheerio.call(args) }
+                if (resourceBudget == null) {
+                    val cheerio = LNReaderCheerio()
+                    engine.defineFunction("__nativeCheerio") { args -> cheerio.call(args) }
+                } else {
+                    engine.defineFunction("__lnCheerioResourceFailure") { args ->
+                        val message = if (args.firstOrNull() == "result")
+                            "LNReader result exceeds its staged resource budget"
+                        else "LNReader Cheerio exhausted its engine resource budget"
+                        resourceBudget.fail(LNReaderResourceLimitException(message))
+                        null
+                    }
+                }
                 engine.defineFunction("__nativeAesGcmDecrypt") { args ->
                     val key = args.getOrNull(0) ?: return@defineFunction null
                     val iv = args.getOrNull(1) ?: return@defineFunction null
@@ -581,16 +652,17 @@ class LNReaderPluginContext private constructor(
                 }
 
                 withTimeoutOrNull(timeoutMillis) {
-                engine.evaluate(NATIVE_FETCH, "<native-fetch>")
-                engine.evaluate(LNReaderScripts.fetchScript(), "<fetch-bridge>")
-                engine.evaluate(LNReaderScripts.consoleScript(), "<console>")
-                engine.evaluate(LNREADER_URL_POLYFILL, "<url-polyfill>")
-                engine.evaluate(LNReaderScripts.polyfillScript(), "<polyfills>")
-                engine.evaluate(LNReaderUpstreamLibraries.script(), "<upstream-libraries>")
-                engine.evaluate(LNReaderScripts.moduleStubs(), "<module-stubs>")
-                engine.evaluate(jsCode, "<lnreader-plugin>")
+                context.evaluateGuarded(NATIVE_FETCH, "<native-fetch>")
+                context.evaluateGuarded(LNReaderScripts.fetchScript(), "<fetch-bridge>")
+                context.evaluateGuarded(LNReaderScripts.consoleScript(), "<console>")
+                context.evaluateGuarded(LNREADER_URL_POLYFILL, "<url-polyfill>")
+                context.evaluateGuarded(LNReaderScripts.polyfillScript(), "<polyfills>")
+                context.evaluateGuarded(LNReaderUpstreamLibraries.script(), "<upstream-libraries>")
+                if (resourceBudget != null) context.evaluateGuarded(LNReaderUpstreamCheerio.script(), "<upstream-cheerio>")
+                context.evaluateGuarded(LNReaderScripts.moduleStubs(realCheerio = resourceBudget != null), "<module-stubs>")
+                context.evaluateGuarded(jsCode, "<lnreader-plugin>")
                 val sanitized = context.sanitizedId
-                engine.evaluate("""
+                context.evaluateGuarded("""
                     (function() {
                         var plugin = (typeof exports !== 'undefined' && exports.default) ||
                                      (typeof exports !== 'undefined' && exports) ||
@@ -604,10 +676,14 @@ class LNReaderPluginContext private constructor(
                     undefined;
                 """.trimIndent(), "<plugin-init>")
                 true
-                } ?: throw LNReaderJsException("Loading the plugin timed out after ${timeoutMillis / 1000} s")
+                } ?: run {
+                    val message = "Loading the plugin timed out after ${timeoutMillis / 1000} s"
+                    resourceBudget?.let { throw it.fail(LNReaderResourceLimitException(message)) }
+                    throw LNReaderJsException(message)
+                }
                 return context
             } catch (error: Throwable) {
-                context.close()
+                if (resourceBudget != null) context.closeAndJoin() else context.close()
                 throw if (error is LNReaderJsException) LNReaderJsException("Failed to load plugin $pluginId: ${error.message}", error)
                 else error
             }

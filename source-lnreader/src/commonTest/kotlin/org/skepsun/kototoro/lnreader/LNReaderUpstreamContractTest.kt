@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.lnreader
 
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,6 +17,7 @@ class LNReaderUpstreamContractTest {
     private fun libraryContract(expected: String, script: String) = runBlockingTest {
         val context = LNReaderPluginContext.load(
             createTestEngine(), "", "upstream-contract", FakeHttp(emptyMap()), InMemoryLNReaderStorage(),
+            resourceBudget = LNReaderResourceBudget(64),
         )
         try {
             assertEquals(expected, context.evaluate("(function() {$script})()"))
@@ -39,8 +39,7 @@ class LNReaderUpstreamContractTest {
     )
 
     // The hand-written parser loses tags/entities split across write() calls.
-    // Reference result verified with htmlparser2 12.0.0. Enable after replacing the parser.
-    @Ignore
+    // Reference result verified with htmlparser2 12.0.0. The real bundled parser is now exercised.
     @Test
     fun streamingParserAcrossSplitTagsAndEntities() = libraryContract(
         """["div:x","em:","/em","/div","A & B",true]""",
@@ -55,8 +54,7 @@ class LNReaderUpstreamContractTest {
 
     // Cheerio rc.12 returns undefined for absent attributes / get(index), null for html() on an empty selection.
     // The old shim returns empty strings or null in different places. This is a real contract, not a passing
-    // characterization of the shim. Enable with the actual Cheerio implementation.
-    @Ignore
+    // characterization of the shim. The explicitly staged real-Cheerio context is exercised.
     @Test
     fun missingValuesAreNotEmptyStrings() = libraryContract(
         """[true,true,true]""",
@@ -64,7 +62,6 @@ class LNReaderUpstreamContractTest {
     )
 
     // Cheerio clones own DOM nodes. The old shim only copies its array of references.
-    @Ignore
     @Test
     fun cloningDoesNotMutateTheOriginal() = libraryContract(
         """["Original","Copy"]""",
@@ -72,7 +69,6 @@ class LNReaderUpstreamContractTest {
     )
 
     // Native Day.js honors the requested format and subtract returns a fresh value.
-    @Ignore
     @Test
     fun dateFormatAndImmutability() = libraryContract(
         """["02/03/2024","2024-01-31","2024-02-03"]""",
@@ -80,7 +76,6 @@ class LNReaderUpstreamContractTest {
     )
 
     // LNReader's urlencode package supports legacy site encodings, unlike encodeURIComponent.
-    @Ignore
     @Test
     fun legacyGbkPercentEncoding() = libraryContract(
         """["%D6%D0%CE%C4","中文"]""",

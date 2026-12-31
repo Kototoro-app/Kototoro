@@ -17,6 +17,7 @@ import org.skepsun.kototoro.core.parser.RelatedContentSearchFallback
 import org.skepsun.kototoro.core.util.MultiMutex
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
+import org.skepsun.kototoro.lnreader.LNReaderResourceLimitException
 import org.skepsun.kototoro.lnreader.LNReaderChapterCatalogueException
 import org.skepsun.kototoro.lnreader.collectLNReaderChapterPages
 import org.skepsun.kototoro.core.source.SourceRateLimitException
@@ -74,19 +75,39 @@ class LNReaderContentRepository(
     private val pluginId: String
         get() = (source as? JsonContentSource)?.entity?.id ?: source.name
 
+    // Private host preference, separate from plugin storage and the synced/backup source configuration.
+    private val realCheerioMarker: java.io.File by lazy {
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(pluginId.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        java.io.File(appContext.noBackupFilesDir, "lnreader_real_cheerio/$key")
+    }
+    fun usesRealCheerio(): Boolean = realCheerioMarker.isFile
+    fun setUseRealCheerio(enabled: Boolean) {
+        if (enabled) {
+            realCheerioMarker.parentFile?.mkdirs()
+            check(realCheerioMarker.createNewFile() || realCheerioMarker.isFile)
+        } else if (realCheerioMarker.exists()) {
+            check(realCheerioMarker.delete())
+        }
+    }
+
+    private fun runtimeKey(real: Boolean): String = "$pluginId:$real"
+
     /**
      * Headers the plugin asks for when its images are loaded (`imageRequestInit.headers`, typically a `Referer`).
      * They are known once the plugin has been loaded, which every list/search/details call does first, so covers and
      * chapter images requested afterwards carry them.
      */
-    override fun getRequestHeaders(): Map<String, String> = imageHeadersCache[pluginId].orEmpty()
+    override fun getRequestHeaders(): Map<String, String> = imageHeadersCache[runtimeKey(usesRealCheerio())].orEmpty()
 
     /** Key under which this plugin's `@libs/storage` values (and its settings) are persisted. */
     val storageId: String get() = pluginId
 
     /** The plugin's declared `pluginSettings`, empty when it has none or cannot be loaded. */
     suspend fun getPluginSettings(): List<LNReaderPluginSetting> =
-        runCatching { executeInPluginContext { it.getPluginSettings() } }.getOrDefault(emptyList())
+        runCatchingCancellable { executeInPluginContext { it.getPluginSettings() } }
+            .onFailure { LNReaderResourceLimitException.find(it)?.let { error -> throw error } }
+            .getOrDefault(emptyList())
 
     /** The plugin's own `site` (e.g. `https://sakuranovel.id/`), read from its source; blank if it declares none. */
     private val siteUrl: String by lazy {
@@ -129,7 +150,7 @@ class LNReaderContentRepository(
         isMultipleTagsSupported = true,
     )
 
-    private var cachedFilterOptions: ContentListFilterOptions? = null
+    private var cachedFilterOptions: Pair<Boolean, ContentListFilterOptions>? = null
     private val chapterHtmlMutex = MultiMutex<String>()
     private val chapterHtmlCache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
@@ -154,12 +175,12 @@ class LNReaderContentRepository(
             val query = filter?.query
             if (!query.isNullOrBlank()) {
                 // Search mode
-                executeInPluginContext { bridge ->
+                executeInPluginContext(LNReaderOperation.LIST) { bridge ->
                     bridge.searchNovels(query, page).map { it.toContent() }
                 }
             } else {
                 // Browse mode
-                executeInPluginContext { bridge ->
+                executeInPluginContext(LNReaderOperation.LIST) { bridge ->
                     bridge.popularNovels(
                         page,
                         selectedFilters,
@@ -170,6 +191,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            LNReaderResourceLimitException.find(e)?.let { throw it }
             lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getList failed for ${source.name}", e)
             throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
@@ -195,7 +217,7 @@ class LNReaderContentRepository(
             var lastError: Exception? = null
             candidatePaths.firstNotNullOfOrNull { novelPath ->
                 runCatching {
-                    executeInPluginContext { bridge ->
+                    executeInPluginContext(LNReaderOperation.DETAILS) { bridge ->
                         val details = bridge.parseNovel(novelPath)
                         val finalizedChapters = collectLNReaderChapterPages(
                             details, { Log.d(TAG, it) }, ::rethrowLNReaderFatal,
@@ -254,6 +276,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            LNReaderResourceLimitException.find(e)?.let { throw it }
             lnReaderVerificationOf(e)?.let { throw it }
             SourceRateLimitException.find(e)?.let { throw it }
             LNReaderChapterCatalogueException.find(e)?.let { throw it }
@@ -286,6 +309,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            LNReaderResourceLimitException.find(e)?.let { throw it }
             lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getPages failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
@@ -310,6 +334,7 @@ class LNReaderContentRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            LNReaderResourceLimitException.find(e)?.let { throw it }
             lnReaderVerificationOf(e)?.let { throw it }
             Log.e(TAG, "getChapterContent failed for ${source.name}", e)
             throw Exception("LNReader JS Error: ${e.message}", e)
@@ -319,10 +344,11 @@ class LNReaderContentRepository(
     override suspend fun getPageUrl(page: ContentPage): String = page.url
 
     override suspend fun getFilterOptions(): ContentListFilterOptions {
-        cachedFilterOptions?.let { return it }
+        val real = usesRealCheerio()
+        cachedFilterOptions?.takeIf { it.first == real }?.let { return it.second }
 
         return try {
-            executeInPluginContext { bridge ->
+            executeInPluginContext(real = real) { bridge ->
                 val lnFilters = bridge.getFilters()
                 val tagGroups = lnFilters.map { lnFilter ->
                     org.skepsun.kototoro.parsers.model.ContentTagGroup(
@@ -336,11 +362,12 @@ class LNReaderContentRepository(
                         }.toSet()
                     )
                 }
-                ContentListFilterOptions(tagGroups = tagGroups).also { cachedFilterOptions = it }
+                ContentListFilterOptions(tagGroups = tagGroups).also { cachedFilterOptions = real to it }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            LNReaderResourceLimitException.find(e)?.let { throw it }
             Log.w(TAG, "Failed to get filters: ${e.message}")
             ContentListFilterOptions()
         }
@@ -366,41 +393,52 @@ class LNReaderContentRepository(
      * Execute a block within a fresh plugin context.
      * Creates QuickJS engine → loads plugin → runs block → disposes.
      */
-    private suspend fun <T> executeInPluginContext(block: suspend (LNReaderPluginContext) -> T): T {
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            // The shared runtime (source-lnreader) on QuickJS and this source's OkHttp client; a Cloudflare or other
-            // interactive exception met by any fetch ends the call, even if the plugin caught the failed fetch.
-            val bridge = try {
-                LNReaderPluginContext.load(
-                    engine = QuickJsLNReaderEngine(),
-                    jsCode = jsContent,
-                    pluginId = pluginId,
-                    http = OkHttpLNReaderHttp(httpClient, source),
-                    storage = AndroidLNReaderStorage(appContext),
-                    crypto = JceLNReaderCrypto,
-                    log = ::log,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lnReaderVerificationOf(e)?.let { throw it }
-                Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
-                throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
-            }
+    private suspend fun <T> executeInPluginContext(
+        operation: LNReaderOperation = LNReaderOperation.DECLARATION,
+        real: Boolean = usesRealCheerio(),
+        block: suspend (LNReaderPluginContext) -> T,
+    ): T = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val lease = LNReaderOperationAdmission.acquire(appContext, real, operation)
+        var engine: QuickJsLNReaderEngine? = null
+        try {
+            val budget = lease.budget
+            val activeEngine = QuickJsLNReaderEngine(budget)
+            engine = activeEngine
+            // Real mode is selected once at admission; there is no automatic legacy fallback on any error.
+            val bridge = LNReaderPluginContext.load(
+                engine = activeEngine,
+                jsCode = jsContent,
+                pluginId = pluginId,
+                http = OkHttpLNReaderHttp(httpClient, source, budget),
+                storage = AndroidLNReaderStorage(appContext),
+                crypto = JceLNReaderCrypto,
+                log = ::log,
+                resourceBudget = budget,
+            )
             try {
-                if (!imageHeadersCache.containsKey(pluginId)) {
-                    imageHeadersCache[pluginId] = bridge.getImageRequestHeaders()
+                val key = runtimeKey(real)
+                if (!imageHeadersCache.containsKey(key)) {
+                    imageHeadersCache[key] = bridge.getImageRequestHeaders()
                 }
                 block(bridge)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lnReaderVerificationOf(e)?.let { throw it }
-                Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
-                throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
             } finally {
-                bridge.close()
+                if (budget != null) bridge.closeAndJoin() else bridge.close()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rethrowLNReaderFatal(e)
+            Log.e(TAG, "executeInPluginContext failed for ${source.name}", e)
+            throw Exception("LNReader JS Error in ${source.name}: ${e.message}", e)
+        } finally {
+            // QuickJS close waits for native execution to end; staged fetch jobs also joined above.
+            // If teardown unexpectedly fails, fail closed for this process instead of admitting overlap.
+            val closing = engine
+            if (closing != null && !closing.closedSuccessfully) {
+                runCatching { closing.close() }.onFailure { Log.e(TAG, "LNReader engine teardown failed", it) }
+            }
+            if (closing == null || closing.closedSuccessfully) lease.close()
+            else Log.e(TAG, "LNReader admission retained because native teardown was not confirmed")
         }
     }
 
@@ -413,7 +451,8 @@ class LNReaderContentRepository(
     }
 
     private suspend fun loadChapterHtml(chapter: ContentChapter): String {
-        val cacheKey = chapter.url
+        val real = usesRealCheerio()
+        val cacheKey = "$real:${chapter.url}"
         synchronized(chapterHtmlCache) {
             chapterHtmlCache[cacheKey]?.let { return it }
         }
@@ -425,14 +464,16 @@ class LNReaderContentRepository(
 
             val parts = chapter.url.split(CHAPTER_SEPARATOR, limit = 2)
             val chapterPath = if (parts.size == 2) parts[1] else chapter.url
-            val htmlContent = executeInPluginContext { bridge ->
+            val htmlContent = executeInPluginContext(LNReaderOperation.CHAPTER, real) { bridge ->
                 try {
                     bridge.parseChapter(chapterPath)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    LNReaderResourceLimitException.find(e)?.let { throw it }
                     // Only a failed chapter needs its web page, so a successful load costs no extra plugin call.
                     val chapterWebUrl = runCatchingCancellable { bridge.resolveUrl(chapterPath, isNovel = false) }
+                        .onFailure { LNReaderResourceLimitException.find(it)?.let { failure -> throw failure } }
                         .getOrNull()
                         ?: publicUrlFor(chapterPath.substringBefore("~~"))
                             .takeIf { it.startsWith("http", ignoreCase = true) }
