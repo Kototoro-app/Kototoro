@@ -192,6 +192,63 @@ class PureBrowseAndChromePolishTest {
     }
 
     @Test
+    fun `Local manga is a built-in slot even with no online sources`() {
+        val localOnly = buildPureQuickSourceGridRows(
+            sources = emptyList<Int>(),
+            isWideScreen = false,
+            isExpanded = false,
+            includeLocalManga = true,
+        )
+        assertEquals(
+            listOf(listOf(PureQuickSourceGridSlot.LocalManga, PureQuickSourceGridSlot.Empty, PureQuickSourceGridSlot.Empty)),
+            localOnly,
+        )
+    }
+
+    @Test
+    fun `Local manga reserves one compact slot without changing the column count`() {
+        val phone = buildPureQuickSourceGridRows(
+            sources = (1..5).toList(),
+            isWideScreen = false,
+            isExpanded = false,
+            maxRows = 1,
+            includeLocalManga = true,
+        )
+        assertEquals(
+            listOf(listOf(PureQuickSourceGridSlot.LocalManga, PureQuickSourceGridSlot.Source(1), PureQuickSourceGridSlot.AllSources)),
+            phone,
+        )
+        val wide = buildPureQuickSourceGridRows(
+            sources = (1..7).toList(),
+            isWideScreen = true,
+            isExpanded = false,
+            maxRows = 1,
+            includeLocalManga = true,
+        )
+        assertEquals(
+            listOf(listOf(PureQuickSourceGridSlot.LocalManga, PureQuickSourceGridSlot.Source(1), PureQuickSourceGridSlot.Source(2), PureQuickSourceGridSlot.AllSources)),
+            wide,
+        )
+    }
+
+    @Test
+    fun `Expanded and unlimited grids keep one local slot and all external sources`() {
+        for (maxRows in listOf(1, AppSettings.EXPLORE_SOURCE_ROWS_ALL)) {
+            val slots = buildPureQuickSourceGridRows(
+                sources = (1..5).toList(),
+                isWideScreen = false,
+                isExpanded = true,
+                maxRows = maxRows,
+                includeLocalManga = true,
+            ).flatten()
+            assertEquals(PureQuickSourceGridSlot.LocalManga, slots.first())
+            assertEquals(1, slots.count { it == PureQuickSourceGridSlot.LocalManga })
+            assertEquals((1..5).map { PureQuickSourceGridSlot.Source(it) }, slots.filterIsInstance<PureQuickSourceGridSlot.Source<Int>>())
+            assertEquals(maxRows != AppSettings.EXPLORE_SOURCE_ROWS_ALL, PureQuickSourceGridSlot.Collapse in slots)
+        }
+    }
+
+    @Test
     fun `Pure quick source grid honors configured row counts 1, 2, 3, unlimited (0), and wide-screen 4-col`() {
         assertEquals(3, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = 1))
         assertEquals(6, pureQuickSourceCompactCapacity(isWideScreen = false, maxRows = 2))

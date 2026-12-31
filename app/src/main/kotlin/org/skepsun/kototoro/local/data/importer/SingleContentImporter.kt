@@ -12,6 +12,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import okio.buffer
 import okio.sink
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.explore.domain.PureBrowseHomePolicy
 import org.skepsun.kototoro.core.exceptions.UnsupportedFileException
 import org.skepsun.kototoro.core.util.ext.openSource
 import org.skepsun.kototoro.core.util.ext.resolveName
@@ -206,6 +208,9 @@ class SingleContentImporter @Inject constructor(
     }
 
     private suspend fun getOutputRoot(kind: LocalImportKind): LocalStorageRoot {
+        if (EditionProfile.isPure && kind != LocalImportKind.MANGA) {
+            throw UnsupportedFileException("Only manga imports are supported in Pure")
+        }
         val root = when (kind) {
             LocalImportKind.MANGA -> storageManager.getDefaultWriteableRoot()
             LocalImportKind.NOVEL -> storageManager.getDefaultNovelWriteableRoot()
@@ -262,11 +267,17 @@ class SingleContentImporter @Inject constructor(
             }
             published = publishedFile
             val rawFile = publishedFile.filePath?.let(::File)?.takeIf { publishedFile.uri.scheme == "file" }
-            return if (rawFile != null && publishedFile.isFile) {
+            val content = if (rawFile != null && publishedFile.isFile) {
                 LocalContentParser(rawFile).getContent(withDetails = false)
             } else {
                 LocalContentParser(publishedFile, context.cacheDir).getContent(withDetails = false)
             }
+            // Also check the parsed payload: an archive or linked directory is not guaranteed
+            // to contain manga just because the user chose the manga import option.
+            if (EditionProfile.isPure && !PureBrowseHomePolicy.isAllowedLocalManga(content.manga)) {
+                throw UnsupportedFileException("Only manga imports are supported in Pure")
+            }
+            return content
         } catch (e: Throwable) {
             (published ?: staging).delete()
             throw e

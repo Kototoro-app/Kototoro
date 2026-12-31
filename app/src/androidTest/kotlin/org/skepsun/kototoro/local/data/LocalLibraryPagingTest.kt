@@ -10,6 +10,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Assume.assumeFalse
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -156,6 +159,7 @@ class LocalLibraryPagingTest {
 
 	@Test
 	fun filtersByTypeAndNsfwContentRating() = runTest {
+		assumeFalse(EditionProfile.isPure)
 		seedManga(10, source = LocalMangaSource.name, contentType = ContentType.MANGA)
 		seedManga(5, source = LocalNovelSource.name, contentType = ContentType.NOVEL, startId = 100L)
 		seedManga(3, source = LocalVideoSource.name, contentType = ContentType.VIDEO, startId = 200L)
@@ -178,6 +182,26 @@ class LocalLibraryPagingTest {
 
 		val adultOnly = repository.getList(0, null, ContentListFilter(contentRating = setOf(ContentRating.ADULT)))
 		assertEquals(2, adultOnly.size)
+	}
+
+	@Test
+	fun pureLocalLibraryExcludesOtherMediaBeforePaging() = runTest {
+		assumeTrue(EditionProfile.isPure)
+		seedManga(140, prefix = "A Novel", source = LocalNovelSource.name, contentType = ContentType.NOVEL)
+		seedManga(20, prefix = "B Video", source = LocalVideoSource.name, contentType = ContentType.VIDEO, startId = 200L)
+		seedManga(130, prefix = "C Manga", startId = 500L)
+		seedManga(1, prefix = "D Download", source = "MANGADEX", startId = 1000L)
+
+		val first = repository.getList(0, SortOrder.ALPHABETICAL, null)
+		val second = repository.getList(PAGE_SIZE, SortOrder.ALPHABETICAL, null)
+		assertEquals(PAGE_SIZE, first.size)
+		assertEquals(3, second.size)
+		assertEquals(131, (first + second).distinctBy { it.id }.size)
+		assertTrue(first.all { it.title.startsWith("C Manga") })
+		assertTrue(second.any { it.source.name == "MANGADEX" })
+		assertTrue(repository.getList(0, null, ContentListFilter(query = "A Novel")).isEmpty())
+		assertTrue(repository.getList(0, null, ContentListFilter(types = setOf(ContentType.NOVEL))).isEmpty())
+		assertTrue(repository.getFilterOptions().availableContentTypes.isEmpty())
 	}
 
 	@Test
