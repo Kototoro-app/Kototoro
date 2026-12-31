@@ -398,21 +398,38 @@ internal object LNReaderScripts {
 				return { storage: storage, localStorage: web, sessionStorage: web };
 			})();
 			
+			// LNReader's @libs/fetch applies request defaults to absent/plain-record headers.
+			// An explicit Headers instance is authoritative; the platform supplies its configured User-Agent.
+			// The transport owns connection management and content encoding, and this is not a browser fetch.
+			function lnLibraryFetchInit(options) {
+				var init = Object.assign({}, options || {});
+				var provided = init.headers;
+				if (typeof globalThis.Headers === 'function' && provided instanceof globalThis.Headers) return init;
+				var headers = Object.assign({}, provided || {});
+				var keys = Object.keys(headers).map(function(key) { return key.toLowerCase(); });
+				var defaults = { 'Accept': '*/*', 'Accept-Language': '*', 'Cache-Control': 'max-age=0' };
+				Object.keys(defaults).forEach(function(key) {
+					if (keys.indexOf(key.toLowerCase()) === -1) headers[key] = defaults[key];
+				});
+				init.headers = headers;
+				return init;
+			}
+
 			// Module stubs for LNReader plugin imports
 			if (typeof globalThis.require === 'undefined') {
 				globalThis.require = function(name) {
 					console.log('REQUIRE:', name);
 					if (name === '@libs/fetch') return {
-						fetchApi: function(url, options) { return globalThis.fetch(url, options); },
+						fetchApi: function(url, options) { return globalThis.fetch(url, lnLibraryFetchInit(options)); },
 						// Mirrors LNReader: '' on any failure / non-2xx, optional charset for legacy sites.
 						fetchText: function(url, options, encoding) {
-							var init = Object.assign({}, options || {});
+							var init = lnLibraryFetchInit(options);
 							if (encoding) init.__responseCharset = encoding;
 							return globalThis.fetch(url, init).then(function(res) {
 								return res.ok ? res.text() : '';
 							}).catch(function() { return ''; });
 						},
-						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, options); },
+						fetchProto: function(protoInit, url, options) { return globalThis.fetchProto(protoInit, url, lnLibraryFetchInit(options)); },
 						// The page rendered in a hidden web view, where the platform has one; otherwise absent, so plugins
 						// take the fallback they keep for apps without it (`typeof fetchViaWebview !== 'function'`).
 						fetchViaWebview: typeof globalThis.__lnWebviewFetch === 'function' ? globalThis.__lnWebviewFetch : undefined,
