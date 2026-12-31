@@ -20,6 +20,17 @@ object BackupSettingsFilter {
         AppSettings.KEY_TRACKER_WEBHOOK_LAST_SENT,
     )
 
+    // JSON has no Int/Long distinction. These restorable settings must keep Long storage
+    // even when their value is 0, a sentinel, or a small database ID.
+    internal val longKeys: Set<String> = setOf(
+        AppSettings.KEY_DEFAULT_FAVOURITE_CATEGORY,
+        AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID,
+        AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID,
+        AppSettings.KEY_SUGGESTIONS_ROTATION_SEED,
+        AppSettings.KEY_SUGGESTIONS_GENERATED_AT,
+        AppSettings.KEY_BACKUP_WEBDAV_LAST_SEEN_LEGACY_CREATED_AT,
+    )
+
     /**
      * Allowlist of user-editable preferences that Kototoro Pure permits on backup restore.
      * Locked appearance, glass, navigation, spaces, AI/OCR, super-resolution, community,

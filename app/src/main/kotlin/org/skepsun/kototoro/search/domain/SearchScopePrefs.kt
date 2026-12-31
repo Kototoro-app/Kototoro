@@ -3,6 +3,7 @@ package org.skepsun.kototoro.search.domain
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.util.ext.getSafeLong
 
 /**
  * The persisted search scope: the second of the three tiers of filter state.
@@ -73,9 +74,10 @@ class SearchScopePrefs(private val prefs: SharedPreferences) {
         prefs.getBoolean(AppSettings.KEY_SEARCH_HIDE_EMPTY_SOURCES, false)
     }
 
-    private fun readLanguagePresetId(): Long = try {
-        prefs.getLong(AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID, SearchFilters.PRESET_FOLLOW_GLOBAL)
-    } catch (_: ClassCastException) {
-        SearchFilters.PRESET_FOLLOW_GLOBAL
-    }
+    private fun readLanguagePresetId(): Long =
+        prefs.getSafeLong(
+            AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID,
+            SearchFilters.PRESET_FOLLOW_GLOBAL,
+            coerceLegacyFormats = false,
+        )
 }

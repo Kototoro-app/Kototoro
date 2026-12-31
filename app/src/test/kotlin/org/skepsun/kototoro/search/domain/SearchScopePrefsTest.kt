@@ -98,6 +98,15 @@ class SearchScopePrefsTest {
     }
 
     @Test
+    fun `a pinned search preset saved as an Int by a legacy restore keeps its id`() {
+        val key = AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID
+        prefs.edit().putInt(key, 4).commit()
+
+        scope.load().languagePresetId shouldBe 4L
+        prefs.getLong(key, -2L) shouldBe 4L
+    }
+
+    @Test
     fun `a language preset stored under another type is read as follow-global`() {
         // Older or foreign writers may have used a string here; a cast failure must not break the search screen.
         prefs.edit().putString(AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID, "7").commit()

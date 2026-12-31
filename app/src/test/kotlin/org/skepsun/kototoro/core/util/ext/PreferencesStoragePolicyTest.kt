@@ -7,6 +7,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.BackupSettingsFilter
 import org.skepsun.kototoro.reader.novel.annotation.NovelMarkingColor
 import org.skepsun.kototoro.reader.novel.annotation.NovelMarkingStyle
 
@@ -81,6 +83,48 @@ class PreferencesStoragePolicyTest {
         preferenceStorageOp("some key")!!.first shouldBe PreferenceStorageType.STRING
         preferenceStorageOp(emptySet<String>())!!.first shouldBe PreferenceStorageType.STRING_SET
         preferenceStorageOp(null).shouldBeNull()
+    }
+
+    @Test
+    fun `settings restore keeps declared Long ids and counters but never widens real Int settings`() {
+        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+        listOf<Number>(4, 4L).forEach { number ->
+            editor.putAll(
+                mapOf(
+                    AppSettings.KEY_DEFAULT_FAVOURITE_CATEGORY to number,
+                    AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID to -1,
+                    AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID to 3,
+                    AppSettings.KEY_SUGGESTIONS_ROTATION_SEED to number,
+                    AppSettings.KEY_SUGGESTIONS_GENERATED_AT to 1_756_000_000_000L,
+                    AppSettings.KEY_BACKUP_WEBDAV_LAST_SEEN_LEGACY_CREATED_AT to 0,
+                    AppSettings.KEY_BACKUP_WEBDAV_WRITER_GENERATION to 3L,
+                    KEY to 2,
+                ),
+                BackupSettingsFilter.longKeys,
+            )
+        }
+        verify(exactly = 2) {
+            editor.putLong(AppSettings.KEY_DEFAULT_FAVOURITE_CATEGORY, 4L)
+            editor.putLong(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID, -1L)
+            editor.putLong(AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID, 3L)
+            editor.putLong(AppSettings.KEY_SUGGESTIONS_ROTATION_SEED, 4L)
+            editor.putLong(AppSettings.KEY_SUGGESTIONS_GENERATED_AT, 1_756_000_000_000L)
+            editor.putLong(AppSettings.KEY_BACKUP_WEBDAV_LAST_SEEN_LEGACY_CREATED_AT, 0L)
+            editor.putInt(AppSettings.KEY_BACKUP_WEBDAV_WRITER_GENERATION, 3)
+            editor.putInt(KEY, 2)
+        }
+    }
+
+    @Test
+    fun `legacy Int stored for a Long id is retained and repaired in place`() {
+        val key = AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID
+        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+        val prefs = mockk<SharedPreferences>()
+        every { prefs.getLong(key, any()) } throws ClassCastException()
+        every { prefs.all } returns mapOf(key to 4)
+        every { prefs.edit() } returns editor
+        prefs.getSafeLong(key, -1L) shouldBe 4L
+        verify { editor.putLong(key, 4L) }
     }
 
     // --- getSafeInt: self-healing read for stores already polluted by old restores ---
