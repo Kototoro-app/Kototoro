@@ -50,6 +50,7 @@ object BackupSettingsFilter {
         KEY_PURE_SEED_COLOR,
         KEY_PURE_COVER_ADAPTIVE_TINT,
         AppSettings.KEY_PURE_BROWSE_HOME_CHOICE,
+        AppSettings.KEY_MAIN_FAB,
         // Display options of each page: layout, grid size and extra card info
         AppSettings.KEY_GRID_SIZE,
         *ListDisplaySection.entries.map(AppSettings::listModeKeyOf).toTypedArray(),

@@ -54,6 +54,7 @@ internal enum class PureSettingsRow(
         R.string.pure_settings_cover_tint_title,
         PureSettingsGroup.APPEARANCE,
     ),
+    CONTINUE_BUTTON(AppSettings.KEY_MAIN_FAB, R.string.main_screen_fab, PureSettingsGroup.APPEARANCE),
     LANGUAGE(AppSettings.KEY_APP_LOCALE, R.string.language, PureSettingsGroup.APPEARANCE),
     READING_MODE(
         AppSettings.KEY_READER_MODE,

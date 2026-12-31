@@ -14,6 +14,7 @@ class BackupSettingsFilterPureTest {
         val allowedKeys = listOf(
             AppSettings.KEY_THEME,
             AppSettings.KEY_THEME_AMOLED,
+            AppSettings.KEY_MAIN_FAB,
             "pure_seed_color",
             "pure_cover_adaptive_tint",
             AppSettings.KEY_APP_LOCALE,

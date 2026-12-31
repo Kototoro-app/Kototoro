@@ -99,7 +99,7 @@ import kotlin.math.sin
 import java.util.Locale
 
 /**
- * Single-page 21-item Kototoro Pure settings UI.
+ * Single-page Kototoro Pure settings UI.
  *
  * Shared cross-stream entrypoint used by both the Pure bottom-bar Settings tab (`MainShellScene`)
  * and `SettingsActivity` root when running in Pure edition.
@@ -173,6 +173,7 @@ internal fun PureSettingsTabContentInternal(
     val isCoverAdaptiveTintEnabled by settings.observeAsState(AppSettings.KEY_PURE_COVER_ADAPTIVE_TINT) {
         isPureCoverAdaptiveTintEnabled
     }
+    val isMainFabEnabled by settings.observeAsState(AppSettings.KEY_MAIN_FAB) { isMainFabEnabled }
     val appLocaleTag by settings.observeAsState(AppSettings.KEY_APP_LOCALE) {
         appLocales.toLanguageTags()
     }
@@ -310,7 +311,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 2 · 外观与语言 (Items 3–7)
+        // Group 2 · 外观与语言 (Items 3–8)
         item(key = "pure_group_appearance") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.APPEARANCE.titleRes)) {
                 row(PureSettingsRow.THEME) { title ->
@@ -354,6 +355,15 @@ internal fun PureSettingsTabContentInternal(
                         onCheckedChange = { settings.isPureCoverAdaptiveTintEnabled = it },
                     )
                 }
+                row(PureSettingsRow.CONTINUE_BUTTON) { title ->
+                    SettingsSwitchPreference(
+                        title = title,
+                        summary = stringResource(R.string.main_screen_fab_summary),
+                        iconRes = R.drawable.ic_shortcut,
+                        checked = isMainFabEnabled,
+                        onCheckedChange = { settings.isMainFabEnabled = it },
+                    )
+                }
                 row(PureSettingsRow.LANGUAGE) { title ->
                     SettingsChoicePreference(
                         title = title,
@@ -370,7 +380,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 3 · 漫画阅读与下载 (Items 8–15)
+        // Group 3 · 漫画阅读与下载 (Items 9–16)
         item(key = "pure_group_reading_downloads") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.READING.titleRes)) {
                 row(PureSettingsRow.READING_MODE) { title ->
@@ -458,7 +468,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 4 · 数据与追踪 (Items 16–19)
+        // Group 4 · 数据与追踪 (Items 17–20)
         item(key = "pure_group_data_tracking") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.DATA.titleRes)) {
                 row(PureSettingsRow.LOCAL_BACKUP) { title ->
@@ -496,7 +506,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 5 · 隐私与关于 (Items 20–22)
+        // Group 5 · 隐私与关于 (Items 21–23)
         item(key = "pure_group_privacy_about") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.PRIVACY.titleRes)) {
                 row(PureSettingsRow.APP_LOCK) { title ->
