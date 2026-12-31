@@ -10,11 +10,11 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val DesktopFallbackIcon: String = "icons/ic_source_builtin.svg"
 
 /**
- * The SVG the desktop build generates for a source tag (the `desktopIcons` list in desktop-app/build.gradle copies it
- * out of Android's vector drawables). A tag without artwork of its own uses the built-in icon instead of asking for a
+ * The desktop artwork for a source tag: generated Android vectors, or the packaged Legado bitmap mask. A tag without artwork of its own uses the built-in icon instead of asking for a
  * file that was never generated.
  */
 internal fun SourceTag.desktopIconName(): String = when (this) {
+    SourceTag.LEGADO -> "icons/ic_source_legado_mask.png"
     SourceTag.PINNED -> DesktopFallbackIcon
     else -> "icons/ic_source_$id.svg"
 }

@@ -385,7 +385,7 @@ Home/End 和 Esc 返回详情。快捷键仅在阅读器焦点范围生效，Ctr
 macOS 安装包随附固定版本的 LGPL libmpv 及完整非系统 dylib 依赖，来源与许可见资源目录 `mpv/THIRD_PARTY_PLAYBACK.md`。
 Windows 安装包随附 libmpv（LGPL 构建）与 RealCUGAN / Real-ESRGAN 的 ncnn-vulkan 官方程序，许可与来源见 resources 中的 THIRD_PARTY_PLAYBACK.md。开发运行时不自带 libmpv。查找顺序：`-Dkototoro.libmpv` / `KOTOTORO_LIBMPV` 指定文件、`kototoro.libmpv.dir`、
 打包资源 `mpv/`、数据目录 `mpv/`（缺失时界面给出此路径与“打开文件夹”“重新检测”）、PATH。
-没有 libmpv 时可复制视频地址，或在 PATH 有 `mpv.exe` 时交给外部 mpv（带请求头、字幕与起始位置）。
+没有 libmpv 时，普通视频可手动交给已安装的外部 mpv（保留请求头、字幕与起始位置）。在「播放设置」中开启「缺少 libmpv 时自动使用外部 mpv 播放」可跳过这一步；默认关闭。依赖应用内播放会话的分流不会交给外部程序。
 发行包可用 `-PwithWindowsDistribution -PlibmpvDirectory=<含 libmpv-2.dll 的目录>` 一并打入；
 选择哪种构建（LGPL/GPL）与随包分发由发行方决定。排障可用 `-Dkototoro.mpv.log=<file>` 与
 `-Dkototoro.mpv.options=key=value;...`。弹幕尚未移植。

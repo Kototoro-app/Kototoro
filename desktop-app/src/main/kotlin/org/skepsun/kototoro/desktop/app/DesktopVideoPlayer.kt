@@ -162,7 +162,7 @@ internal fun DesktopVideoPlayer(controller: DesktopController, state: DesktopApp
     Column(Modifier.fillMaxSize().background(rememberVideoBackdrop(state)).testTag("video-player")) {
         val found = library
         if (found == null || !MpvLocator.supportsEmbeddedPlayback) {
-            MissingLibrary(controller, video, state, dataRoot, onRetry = { library = MpvLocator.find(dataRoot) }, onBack = back)
+            MissingLibrary(video, state, dataRoot, onRetry = { library = MpvLocator.find(dataRoot) }, onBack = back)
         } else {
             // One native owner per proxy token. A direct stream uses the normal reusable window.
             key(video.stream.playbackLeaseId) {
@@ -1156,52 +1156,91 @@ private fun PlayerOverlayWindow(host: java.awt.Component, visible: Boolean, plac
 }
 /** Shown instead of the player when no libmpv is installed: where to put it, and ways to watch meanwhile. */
 @Composable
-private fun MissingLibrary(controller: DesktopController, video: DesktopVideo, state: DesktopAppState, dataRoot: Path,
-    onRetry: () -> Unit, onBack: () -> Unit) {
+internal fun MissingLibrary(video: DesktopVideo, state: DesktopAppState, dataRoot: Path,
+    onRetry: () -> Unit, onBack: () -> Unit, findExecutable: () -> Path? = { MpvLocator.findExecutable() },
+    startExternal: (List<String>) -> Unit = { ProcessBuilder(it).start() }) {
     val folder = MpvLocator.suggestedDirectory(dataRoot)
-    var external by remember { mutableStateOf(MpvLocator.findExecutable()) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    var external by remember { mutableStateOf(findExecutable()) }
+    var notice by remember(video.generation) { mutableStateOf<String?>(null) }
+    val transferable = video.stream.playbackLeaseId == null
+    val executable = external.takeIf { transferable }
+    fun openExternal(path: Path): Boolean {
+        // Never transfer a host-owned playback lease to another process, even for the opt-in shortcut.
+        if (!transferable) return false
+        val stream = video.stream.toMpvStream(video.startSeconds,
+            listOfNotNull(state.content?.title, video.chapter.title).joinToString(" · "))
+        return runCatching { startExternal(MpvLocator.commandLine(path, stream)) }
+            .onSuccess { notice = desktopText("video.externalOpened") }
+            .onFailure { notice = desktopText("video.externalFailed", it.message ?: it.javaClass.simpleName) }
+            .isSuccess
+    }
+    // One automatic attempt per episode opening. A launch failure leaves Retry, manual play and Back accessible.
+    val back by rememberUpdatedState(onBack)
+    LaunchedEffect(video.chapter.id, video.generation) {
+        if (state.videoSettings.autoExternalMpvOnMissingLibrary && executable != null && openExternal(executable)) back()
+    }
+    MissingLibraryPanel(folder.toString(), transferable, notice,
+        onOpenFolder = {
+            runCatching { Files.createDirectories(folder); java.awt.Desktop.getDesktop().open(folder.toFile()) }
+                .onFailure { notice = desktopText("video.openFolderFailed", it.message ?: it.javaClass.simpleName) }
+        },
+        onRetry = { onRetry(); external = findExecutable() },
+        onCopy = {
+            if (transferable) {
+                Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(video.stream.url), null)
+                notice = desktopText("video.urlCopied")
+            }
+        },
+        onExternal = executable?.let { path -> { openExternal(path) } }, onBack = onBack)
+}
+
+@Composable
+internal fun MissingLibraryPanel(folder: String, transferable: Boolean, notice: String?, onOpenFolder: () -> Unit,
+    onRetry: () -> Unit, onCopy: () -> Unit, onExternal: (() -> Unit)?, onBack: () -> Unit) {
+    val backFocus = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        val goBack = event.type == KeyEventType.KeyDown && (event.key == Key.Escape || event.key == Key.Backspace ||
+            (event.key == Key.DirectionLeft && event.isAltPressed))
+        if (goBack) onBack()
+        goBack
+    }, contentAlignment = Alignment.Center) {
         Surface(color = PlayerPanel, shape = RoundedCornerShape(12.dp), modifier = Modifier.widthIn(max = 720.dp)) {
-            Column(Modifier.padding(24.dp).testTag("video-missing-library"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(if (MpvLocator.supportsEmbeddedPlayback) desktopText("video.libmpvMissing")
-                    else desktopText("video.externalRequired"),
-                    color = PlayerText, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (MpvLocator.supportsEmbeddedPlayback) {
-                    // A Linux distribution packages libmpv; telling those users to fetch a Windows DLL would be wrong.
-                    if (MpvLocator.packagedByDistribution) desktopText("video.libmpvHintLinux")
-                    else desktopText("video.libmpvHint")
-                } else desktopText("video.externalHint"), color = PlayerMuted)
-                if (MpvLocator.supportsEmbeddedPlayback) Text(folder.toString(), color = PlayerText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (MpvLocator.supportsEmbeddedPlayback) {
-                        Button({
-                            runCatching { Files.createDirectories(folder); java.awt.Desktop.getDesktop().open(folder.toFile()) }
-                                .onFailure { notice = desktopText("video.openFolderFailed", it.message ?: it.javaClass.simpleName) }
-                        }) { Text(desktopText("video.openFolder")) }
-                    }
-                    OutlinedButton({ onRetry(); external = MpvLocator.findExecutable() },
-                        modifier = Modifier.testTag("video-retry-library")) { Text(desktopText("video.detectAgain")) }
-                    if (video.stream.playbackLeaseId == null) OutlinedButton({
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(video.stream.url), null)
-                        notice = desktopText("video.urlCopied")
-                    }) { Text(desktopText("video.copyUrl")) }
-                    if (video.stream.playbackLeaseId == null) external?.let { executable ->
-                        OutlinedButton({
-                            val stream = video.stream.toMpvStream(video.startSeconds,
-                                listOfNotNull(state.content?.title, video.chapter.title).joinToString(" · "))
-                            runCatching { ProcessBuilder(MpvLocator.commandLine(executable, stream)).start() }
-                                .onSuccess { notice = desktopText("video.externalOpened") }
-                                .onFailure { notice = desktopText("video.externalFailed", it.message ?: it.javaClass.simpleName) }
-                        }) { Text(desktopText("video.playExternal")) }
-                    }
-                    TextButton(onBack) { Text(desktopText("video.backToDetails")) }
+            Column(Modifier.padding(16.dp).testTag("video-missing-library")) {
+                // Keep navigation outside the scroll area. Focus it so shortcuts work before any mouse click.
+                TextButton(onBack, modifier = Modifier.focusRequester(backFocus).testTag("video-missing-back"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = PlayerText)) {
+                    Text(desktopText("video.backToDetails"))
                 }
-                if (video.stream.playbackLeaseId != null) Text(desktopText("video.managedLocalOnly"), color = PlayerMuted)
-                notice?.let { Text(it, color = PlayerMuted) }
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(if (MpvLocator.supportsEmbeddedPlayback) desktopText("video.libmpvMissing")
+                        else desktopText("video.externalRequired"), color = PlayerText, fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    Text(if (MpvLocator.supportsEmbeddedPlayback) {
+                        if (MpvLocator.packagedByDistribution) desktopText("video.libmpvHintLinux")
+                        else desktopText("video.libmpvHint")
+                    } else desktopText("video.externalHint"), color = PlayerMuted)
+                    if (MpvLocator.supportsEmbeddedPlayback) Text(folder, color = PlayerText)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (MpvLocator.supportsEmbeddedPlayback) Button(onOpenFolder) { Text(desktopText("video.openFolder")) }
+                        val actionColors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerText)
+                        OutlinedButton(onRetry, modifier = Modifier.testTag("video-retry-library"), colors = actionColors) {
+                            Text(desktopText("video.detectAgain"))
+                        }
+                        if (transferable) {
+                            OutlinedButton(onCopy, colors = actionColors) { Text(desktopText("video.copyUrl")) }
+                            if (onExternal != null) OutlinedButton(onExternal,
+                                modifier = Modifier.testTag("video-play-external"), colors = actionColors) { Text(desktopText("video.playExternal")) }
+                        }
+                    }
+                    if (!transferable) Text(desktopText("video.managedLocalOnly"), color = PlayerMuted)
+                    notice?.let { Text(it, color = PlayerMuted) }
+                }
             }
         }
     }
+    LaunchedEffect(Unit) { backFocus.requestFocus() }
 }
 
 /**

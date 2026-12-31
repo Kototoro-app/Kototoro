@@ -3,6 +3,10 @@ package org.skepsun.kototoro.desktop.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asSkiaBitmap
+import org.jetbrains.skia.Image
+import java.nio.file.Files
+import java.nio.file.Path
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -32,7 +36,7 @@ class DesktopSourceFilterTest {
 
     @Test
     fun `parser plugins count as built-in and only Windows ecosystems are offered`() {
-        assertEquals(listOf(SourceTag.BUILTIN, SourceTag.MIHON, SourceTag.ANIYOMI, SourceTag.TVBOX, SourceTag.CLOUDSTREAM,
+        assertEquals(listOf(SourceTag.BUILTIN, SourceTag.MIHON, SourceTag.ANIYOMI, SourceTag.LEGADO, SourceTag.TVBOX, SourceTag.CLOUDSTREAM,
             SourceTag.TSUNDOKU), DesktopSourceTagEntries)
         assertEquals(setOf(SourceTag.BUILTIN, SourceTag.MIHON, SourceTag.TSUNDOKU), DesktopSourceFilter.enabledTags(sources))
         assertEquals(setOf(BrowseGroupTab.All, BrowseGroupTab.Content, BrowseGroupTab.Novel),
@@ -46,6 +50,30 @@ class DesktopSourceFilterTest {
         assertEquals(2, DesktopSourceFilter(setOf(SourceTag.MIHON), BrowseGroupTab.Novel).count)
         assertTrue(DesktopSourceFilter().accepts(null, null), "no filter accepts works from removed sources")
         assertFalse(builtIn.accepts(null, "MANGA"), "an uninstalled source has no known origin")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `Legado artwork survives menu and selected pill in both orientations`() {
+        assertEquals("icons/ic_source_legado_mask.png", resolveDesktopIcon(SourceTag.LEGADO.desktopIconName()))
+        assertEquals(DesktopFallbackIcon, resolveDesktopIcon("icons/ic_source_unknown.svg"))
+        for (vertical in listOf(false, true)) runDesktopComposeUiTest(width = 520, height = 600) {
+            var filter by mutableStateOf(DesktopSourceFilter())
+            setContent { DesktopTheme {
+                DesktopSourceFilterControls(filter, listOf(listing("legado", SourceEcosystem.LEGADO, "NOVEL")),
+                    { filter = it }, true, "probe", vertical)
+            } }
+            onNodeWithTag("probe-source-tags").performClick()
+            onNodeWithTag("probe-source-tag:legado").assertIsEnabled().performClick()
+            waitForIdle()
+            assertEquals(setOf(SourceTag.LEGADO), filter.tags)
+            onNodeWithTag("probe-source-tags").performClick()
+            onNodeWithTag("probe-source-tag:legado").assertIsDisplayed()
+            val screenshot = Files.createDirectories(Path.of("build/reports/desktop-smoke")).resolve("legado-filter-$vertical.png")
+            Image.makeFromBitmap(onAllNodes(isRoot()).onLast().captureToImage().asSkiaBitmap()).use { image ->
+                image.encodeToData()?.use { Files.write(screenshot, it.bytes) }
+            }
+        }
     }
 
     @Test
@@ -78,6 +106,7 @@ class DesktopSourceFilterTest {
                 }
             }
             onNodeWithTag("t-source-tags").performClick()
+            onNodeWithTag("t-source-tag:legado").assertIsNotEnabled()
             onNodeWithTag("t-source-tag:aniyomi").assertIsNotEnabled()
             onNodeWithTag("t-source-tag:mihon").performClick()
             assertEquals(setOf(SourceTag.MIHON), filter.tags)

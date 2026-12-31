@@ -55,6 +55,7 @@ data class DesktopVideoSettings(
     val controlsAlpha: Int = 90,
     /** Android's default is 70%; zero means no gradient at all. */
     val gradientAlpha: Int = 70,
+    val autoExternalMpvOnMissingLibrary: Boolean = false,
 ) {
     /** The control bar's opacity; clamped the way Android's preference range clamps it. */
     val controlsOpacity: Float get() = controlsAlpha.coerceIn(MIN_CONTROLS_ALPHA, 100) / 100f

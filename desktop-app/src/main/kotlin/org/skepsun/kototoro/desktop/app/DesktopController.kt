@@ -3661,13 +3661,14 @@ class DesktopController(
         }
     }
 
-    /** Writes the playback preferences the player reads; the same four keys Android's own screen writes. */
+    /** Writes shared playback preferences plus the desktop-only opt-in for external mpv. */
     fun videoSettings(settings: DesktopVideoSettings) = action {
         val saved = videoPreferences.edit(SourcePreferenceEdit(changes = mapOf(
             "video_background" to SourcePreferenceValue.Text(settings.background.name),
             "video_decoder_mode" to SourcePreferenceValue.Text(settings.decoderMode.name),
             "video_controls_alpha" to SourcePreferenceValue.Integer(settings.controlsAlpha),
             "video_gradient_alpha" to SourcePreferenceValue.Integer(settings.gradientAlpha),
+            "desktop_auto_external_mpv" to SourcePreferenceValue.Toggle(settings.autoExternalMpvOnMissingLibrary),
         )))
         mutableState.update { it.copy(videoSettings = settings) }
         if (!saved) mutableState.update { it.copy(error = desktopText("error.videoSettingsInMemory")) }
@@ -3684,6 +3685,7 @@ class DesktopController(
             } ?: DesktopVideoDecoderMode.HARDWARE_PREFERRED,
             controlsAlpha = ((snapshot["video_controls_alpha"] as? SourcePreferenceValue.Integer)?.value ?: 90)
                 .coerceIn(DesktopVideoSettings.CONTROLS_ALPHA_RANGE),
+            autoExternalMpvOnMissingLibrary = (snapshot["desktop_auto_external_mpv"] as? SourcePreferenceValue.Toggle)?.value == true,
             gradientAlpha = ((snapshot["video_gradient_alpha"] as? SourcePreferenceValue.Integer)?.value ?: 70)
                 .coerceIn(DesktopVideoSettings.GRADIENT_ALPHA_RANGE),
         )
