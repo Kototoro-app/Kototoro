@@ -80,7 +80,7 @@ fun MainTopLevelNavDisplay(
     val front = remember { FrontPage() }
     // Reduced visual effects take the shared elements away.
     val detailsCoverMillis = if (sharedTransitionScope == null) 0 else {
-        detailsCoverMillis(detailsTransitionStyle, glassMotion, isPureEdition)
+        detailsCoverMillis(detailsTransitionStyle, glassMotion)
     }
     // Decorate each top-level stack independently so switching tabs does not clear its state.
     val decoratedEntriesByTopLevel: Map<TopLevelNavKey, List<NavEntry<MainNavKey>>> = allTopLevelNavKeys.associateWith { key ->
@@ -120,7 +120,7 @@ fun MainTopLevelNavDisplay(
         contentAlignment = Alignment.TopStart,
         sceneStrategies = sceneStrategies,
         sceneDecoratorStrategies = emptyList<SceneDecoratorStrategy<MainNavKey>>(),
-        sharedTransitionScope = if (isPureEdition) null else sharedTransitionScope,
+        sharedTransitionScope = sharedTransitionScope,
         transitionSpec = if (isPureEdition) defaultTransitionSpec() else {
             { fadeThrough.enter(this) }
         },
@@ -197,15 +197,13 @@ private fun NoteFrontPage(
 }
 
 /**
- * How long details stay in front of the page they came from. The page turn moves the two side by side, and Pure
- * cross-fades them.
+ * How long details stay in front of the page they came from. The legacy page turn moves
+ * both scenes side by side; hero transitions keep the origin stable in both editions.
  */
 internal fun detailsCoverMillis(
     style: ListToDetailsTransition,
     glassMotion: GlassDetailsMotion?,
-    isPureEdition: Boolean,
 ): Int = when {
-    isPureEdition -> 0
     glassMotion != null -> if (glassMotion.reduced) 0 else glassMotion.returnDuration
     style == ListToDetailsTransition.LEGACY_SLIDE -> 0
     else -> MainNavigationMotion.HeroMillis
@@ -230,8 +228,8 @@ internal fun rememberDirectDetailsPushPending(navState: MainNavState, hasScene: 
  * Navigation-relation -> scene metadata. Top-level / sibling entries fade through
  * (also the NavDisplay default); source lists use Hierarchical; search uses the
  * Z-axis workspace; details use HeroExpand by default, or the selectable legacy
- * full-width page turn when the user opts into it. In Pure, returns null so
- * entries defer to Navigation 3's built-in default transitions.
+ * full-width page turn when the user opts into it. Pure retains these details
+ * transitions but leaves non-details entries to Navigation 3 defaults.
  */
 internal fun resolveNavigationTransitionPreset(
     key: MainNavKey,
@@ -240,7 +238,7 @@ internal fun resolveNavigationTransitionPreset(
     glassMotion: GlassDetailsMotion?,
     isPureEdition: Boolean,
 ): KototoroMotionPreset? = when {
-    isPureEdition -> null
+    isPureEdition && key !is DetailsNavKey -> null
     key is DetailsNavKey && glassMotion != null -> KototoroMotionCatalog.glassDetails(glassMotion)
     key is DetailsNavKey && detailsTransitionStyle == ListToDetailsTransition.LEGACY_SLIDE -> KototoroMotionCatalog.legacySlide
     else -> KototoroMotionCatalog.preset(KototoroMotionCatalog.forRelation(prev, key))

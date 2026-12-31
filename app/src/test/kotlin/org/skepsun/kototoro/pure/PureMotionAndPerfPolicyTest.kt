@@ -24,7 +24,7 @@ import org.skepsun.kototoro.main.ui.navigation3.resolveNavigationTransitionPrese
 class PureMotionAndPerfPolicyTest {
 
     @Test
-    fun `Pure edition defers to Navigation 3 built-in default transitions across Details, lists, search, and top-level tabs`() {
+    fun `Pure edition retains Navigation 3 built-in transitions outside Details`() {
         val glassMotion = GlassDetailsMotion.create(
             style = InterfaceStyle.IOS,
             preference = ListToDetailsTransition.HERO_EXPAND,
@@ -36,7 +36,6 @@ class PureMotionAndPerfPolicyTest {
             RecordsNavKey,
             SettingsNavKey,
             ContentListNavKey("LOCAL"),
-            DetailsNavKey(mangaId = 42L),
             SearchNavKey(query = "frieren"),
         )
         for (key in keys) {
@@ -56,6 +55,27 @@ class PureMotionAndPerfPolicyTest {
                 isPureEdition = true,
             ).shouldBeNull()
         }
+    }
+
+    @Test
+    fun `Pure restores the same Details motion presets as Standard`() {
+        val key = DetailsNavKey(mangaId = 42L)
+        val glassMotion = GlassDetailsMotion.create(
+            InterfaceStyle.IOS, ListToDetailsTransition.HERO_EXPAND, reduced = false,
+        )
+        for (origin in listOf(ExploreNavKey, FavoritesNavKey, RecordsNavKey,
+            ContentListNavKey("LOCAL"), SearchNavKey(query = "frieren"), DetailsNavKey(mangaId = 41L))) {
+            for (style in ListToDetailsTransition.entries) {
+                for (motion in listOf(null, glassMotion,
+                    GlassDetailsMotion.create(InterfaceStyle.IOS, ListToDetailsTransition.HERO_EXPAND, reduced = true))) {
+                    val standard = resolveNavigationTransitionPreset(key, origin, style, motion, false)
+                    standard.shouldNotBeNull()
+                    resolveNavigationTransitionPreset(key, origin, style, motion, true) shouldBeSameInstanceAs standard
+                }
+            }
+        }
+        resolveNavigationTransitionPreset(key, ExploreNavKey, ListToDetailsTransition.LEGACY_SLIDE, null, true) shouldBeSameInstanceAs
+            KototoroMotionCatalog.legacySlide
     }
 
     @Test
