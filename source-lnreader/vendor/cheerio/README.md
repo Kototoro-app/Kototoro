@@ -1,59 +1,65 @@
-# LNReader offline Cheerio
+# LNReader offline full Cheerio
 
-The upstream LNReader plugin manager exports `{ load }` from Cheerio
-[at revision 28b48a4b](https://github.com/LNReader/lnreader/blob/28b48a4bbb3331dc8fe23676c3adc846fc6bc1f6/src/plugins/pluginManager.ts).
-This bundle uses the same Cheerio 1.0.0-rc.12 dependency, not a DOM approximation.
-The pinned browser bundle has no Node runtime, external imports, or additional
-host capabilities.
+The LNReader plugin manager supplies `{ load }` from Cheerio. Kototoro
+uses the full browser implementation (not slim and not a simulated
+fallback). The used versions are **paired unreleased upstream source
+commits**, not the same-number registry packages:
 
-Rebuild only when deliberately updating the pinned dependencies:
+- Cheerio `2d172af5b0976b4f6bb1da88245bcde04f620bf6`
+  ([upstream](https://github.com/cheeriojs/cheerio/commit/2d172af5b0976b4f6bb1da88245bcde04f620bf6)).
+- cheerio-select `0797ae7e8cf5f38df8b913e46346401ae0d38e53`
+  ([upstream](https://github.com/cheeriojs/cheerio-select/commit/0797ae7e8cf5f38df8b913e46346401ae0d38e53)).
+
+The npm tarballs are the compiled outputs of those exact sources and are
+retained offline with their original package metadata and licenses.
+Cheerio and cheerio-select source tests passed 1085/1085 and 71/71.
+The newer pair uses supported parse5 8.1.1, selector css-select 7.0.0,
+css-what 8.1.0, domutils 4.1.2, htmlparser2 12.0.0, and compatible DOM
+packages. The lock also retains entities 8.0.0 for htmlparser2 as in
+the tested upstream lock. This is a within-range pin, not a major
+override. npm audit --omit=dev reported zero findings when tested.
+
+The browser bundle has no Node runtime, external imports, or additional
+host capabilities. All 15 bundled packages' license files are included
+in the script and THIRD_PARTY_NOTICES.txt. The generator checks both
+upstream tarball SHA-256 values before reading the bundled dependencies.
+
+## Rebuild
+
+Use Node 24.23.0 and esbuild pinned by package-lock.json. Normal Gradle
+Android/iOS builds do not use npm, download or regenerate any library.
+For a byte-for-byte bundle check:
 
 ```sh
 cd source-lnreader/vendor/cheerio
 npm ci --ignore-scripts --no-audit --no-fund
-npm run build
 npm run check
 ```
 
-Use Node 22/npm 10. The lockfile pins the bundler and all resolved packages with
-integrity values. The generated Kotlin source embeds all transitive licenses.
-The boolbase npm tarball omits its ISC notice; this directory retains the
-official repository copy from commit e06fa8f0cad4aed4bab270def71ee288ac811ff0
-with SHA-256 verification in the generator. The packaged license and generated
-Kotlin script are verified byte-for-byte by npm run check. Ordinary Gradle
-Android/iOS builds do not use npm or download JavaScript.
+To intentionally update the embedded bundle, run npm run build, verify
+the byte-for-byte check, lock changes and all notices. To reconstruct the
+original checked-in upstream tarballs from source, run the separate
+`verify-upstream.sh` (network/build-time only; checks and never silently
+replaces the retained archives).
 
-The script is assembled only when an LNReader context loads, keeping each
-constant below JVM constant-pool limits. QuickJS retains the existing host
-heap/stack budgets; JavaScriptCore has no public equivalent heap limit. Large
-document memory use differs from the former native DOM and should be measured
-on target devices. No truncation, semantic limit, or simulated fallback is
-implemented in the library.
+## Compatibility and resource policy
 
-## Experimental / not ready to ship
+The full browser entry retains parse5 and matches the tested RC12
+selector/traversal/HTML contract. Slim differs for implicit html/body,
+tbody, malformed nesting, foster parenting, entity serialization, SVG.
+Do not choose it automatically based on document size. The original native
+bridge was outside guest heap accounting and can silently turn an
+oversized JSON selection into an empty result. It is not an automatic
+fallback for a real-Cheerio operation.
 
-The exact upstream version currently resolves affected transitive packages:
-parse5 (GHSA-wp8c-jm64-5g84), domutils (GHSA-42h4-gpjh-8xhf and related
-stack/CPU advisories), and css-what (GHSA-4x64-245j-54h4,
-GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). Resolve these before release;
-do not treat the guest heap cap as a mitigation for CPU denial of service.
-
-On Linux QuickJS with the Android production 64MiB heap and 1MiB stack caps,
-a 1.043M-char synthetic 7000-row catalogue takes about 2s and 19.6MB guest
-heap; 2.086M chars/14000 rows takes about 3s and 38MB. A 4.172M-char
-28000-row catalogue fails with a clean guest OOM. The old native bridge
-handles all three, with native allocations outside guest heap accounting.
-This performance/size regression requires an operation-specific resource
-policy or efficient real-library strategy. Do not silently fall back to
-the old bridge or globally raise heap caps.
-
-A separate local probe of current Cheerio 1.2.0's browser export did not
-produce a safe drop-in upgrade. Replacing css-select with 7.0.0 loses
-exports used by cheerio-select 2.1.0; esbuild fails to link. Keeping css-select
-5 and forcing the patched domutils 4.1.2, css-what 8.1.0, parse5 8.1.1,
-parse5-htmlparser2-tree-adapter 8.0.2 and corresponding DOM packages
-produced a browser bundle with zero npm audit findings, but failed the
-first actual selector fixture (TypeError: adapter.isTag is not a function).
-Do not override incompatible major versions just to obtain a green audit.
-Prefer upstream-supported dependency modernization or narrowly reviewed
-upstream security backports followed by upstream and LNReader contract tests.
+Full Cheerio's measured guest allocations: 1/2 MiB ordinary catalogue
+~21/39 MB used; 4 MiB ordinary ~76 MB used / 91 MB malloc (96 MiB cap);
+1 MiB densely nested/short-row catalogue ~98 MB used / 115 MB malloc
+(128 MiB cap). At 64 MiB both real full and real slim fail the large
+cases. Linux JSC fresh process full 4 MiB catalogue ~197 MB RSS; 4 MiB
+node-heavy ~521 MB RSS. These are Windows/Linux JVM and Linux JSC
+measurements, not Android/iOS device limits. Do not globally raise the
+heap or silently truncate content. Android uses explicit staged
+operation admission; iOS does not enable a backend whose heap and CPU
+cannot be hard-bounded via public JSC APIs. Device measurements and
+iOS bounded interpreter validation are release-gating work.

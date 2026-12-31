@@ -6,6 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const check = process.argv.includes('--check');
+// Both tarballs are built from the exact paired upstream commits in README.md.
+const upstream = {
+  'cheerio-2d172af5.tgz': 'ef56d4d9659ba3921bbe394bc894ee6edc4c0b28ac1d6057fa4e1bdd3926548f',
+  'cheerio-select-0797ae7e.tgz': '6cbee1cb4c3274e84d954ac2b3b8a48693680636955684a8c54b4a6bf059021c',
+};
+for (const [name, expected] of Object.entries(upstream)) {
+  const actual = createHash('sha256').update(readFileSync(join(root, 'upstream', name))).digest('hex');
+  if (actual !== expected) throw new Error('Upstream source package checksum mismatch: ' + name);
+}
 const destination = resolve(root, '../../src/commonMain/kotlin/org/skepsun/kototoro/lnreader/LNReaderUpstreamCheerio.kt');
 const result = await build({
   absWorkingDir: root,
@@ -39,12 +48,6 @@ for (const input of Object.keys(result.metafile.inputs)) {
         let license;
         if (files.length) {
           license = files.sort().map(name => readFileSync(join(folder, name), 'utf8')).join('\n\n');
-        } else if (id === 'boolbase@1.0.0' && pkg.license === 'ISC') {
-          // The npm tarball omits the license file. Retain the official repository's ISC notice.
-          license = readFileSync(join(root, 'boolbase-LICENSE.txt'), 'utf8');
-          if (createHash('sha256').update(license).digest('hex') !== 'cdf4d87ae0a6c160227263bf4e39a0a10e30e89ae7256e0f7ac7bde0836552c6') {
-            throw new Error('boolbase upstream license does not match its pinned copy');
-          }
         } else {
           throw new Error('Missing upstream license for ' + id);
         }

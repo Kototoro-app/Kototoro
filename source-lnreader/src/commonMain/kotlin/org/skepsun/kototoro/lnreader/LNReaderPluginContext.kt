@@ -527,8 +527,8 @@ class LNReaderPluginContext private constructor(
                 engine.evaluate(LNReaderScripts.fetchScript(), "<fetch-bridge>")
                 engine.evaluate(LNReaderScripts.consoleScript(), "<console>")
                 engine.evaluate(LNREADER_URL_POLYFILL, "<url-polyfill>")
-                engine.evaluate(LNReaderUpstreamCheerio.script(), "<upstream-cheerio>")
                 engine.evaluate(LNReaderScripts.polyfillScript(), "<polyfills>")
+                engine.evaluate(LNReaderUpstreamCheerio.script(), "<upstream-cheerio>")
                 engine.evaluate(LNReaderScripts.moduleStubs(), "<module-stubs>")
                 engine.evaluate(jsCode, "<lnreader-plugin>")
                 val sanitized = context.sanitizedId
