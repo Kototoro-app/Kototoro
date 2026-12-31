@@ -18,7 +18,7 @@ internal class InMemorySharedPreferences : SharedPreferences {
 
     override fun getInt(key: String, defValue: Int): Int = values[key] as? Int ?: defValue
 
-    override fun getLong(key: String, defValue: Long): Long = values[key] as? Long ?: defValue
+    override fun getLong(key: String, defValue: Long): Long = (values[key] ?: defValue) as Long
 
     override fun getFloat(key: String, defValue: Float): Float = values[key] as? Float ?: defValue
 

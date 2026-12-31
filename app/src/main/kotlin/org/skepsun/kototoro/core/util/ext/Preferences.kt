@@ -69,21 +69,16 @@ internal enum class PreferenceStorageType {
     STRING_SET,
 }
 
-/**
- * Maps a raw preference value (exactly as parsed by org.json from a backup
- * SETTINGS file) onto the app-wide numeric storage policy:
- *
- *  - every integral value that fits in [Int] is stored as `Int`, so any plain
- *    `getInt()` reader (novel marking settings, backup settings screen, ...)
- *    can never hit a `ClassCastException` after a settings restore;
- *  - only out-of-range `Long` values (epoch timestamps, big counters) stay
- *    `Long`, which every `getSafeLong()`/`getSafeFloat()` reader already handles.
- *
- * The policy is idempotent: restoring the same backup repeatedly never changes
- * the underlying storage type of a key.
- */
-internal fun preferenceStorageOp(value: Any?): Pair<PreferenceStorageType, Any>? =
-    when (value) {
+/** Integral JSON numbers use the setting's declared Long type when known, and otherwise
+ * keep the Int-if-in-range policy (including reader-grid settings and legacy backups). */
+internal fun preferenceStorageOp(value: Any?, expectsLong: Boolean = false): Pair<PreferenceStorageType, Any>? =
+    if (expectsLong) {
+        when (value) {
+            is Int -> PreferenceStorageType.LONG to value.toLong()
+            is Long -> PreferenceStorageType.LONG to value
+            else -> null // Not an integral JSON value. Don't persist it under the wrong type.
+        }
+    } else when (value) {
         is Boolean -> PreferenceStorageType.BOOLEAN to value
         is Int -> PreferenceStorageType.INT to value
         is Long ->
@@ -105,9 +100,9 @@ fun SharedPreferences.Editor.removeAll(preferences: SharedPreferences) {
     preferences.all.keys.forEach { remove(it) }
 }
 
-fun SharedPreferences.Editor.putAll(values: Map<String, *>) {
+fun SharedPreferences.Editor.putAll(values: Map<String, *>, longKeys: Set<String> = emptySet()) {
     values.forEach { (key, value) ->
-        val (type, stored) = preferenceStorageOp(value) ?: return@forEach
+        val (type, stored) = preferenceStorageOp(value, key in longKeys) ?: return@forEach
         when (type) {
             PreferenceStorageType.BOOLEAN -> putBoolean(key, stored as Boolean)
             PreferenceStorageType.INT -> putInt(key, stored as Int)
@@ -137,6 +132,27 @@ fun SharedPreferences.getSafeInt(key: String, defValue: Int): Int {
         } ?: defValue
         edit { putInt(key, recovered) }
         recovered
+    }
+}
+
+/** Repairs Long settings written as Int by earlier restores, preserving their actual value. */
+internal fun SharedPreferences.getSafeLong(
+    key: String,
+    defValue: Long,
+    coerceLegacyFormats: Boolean = true,
+): Long {
+    return try {
+        getLong(key, defValue)
+    } catch (_: ClassCastException) {
+        when (val raw = all[key]) {
+            is Int -> raw.toLong()
+            is Long -> raw
+            is Float -> if (coerceLegacyFormats) raw.toLong() else defValue
+            is String -> if (coerceLegacyFormats) raw.toLongOrNull() ?: defValue else defValue
+            else -> defValue
+        }.also {
+            edit { putLong(key, it) }
+        }
     }
 }
 

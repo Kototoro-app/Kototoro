@@ -76,6 +76,7 @@ import org.skepsun.kototoro.core.util.ext.connectivityManager
 import org.skepsun.kototoro.core.util.ext.activityManager
 import org.skepsun.kototoro.core.util.ext.getEnumValue
 import org.skepsun.kototoro.core.util.ext.getSafeFloat
+import org.skepsun.kototoro.core.util.ext.getSafeLong
 import org.skepsun.kototoro.core.util.ext.getSafeInt
 import org.skepsun.kototoro.core.util.ext.observeChanges
 import org.skepsun.kototoro.core.util.ext.putAll
@@ -97,23 +98,6 @@ import org.skepsun.kototoro.core.ui.chapters.ChapterGridSizeRange
 private const val PAGE_THUMBNAIL_ASPECT_RATIO_DEFAULT = 0.7f
 private const val PAGE_THUMBNAIL_ASPECT_RATIO_MIN = 0.35f
 private const val PAGE_THUMBNAIL_ASPECT_RATIO_MAX = 1f
-
-private fun SharedPreferences.getSafeLong(key: String, defValue: Long): Long {
-    return try {
-        getLong(key, defValue)
-    } catch (_: ClassCastException) {
-        when (val raw = all[key]) {
-            is Int -> raw.toLong()
-            is Long -> raw
-            is Float -> raw.toLong()
-            is String -> raw.toLongOrNull() ?: defValue
-            else -> defValue
-        }.also {
-            edit { putLong(key, it) }
-        }
-    }
-}
-
 
 enum class AppFontPreset {
     SYSTEM,
@@ -1323,7 +1307,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Moment of the last accepted webhook request, the base of the 60 s minimum interval. */
     var trackerWebhookLastSentAt: Long
-        get() = prefs.getLong(KEY_TRACKER_WEBHOOK_LAST_SENT, 0L)
+        get() = prefs.getSafeLong(KEY_TRACKER_WEBHOOK_LAST_SENT, 0L)
         set(value) = prefs.edit { putLong(KEY_TRACKER_WEBHOOK_LAST_SENT, value) }
 
     var trackerTwoWayProgressEnabled: Boolean
@@ -2876,12 +2860,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
 
     /** Picks which of the reader's genres each source is asked for; only a manual refresh changes it. */
     var suggestionsRotationSeed: Long
-        get() = prefs.getLong(KEY_SUGGESTIONS_ROTATION_SEED, 0L)
+        get() = prefs.getSafeLong(KEY_SUGGESTIONS_ROTATION_SEED, 0L)
         set(value) = prefs.edit { putLong(KEY_SUGGESTIONS_ROTATION_SEED, value) }
 
     /** When the stored suggestions were last rebuilt, 0 if never. */
     var suggestionsGeneratedAt: Long
-        get() = prefs.getLong(KEY_SUGGESTIONS_GENERATED_AT, 0L)
+        get() = prefs.getSafeLong(KEY_SUGGESTIONS_GENERATED_AT, 0L)
         set(value) = prefs.edit { putLong(KEY_SUGGESTIONS_GENERATED_AT, value) }
 
     val suggestionsPreferredSources: Set<String>
@@ -3191,7 +3175,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      * An id that no longer matches a category is ignored by the caller, so a deleted category falls back to the dialog.
      */
     var defaultFavouriteCategoryId: Long
-        get() = prefs.getLong(KEY_DEFAULT_FAVOURITE_CATEGORY, 0L)
+        get() = prefs.getSafeLong(KEY_DEFAULT_FAVOURITE_CATEGORY, 0L)
         set(value) = prefs.edit { putLong(KEY_DEFAULT_FAVOURITE_CATEGORY, value) }
 
     var isFavouritesShelfEnabled: Boolean
@@ -3610,7 +3594,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         prefs.edit {
             // Key by key instead of clear(), which does not notify listeners on every Android version.
             prefs.all.keys.filter(isReplaced).forEach { remove(it) }
-            putAll(m.filterKeys(isReplaced))
+            putAll(m.filterKeys(isReplaced), BackupSettingsFilter.longKeys)
         }
         migrateLegacyUiPreferences()
         migrateRetiredGeminiModels()
