@@ -138,7 +138,11 @@ class LNReaderSourceRuntime(
         }?.takeIf { it.isNotEmpty() }
         val query = filter?.query
         return operation(sourceName, "getList") { context, plugin ->
-            val items = if (!query.isNullOrBlank()) context.searchNovels(query, page) else context.popularNovels(page, selected)
+            val items = if (!query.isNullOrBlank()) {
+                context.searchNovels(query, page)
+            } else {
+                context.popularNovels(page, selected, showLatestNovels = order == ORDER_NEWEST)
+            }
             val site = site(plugin)
             items.map { it.toContent(plugin).at(site) }
         }
