@@ -10,10 +10,67 @@ import org.skepsun.kototoro.reader.novel.NovelChapterTranslation
 import org.skepsun.kototoro.reader.novel.NovelParagraph
 import org.skepsun.kototoro.reader.novel.NovelParagraphType
 import org.skepsun.kototoro.reader.novel.NovelReaderSettings
+import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.NovelTranslationDisplayMode
 import org.skepsun.kototoro.reader.novel.annotation.NovelMarkingEntity
 
 class NovelComposeReaderViewModelTest {
+
+    @Test
+    fun `direct chapter jump resets stitched scroll window and ignores old viewport`() {
+        val model = NovelComposeReaderViewModel()
+        val settings = NovelReaderSettings(readingMode = ReadingMode.SCROLL)
+        model.publishChapter(25L, 24, "Chapter 25", "First", settings, null)
+        model.publishAdjacentChapter(NovelComposeChapterContent(26L, 25, "Chapter 26", "Second", null))
+        model.publishAdjacentChapter(NovelComposeChapterContent(27L, 26, "Chapter 27", "Third", null))
+        model.publishScrollPosition(NovelComposeScrollPosition(5, 20))
+        val oldGeneration = model.uiState.value.chapterWindowGeneration
+
+        val newGeneration = model.beginChapterLoad(26)
+        assertFalse(model.focusVisibleChapter(oldGeneration, 24))
+        assertFalse(model.focusVisibleChapter(newGeneration, 24))
+        model.publishChapter(27L, 26, "Chapter 27", "Third", settings, null)
+
+        val state = model.uiState.value
+        assertEquals(listOf(26), state.continuousChapters.map { it.chapterIndex })
+        assertEquals(27L, state.chapterId)
+        assertEquals(26, state.currentChapterIndex)
+        assertNull(state.scrollPosition)
+        assertFalse(model.focusVisibleChapter(oldGeneration, 24))
+
+        model.publishAdjacentChapter(NovelComposeChapterContent(28L, 27, "Chapter 28", "Next", null), newGeneration)
+        assertTrue(model.focusVisibleChapter(newGeneration, 27))
+        assertEquals(28L, model.uiState.value.chapterId)
+    }
+
+    @Test
+    fun `late disconnected preload cannot replace selected chapter`() {
+        val model = NovelComposeReaderViewModel()
+        val settings = NovelReaderSettings(readingMode = ReadingMode.SCROLL)
+        model.publishChapter(25L, 24, "Chapter 25", "Old", settings, null)
+        val oldGeneration = model.uiState.value.chapterWindowGeneration
+        val generation = model.beginChapterLoad(29)
+        model.publishChapter(30L, 29, "Chapter 30", "Selected", settings, null)
+
+        model.publishAdjacentChapter(NovelComposeChapterContent(26L, 25, "Chapter 26", "Late", null), oldGeneration)
+        model.publishAdjacentChapter(NovelComposeChapterContent(25L, 24, "Chapter 25", "Disconnected", null), generation)
+        assertEquals(listOf(29), model.uiState.value.continuousChapters.map { it.chapterIndex })
+        assertEquals(30L, model.uiState.value.chapterId)
+    }
+
+    @Test
+    fun `failed obsolete load must not undo newer navigation`() {
+        val model = NovelComposeReaderViewModel()
+        val settings = NovelReaderSettings(readingMode = ReadingMode.PAGED)
+        model.publishChapter(25L, 24, "Chapter 25", "Old", settings, null)
+        val oldGeneration = model.beginChapterLoad(29)
+        val newGeneration = model.beginChapterLoad(30)
+        assertFalse(model.finishUnrenderedChapterLoad(oldGeneration))
+        assertEquals(30, model.uiState.value.pendingChapterIndex)
+        assertTrue(model.finishUnrenderedChapterLoad(newGeneration))
+        assertNull(model.uiState.value.pendingChapterIndex)
+        assertEquals(24, model.uiState.value.currentChapterIndex)
+    }
 
 	@Test
 	fun `publishing the same chapter keeps its position and image context`() {

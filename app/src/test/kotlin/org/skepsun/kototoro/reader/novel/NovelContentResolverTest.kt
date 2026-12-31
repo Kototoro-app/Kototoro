@@ -217,4 +217,17 @@ class NovelContentResolverTest {
         assertEquals(refetched, result?.manga)
         assertTrue(result!!.isLocal)
     }
+    @Test
+    fun `partial local catalogue retains explicitly selected remote chapter and its successors`() {
+        val remoteChapters = (1L..35L).map { testChapter(it) }
+        val downloaded = (1L..25L).map { testChapter(it, LocalNovelSource).copy(url = "file:///chapter/$it.txt") }
+
+        val chapters = mergeNovelReaderChapters(remoteChapters, downloaded)
+        assertEquals(remoteChapters.map { it.id }, chapters.map { it.id })
+        assertEquals(LocalNovelSource, chapters[24].source)
+        assertEquals(remoteSource, chapters[29].source)
+        assertEquals(30L, chapters[29].id)
+        assertEquals(31L, chapters[30].id)
+    }
+
 }

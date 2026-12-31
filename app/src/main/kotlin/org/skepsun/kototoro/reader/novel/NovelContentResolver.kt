@@ -9,6 +9,7 @@ import org.skepsun.kototoro.local.data.LocalMangaRepository
 import org.skepsun.kototoro.local.data.input.LocalContentParser
 import org.skepsun.kototoro.local.epub.resolveLocalEpubFile
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 
 internal data class ResolvedNovelContent(
@@ -108,3 +109,14 @@ internal suspend fun resolveNovelReaderContent(
 }
 
 private const val TAG = "NovelReaderActivity"
+
+/** Preserve the remote catalogue order, substituting downloaded chapter payloads by exact ID. */
+internal fun mergeNovelReaderChapters(
+    remoteChapters: List<ContentChapter>,
+    localChapters: List<ContentChapter>,
+): List<ContentChapter> {
+    if (remoteChapters.isEmpty()) return localChapters
+    val localById = localChapters.associateBy { it.id }
+    val remoteIds = remoteChapters.mapTo(HashSet()) { it.id }
+    return remoteChapters.map { localById[it.id] ?: it } + localChapters.filterNot { it.id in remoteIds }
+}
