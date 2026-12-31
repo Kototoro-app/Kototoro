@@ -1,8 +1,9 @@
 package org.skepsun.kototoro.lnreader
 
 /**
- * The JavaScript environment LNReader plugins expect, shared by every engine: the same polyfills, `require` modules,
- * cheerio front end and fetch wrapper Android's `LNReaderEngine`/`LNReaderFetchBridge` inject, copied verbatim.
+ * The JavaScript environment LNReader plugins expect, shared by every engine: platform polyfills, explicit
+ * `require` module bindings, the Cheerio bridge and native fetch wrapper. Pinned pure JavaScript dependencies
+ * are loaded separately from [LNReaderUpstreamLibraries].
  * Differences from Android: the native fetch is promise-based on every engine (`__nativeFetch` below, settled by the
  * host) and `fetchProto` uses it instead of a blocking call.
  */
@@ -329,8 +330,8 @@ internal object LNReaderScripts {
 			globalThis.__cheerioResults = {};
 			
 			globalThis.cheerio = ${getNativeCheerioBridge()};
-			globalThis.htmlparser2 = ${getHtmlParser2Library()};
 			
+
 			// publicUrl via the plugin's own resolveUrl(path, isNovel), when it declares one.
 			globalThis.__lnPublicUrl = function(plugin, path, isNovel) {
 				try {
@@ -364,7 +365,7 @@ internal object LNReaderScripts {
 			};
 			globalThis.__libs_novelStatus = ${getNovelStatusLibrary()};
 			globalThis.__libs_filterInputs = ${getFilterInputsLibrary()};
-			globalThis.__libs_dayjs = ${getDayjsLibrary()};
+
 			globalThis.__libs_aes = ${getAesLibrary()};
 			globalThis.__libs_pluginError = ${getPluginErrorLibrary()};
 			globalThis.__libs_storage = (function() {
@@ -439,38 +440,20 @@ internal object LNReaderScripts {
 							return false;
 						}
 					};
-					if (name === 'urlencode') return {
-						encode: function(str) { return encodeURIComponent(String(str)); },
-						decode: function(str) { try { return decodeURIComponent(String(str)); } catch (e) { return String(str); } }
-					};
+					if (name === 'urlencode') return globalThis.__lnBundledLibraries.urlEncoding;
 					if (name === '@libs/utils') return {
 						utf8ToBytes: function(str) { return new TextEncoder().encode(String(str)); },
 						bytesToUtf8: function(bytes) { return new TextDecoder().decode(bytes); }
 					};
 					if (name === '@libs/pluginError') return globalThis.__libs_pluginError;
 
-					if (name === 'htmlparser2') return globalThis.htmlparser2;
+					if (name === 'htmlparser2') return globalThis.__lnBundledLibraries.htmlparser2;
 					if (name === 'cheerio') return globalThis.cheerio;
-					if (name === 'dayjs') return globalThis.__libs_dayjs;
+					if (name === 'dayjs') return globalThis.__lnBundledLibraries.dayjs;
 					
-					// Return a dummy proxy that absorbs any property access without throwing
-					return new Proxy(function() {}, {
-						get: function(target, prop) {
-							if (prop === Symbol.toPrimitive) return () => '';
-							if (prop === 'then') return undefined; // Prevent infinite promise resolving loops 
-							if (prop === 'toJSON') return undefined; // Prevent infinite recursion during JSON.stringify
-							console.log('PROXY GET:', name, prop ? String(prop) : 'unknown');
-							return new Proxy(function() {}, this);
-						},
-						apply: function(target, thisArg, argumentsList) {
-							console.log('PROXY CALL:', name);
-							return new Proxy(function() {}, this);
-						},
-						construct: function(target, args) {
-							console.log('PROXY CONSTRUCT:', name);
-							return new Proxy(function() {}, this);
-						}
-					});
+					// Upstream's package map returns undefined when a module is not provided. Optional
+					// feature probes can check for absence; using it still raises a real JavaScript error.
+					return undefined;
 				};
 			}
 			// CommonJS module support
@@ -1024,122 +1007,6 @@ internal object LNReaderScripts {
 			}
     """.trimIndent()
 
-    fun getHtmlParser2Library(): String = """
-			(function() {
-				const voidElements = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
-				const namedEntities = {
-					amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', ensp: '\u2002', emsp: '\u2003',
-					thinsp: '\u2009', shy: '\u00ad', ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019',
-					sbquo: '\u201a', ldquo: '\u201c', rdquo: '\u201d', bdquo: '\u201e', hellip: '\u2026', middot: '\u00b7',
-					bull: '\u2022', laquo: '\u00ab', raquo: '\u00bb', copy: '\u00a9', reg: '\u00ae', trade: '\u2122',
-					deg: '\u00b0', times: '\u00d7', eacute: '\u00e9'
-				};
-				function decodeEntities(value) {
-					return value.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, function(entity, body) {
-						if (body.charAt(0) !== '#') {
-							return Object.prototype.hasOwnProperty.call(namedEntities, body) ? namedEntities[body] : entity;
-						}
-						const isHex = body.charAt(1) === 'x' || body.charAt(1) === 'X';
-						const code = parseInt(body.substring(isHex ? 2 : 1), isHex ? 16 : 10);
-						return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-					});
-				}
-				return {
-					Parser: function(handlers, options) {
-						const self = this;
-						// Comments and declarations come first so their content is never reported as text.
-						const tokenRegex = /<!--[\s\S]*?(?:-->|(?![\s\S]))|<[!?][^>]*>|<(\/?)([a-zA-Z][\w:-]*)((?:[^>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*)>/g;
-						let buffer = '';
-						let position = 0;
-						let rawTag = null;
-						let paused = false;
-						let ended = false;
-						let finished = false;
-
-						this.handlers = handlers || {};
-						this.options = options || {};
-						this.isVoidElement = function(tagName) { return voidElements.has(tagName.toLowerCase()); };
-
-						function emitText(text, decode) {
-							if (text && self.handlers.ontext) self.handlers.ontext(decode ? decodeEntities(text) : text);
-						}
-
-						function emitTag(isClosing, tagName, attrsStr) {
-							if (isClosing) {
-								if (self.handlers.onclosetag) self.handlers.onclosetag(tagName);
-								return;
-							}
-							const attrs = {};
-							const attrRegex = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-							let attr;
-							while ((attr = attrRegex.exec(attrsStr)) !== null) {
-								attrs[attr[1].toLowerCase()] = decodeEntities(attr[2] || attr[3] || attr[4] || '');
-							}
-							const isSelfClosing = attrsStr.trim().endsWith('/');
-							if ((tagName === 'script' || tagName === 'style') && !isSelfClosing) rawTag = tagName;
-							if (self.handlers.onopentag) self.handlers.onopentag(tagName, attrs);
-							if ((voidElements.has(tagName) || isSelfClosing) && self.handlers.onclosetag) {
-								self.handlers.onclosetag(tagName);
-							}
-						}
-
-						// Every callback may call pause(), so the flag is checked again before each token.
-						function parse() {
-							while (!paused && position < buffer.length) {
-								if (rawTag) {
-									const closing = new RegExp('</' + rawTag, 'ig');
-									closing.lastIndex = position;
-									const found = closing.exec(buffer);
-									const text = buffer.substring(position, found ? found.index : buffer.length);
-									position = found ? found.index : buffer.length;
-									rawTag = null;
-									emitText(text, false);
-									continue;
-								}
-								tokenRegex.lastIndex = position;
-								const match = tokenRegex.exec(buffer);
-								const textEnd = match ? match.index : buffer.length;
-								if (textEnd > position) {
-									const text = buffer.substring(position, textEnd);
-									position = textEnd;
-									emitText(text, true);
-									continue;
-								}
-								position = tokenRegex.lastIndex;
-								if (match[2]) emitTag(match[1] === '/', match[2].toLowerCase(), match[3]);
-							}
-						}
-
-						function finish() {
-							if (!ended || paused || finished) return;
-							finished = true;
-							if (self.handlers.onend) self.handlers.onend();
-						}
-
-						this.write = function(html) {
-							buffer = buffer.substring(position) + html;
-							position = 0;
-							parse();
-						};
-						this.pause = function() {
-							paused = true;
-						};
-						this.resume = function() {
-							if (!paused) return;
-							paused = false;
-							parse();
-							finish();
-						};
-						this.end = function(html) {
-							if (html) self.write(html);
-							ended = true;
-							finish();
-						};
-					}
-				};
-			})()
-    """.trimIndent()
-
     fun getNovelStatusLibrary(): String = """
 			(function() {
 				return {
@@ -1204,43 +1071,6 @@ internal object LNReaderScripts {
 						};
 					}
 				};
-			})()
-    """.trimIndent()
-
-    fun getDayjsLibrary(): String = """
-			(function() {
-				function createDay(value) {
-					var date = value === undefined || value === null || value === '' ? new Date() : new Date(value);
-					var valid = !isNaN(date.getTime());
-					function api() {}
-					api.subtract = function(amount, unit) {
-						if (!valid) return api;
-						amount = Number(amount || 0);
-						unit = String(unit || '').toLowerCase();
-						if (unit.indexOf('second') === 0) date = new Date(date.getTime() - amount * 1000);
-						else if (unit.indexOf('minute') === 0) date = new Date(date.getTime() - amount * 60 * 1000);
-						else if (unit.indexOf('hour') === 0) date = new Date(date.getTime() - amount * 60 * 60 * 1000);
-						else if (unit.indexOf('day') === 0) date = new Date(date.getTime() - amount * 24 * 60 * 60 * 1000);
-						else if (unit.indexOf('week') === 0) date = new Date(date.getTime() - amount * 7 * 24 * 60 * 60 * 1000);
-						else if (unit.indexOf('month') === 0) date.setMonth(date.getMonth() - amount);
-						else if (unit.indexOf('year') === 0) date.setFullYear(date.getFullYear() - amount);
-						return api;
-					};
-					api.format = function(pattern) {
-						if (!valid) return 'Invalid Date';
-						var yyyy = String(date.getFullYear());
-						var mm = String(date.getMonth() + 1).padStart(2, '0');
-						var dd = String(date.getDate()).padStart(2, '0');
-						if (pattern === 'LL') return yyyy + '-' + mm + '-' + dd;
-						return yyyy + '-' + mm + '-' + dd;
-					};
-					api.toDate = function() { return date; };
-					api.valueOf = function() { return valid ? date.getTime() : NaN; };
-					return api;
-				}
-				createDay.default = createDay;
-				createDay.__esModule = true;
-				return createDay;
 			})()
     """.trimIndent()
 
