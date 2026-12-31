@@ -115,6 +115,7 @@ fun PlaybackSettingsContent(
     glassControls: PlaybackSettingsToggle? = null,
     /** Android's app-wide quality for online playback. */
     streamingQuality: PlaybackSettingsChoice? = null,
+    externalPlayerFallback: PlaybackSettingsToggle? = null,
     renderDialog: @Composable (PreferenceDialogContent) -> Unit = { PreferenceDialog(it) },
 ) {
     var dialog by remember { mutableStateOf<PlaybackDialog?>(null) }
@@ -154,6 +155,11 @@ fun PlaybackSettingsContent(
                 SettingsRowDivider()
                 SettingsSwitchRow(glassControls.title, glassControls.summary, glassControls.checked, enabled,
                     glassControls.onChange, testTag = "playback-glass-controls", leadingIcon = icons.glassControls)
+            }
+            if (externalPlayerFallback != null) {
+                SettingsRowDivider()
+                SettingsSwitchRow(externalPlayerFallback.title, externalPlayerFallback.summary, externalPlayerFallback.checked,
+                    enabled, externalPlayerFallback.onChange, testTag = "playback-external-mpv-fallback")
             }
             if (aiSettings != null) {
                 SettingsRowDivider()

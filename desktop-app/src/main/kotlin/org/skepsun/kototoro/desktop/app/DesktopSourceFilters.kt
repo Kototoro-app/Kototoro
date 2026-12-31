@@ -62,8 +62,6 @@ internal fun SourceTag.desktopTitle(): String = when (this) {
     else -> id
 }
 
-private fun SourceTag.desktopIcon(): String = "icons/ic_source_$id.svg"
-
 /** Android's top bar content-type chip values: all, manga, novel and video. */
 internal val DesktopContentTabs: List<BrowseGroupTab> =
     listOf(BrowseGroupTab.All, BrowseGroupTab.Content, BrowseGroupTab.Novel, BrowseGroupTab.Video)
@@ -149,14 +147,14 @@ internal fun DesktopSourceFilterControls(filter: DesktopSourceFilter, sources: L
                 }
                 var tagMenu by remember { mutableStateOf(false) }
                 Box {
-                    TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
+                    TopBarIconAction(rememberDesktopPainter(filter.tags.singleOrNull()?.desktopIconName() ?: "icons/ic_filter_menu.svg"),
                         desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
                         modifier = Modifier.testTag("$tagPrefix-source-tags"))
                     DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
                         SourceTypeMenuItems(
                             allLabel = desktopText("common.all"),
                             entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
-                                SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
+                                SourceTypeMenuEntry(tag, tag.desktopTitle(), rememberDesktopPainter(tag.desktopIconName()),
                                     selected = tag in filter.tags, enabled = tag in enabledTags)
                             },
                             onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },
@@ -192,14 +190,14 @@ internal fun DesktopSourceFilterControls(filter: DesktopSourceFilter, sources: L
                 }
                 var tagMenu by remember { mutableStateOf(false) }
                 Box {
-                    TopBarIconAction(painterResource(filter.tags.singleOrNull()?.desktopIcon() ?: "icons/ic_filter_menu.svg"),
+                    TopBarIconAction(rememberDesktopPainter(filter.tags.singleOrNull()?.desktopIconName() ?: "icons/ic_filter_menu.svg"),
                         desktopText("source.type"), { tagMenu = true }, active = filter.tags.isNotEmpty(), enabled = enabled,
                         modifier = Modifier.testTag("$tagPrefix-source-tags"))
                     DropdownMenu(tagMenu && enabled, { tagMenu = false }) {
                         SourceTypeMenuItems(
                             allLabel = desktopText("common.all"),
                             entries = SourceTag.menuOrder(DesktopSourceTagEntries, filter.tags).map { tag ->
-                                SourceTypeMenuEntry(tag, tag.desktopTitle(), painterResource(tag.desktopIcon()),
+                                SourceTypeMenuEntry(tag, tag.desktopTitle(), rememberDesktopPainter(tag.desktopIconName()),
                                     selected = tag in filter.tags, enabled = tag in enabledTags)
                             },
                             onSelect = { tag -> tagMenu = false; onChange(filter.toggle(tag)) },

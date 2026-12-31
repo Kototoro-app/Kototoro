@@ -9,12 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
+import org.skepsun.kototoro.core.ui.settings.PlaybackSettingsToggle
 import org.skepsun.kototoro.core.ui.settings.PlaybackSettingsContent
 import org.skepsun.kototoro.core.ui.settings.PlaybackSettingsUiState
 import org.skepsun.kototoro.core.ui.settings.PreferenceChoice
 
 /**
- * Desktop only projects the player state and writes Android's four playback preferences; the page, its choice lists and
+ * Desktop projects the shared playback preferences plus the desktop-specific external fallback; the page, its choice lists and
  * the two opacity sliders come from the shared [PlaybackSettingsContent].
  *
  * The rows write through [DesktopController.videoSettings], and the player reads them: the backdrop becomes the
@@ -44,6 +45,8 @@ internal fun DesktopPlaybackSettingsPage(controller: DesktopController, state: D
             },
             onControlsAlphaChange = { controller.videoSettings(settings.copy(controlsAlpha = it)) },
             onGradientAlphaChange = { controller.videoSettings(settings.copy(gradientAlpha = it)) },
+            externalPlayerFallback = PlaybackSettingsToggle(desktopText("video.autoExternalFallback"), null,
+                settings.autoExternalMpvOnMissingLibrary) { controller.videoSettings(settings.copy(autoExternalMpvOnMissingLibrary = it)) },
             enabled = active,
         )
     }

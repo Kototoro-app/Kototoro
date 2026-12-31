@@ -80,7 +80,11 @@ def prepareDesktopIcons = tasks.register('prepareDesktopIcons') {
     }
 }
 sourceSets.main.resources.srcDir(desktopIconResources)
-tasks.named('processResources').configure { dependsOn prepareDesktopIcons }
+tasks.named('processResources').configure {
+    dependsOn prepareDesktopIcons
+    // Legado's Android drawable wraps a bitmap rather than vector paths.
+    from(rootProject.file('app/src/main/res/drawable-xxhdpi/ic_source_legado_mask.png')) { into 'icons' }
+}
 
 // The reader's smart zoom model and the notice on its training data: the files that Android bundles.
 tasks.named('processResources').configure {
