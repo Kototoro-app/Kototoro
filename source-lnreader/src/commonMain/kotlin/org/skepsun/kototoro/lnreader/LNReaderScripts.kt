@@ -451,7 +451,9 @@ internal object LNReaderScripts {
 					if (name === 'cheerio') return globalThis.cheerio;
 					if (name === 'dayjs') return globalThis.__lnBundledLibraries.dayjs;
 					
-					throw new Error('Unsupported LNReader module: ' + String(name));
+					// Upstream's package map returns undefined when a module is not provided. Optional
+					// feature probes can check for absence; using it still raises a real JavaScript error.
+					return undefined;
 				};
 			}
 			// CommonJS module support

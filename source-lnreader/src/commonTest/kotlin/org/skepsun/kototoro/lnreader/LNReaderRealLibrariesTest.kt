@@ -60,10 +60,13 @@ class LNReaderRealLibrariesTest {
     )
 
     @Test
-    fun unsupportedRequireFailsInsteadOfReturningDummyExports() = assertScript(
-        expected = "Unsupported LNReader module: fs",
+    fun unsupportedRequirePreservesOptionalAbsenceAndFailsOnUse() = assertScript(
+        expected = "true|true",
         script = """
-            try { require('fs'); return 'not rejected'; } catch (err) { return err.message; }
+            const optionalAbsent = typeof require('fs') === 'undefined';
+            let failed = false;
+            try { require('fs').readFile('anything'); } catch (err) { failed = err.name === 'TypeError'; }
+            return [optionalAbsent, failed].join('|');
         """,
     )
 }
