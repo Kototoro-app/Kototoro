@@ -11,6 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.skepsun.kototoro.core.source.SourceSite
 import org.skepsun.kototoro.core.source.SourceChallengeException
+import org.skepsun.kototoro.core.source.SourceRateLimitException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -38,15 +39,20 @@ internal class LNReaderFetch(
     var challengedRequest: Pair<String, String?>? = null
         private set
 
-    suspend fun fetch(url: String, initJson: String?, bodyBase64: String?): String = try {
+    suspend fun fetch(
+        url: String, initJson: String?, bodyBase64: String?, observation: LNReaderCatalogueFetchObservation? = null,
+    ): String = try {
         if (!isValidUrl(url)) {
+            observation?.failure = LNReaderJsException("Invalid URL while loading chapter catalogue")
             errorResponse(url, 0, "Security Error", "Invalid URL: $url")
         } else {
-            perform(site?.toSiteUrl(url) ?: url, parseInit(initJson), bodyBase64)
+            perform(site?.toSiteUrl(url) ?: url, parseInit(initJson), bodyBase64, observation)
         }
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
+        observation?.failure = error
+        SourceRateLimitException.find(error)?.let { observation?.rateLimit = it }
         val fatal = http.fatalOf(error)
         if (fatal != null) {
             pendingFatal = fatal
@@ -56,7 +62,9 @@ internal class LNReaderFetch(
         }
     }
 
-    private suspend fun perform(url: String, init: JsonObject?, bodyBase64: String?): String {
+    private suspend fun perform(
+        url: String, init: JsonObject?, bodyBase64: String?, observation: LNReaderCatalogueFetchObservation?,
+    ): String {
         val binary = bodyBase64?.let { Base64.decode(it) }
         val method = if (binary != null) "POST" else init.string("method")?.ifEmpty { null }?.uppercase() ?: "GET"
         val headers = requestHeaders(init, includeOrigin = binary != null || (method != "GET" && method != "HEAD"))
@@ -84,6 +92,14 @@ internal class LNReaderFetch(
             pendingFatal = challenge
             challengedRequest = response.finalUrl.ifEmpty { url } to headers.lastOrNull { it.first.equals("User-Agent", true) }?.second
             return errorResponse(url, response.status, "Protected", challenge.message ?: "Browser verification required")
+        }
+        if (response.status >= 400) {
+            observation?.failure = LNReaderJsException("HTTP status ${response.status} while loading chapter catalogue")
+        }
+        if (response.status == 429) {
+            val retryAfter = response.headers.lastOrNull { it.first.equals("Retry-After", true) }?.second
+                ?.trim()?.toLongOrNull()?.takeIf { it in 0..Long.MAX_VALUE / 1000 }?.times(1000)
+            observation?.rateLimit = SourceRateLimitException(retryAfter)
         }
         val contentType = response.headers.lastOrNull { it.first.equals("Content-Type", true) }?.second
         val text = decodeText(response.body, init.string("__responseCharset")?.takeIf { it.isNotBlank() }, contentType)
@@ -340,3 +356,10 @@ class InMemoryLNReaderCookieJar : LNReaderCookieJar {
 }
 
 internal fun JsonElement?.asStringOrNull(): String? = (this as? JsonPrimitive)?.takeUnless { it is JsonNull }?.contentOrNull
+
+
+/** Captured when a plugin starts a catalogue fetch so late completions cannot poison another operation. */
+internal class LNReaderCatalogueFetchObservation {
+    var failure: Exception? = null
+    var rateLimit: SourceRateLimitException? = null
+}

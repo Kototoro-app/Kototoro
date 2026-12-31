@@ -23,6 +23,10 @@ import org.skepsun.kototoro.lnreader.LNReaderHttpRequest
 import org.skepsun.kototoro.lnreader.LNReaderHttpResponse
 import org.skepsun.kototoro.lnreader.LNReaderJsException
 import org.skepsun.kototoro.lnreader.LNReaderPluginContext
+import org.skepsun.kototoro.lnreader.LNReaderNovelDetails
+import org.skepsun.kototoro.lnreader.LNReaderChapter
+import org.skepsun.kototoro.lnreader.LNReaderChapterCatalogueException
+import org.skepsun.kototoro.lnreader.collectLNReaderChapterPages
 import org.skepsun.kototoro.parsers.model.ContentSource as ParserContentSource
 
 /** Android's side of the shared LNReader runtime: OkHttp tagging, cancellation, and Cloudflare failures. */
@@ -165,32 +169,36 @@ class LNReaderAndroidPlatformTest {
         val challenge = CloudFlareProtectedException(
             url = "https://paged.example/", source = ContentSource("LNREADER_TEST"), headers = okhttp3.Headers.Builder().build(),
         )
-        val attempts = mutableListOf<Int>()
+        val attempts = mutableListOf<String>()
         val error = assertThrows(CloudFlareProtectedException::class.java) {
             runBlocking {
-                collectLNReaderChapterPages(3, pause = {}) { page ->
+                collectLNReaderChapterPages(LNReaderNovelDetails("Novel", "novel", totalPages = 3), rethrowPlatformFatal = ::rethrowLNReaderFatal, pause = {}) { page ->
                     attempts += page
                     // As the shared runtime reports it: the challenge as the cause of the plugin call's failure.
-                    if (page == 2) throw IllegalStateException("parsePage failed", challenge)
-                    listOf("chapter $page")
+                    if (page == "2") throw IllegalStateException("parsePage failed", challenge)
+                    listOf(LNReaderChapter("chapter $page", "chapter/$page"))
                 }
             }
         }
         assertSame(challenge, error)
-        assertEquals(listOf(1, 2), attempts)
+        assertEquals(listOf("1", "2"), attempts)
     }
 
     @Test
-    fun `ordinary page failures are retried and the pages read so far are kept`() = runBlocking {
-        val attempts = mutableListOf<Int>()
+    fun `ordinary page failures are retried without reporting incomplete catalogue as success`() = runBlocking {
+        val attempts = mutableListOf<String>()
         val pauses = mutableListOf<Long>()
-        val chapters = collectLNReaderChapterPages(3, pause = { pauses += it }) { page ->
-            attempts += page
-            if (page == 2) throw java.io.IOException("offline")
-            listOf("chapter $page")
+        val failure = assertThrows(LNReaderChapterCatalogueException::class.java) {
+            runBlocking {
+                collectLNReaderChapterPages(LNReaderNovelDetails("Novel", "novel", totalPages = 3), pause = { pauses += it }) { page ->
+                    attempts += page
+                    if (page == "2") throw java.io.IOException("offline")
+                    listOf(LNReaderChapter("chapter $page", "chapter/$page"))
+                }
+            }
         }
-        assertEquals(listOf("chapter 1"), chapters)
-        assertEquals(listOf(1, 2, 2, 2), attempts)
+        assertTrue(failure.message.orEmpty().contains("2/3"))
+        assertEquals(listOf("1", "2", "2", "2"), attempts)
         assertEquals(listOf(300L, 1000L, 2000L), pauses)
     }
 

@@ -41,6 +41,8 @@ class LNReaderPluginContext private constructor(
     private val timeoutMillis: Long,
     private val log: (level: String, message: String) -> Unit,
 ) {
+    private var chapterPageCall = 0L
+    private var catalogueFetchObservation: LNReaderCatalogueFetchObservation? = null
     private val sanitizedId = pluginId.replace(Regex("[^a-zA-Z0-9_]"), "_")
     /**
      * Runs the fetches the plugin started. A failure in one is reported, never rethrown: an uncaught exception there
@@ -62,7 +64,9 @@ class LNReaderPluginContext private constructor(
     val challengedRequest: Pair<String, String?>? get() = fetch.challengedRequest
 
     private fun startFetch(id: String, url: String, init: String?, bodyBase64: String?) {
-        scope.launch { completions.trySend(id to fetch.fetch(url, init, bodyBase64)) }
+        // Capture at the native binding, before the asynchronous HTTP coroutine is scheduled.
+        val observation = catalogueFetchObservation
+        scope.launch { completions.trySend(id to fetch.fetch(url, init, bodyBase64, observation)) }
     }
 
     private fun takeResponse(id: String): String? = responses.remove(id)
@@ -138,7 +142,7 @@ class LNReaderPluginContext private constructor(
         return parseNovelList(run(script, resultVar, "searchNovels"))
     }
 
-    suspend fun parseNovel(novelPath: String): LNReaderNovelDetails {
+    suspend fun parseNovel(novelPath: String): LNReaderNovelDetails = observeCatalogue { observation ->
         val resultVar = "__parseNovelResult_$sanitizedId"
         val path = escapeForJs(novelPath)
         val script = asyncCall(resultVar, """
@@ -148,24 +152,42 @@ class LNReaderPluginContext private constructor(
                 var pu = globalThis.__lnPublicUrl(plugin, result.path || '$path', true);
                 if (pu) result.publicUrl = pu;
             }
-            return JSON.stringify(result || {});
+            return JSON.stringify(result);
         """)
-        return parseNovelDetails(run(script, resultVar, "parseNovel"))
+        val details = parseNovelDetails(run(script, resultVar, "parseNovel", default = "null", failOnRateLimit = true))
+        if (details.chapters.isEmpty() && details.totalPages == 0) {
+            observation.failure?.let { throw LNReaderChapterCatalogueException("Empty LNReader catalogue after fetch failure", it) }
+        }
+        details
     }
 
-    suspend fun parsePage(novelPath: String, page: Int): List<LNReaderChapter> {
-        val resultVar = "__parsePageResult_${sanitizedId}_$page"
+    suspend fun parsePage(novelPath: String, page: String): List<LNReaderChapter> = observeCatalogue { observation ->
+        val resultVar = "__parsePageResult_${sanitizedId}_${++chapterPageCall}"
         val script = asyncCall(resultVar, """
-            if (typeof plugin.parsePage !== 'function') return '[]';
-            var res = await plugin.parsePage('${escapeForJs(novelPath)}', $page);
-            return JSON.stringify(res || []);
+            if (typeof plugin.parsePage !== 'function') throw new Error('parsePage not found');
+            var res = await plugin.parsePage(${jsString(novelPath)}, ${jsString(page)});
+            return JSON.stringify(res);
         """)
-        val text = run(script, resultVar, "parsePage[$page]")
-        return runCatching {
-            val element = json.parseToJsonElement(text)
-            val array = if (element is JsonObject) element["chapters"] as? JsonArray ?: JsonArray(emptyList()) else element.jsonArray
-            array.mapNotNull(::parseChapterItem)
-        }.getOrDefault(emptyList())
+        val text = run(script, resultVar, "parsePage", default = "null", failOnRateLimit = true)
+        val element = runCatching { json.parseToJsonElement(text) }.getOrElse {
+            throw LNReaderChapterCatalogueException("Invalid LNReader chapter page JSON", it)
+        }
+        val chapters = parseChapterArray(if (element is JsonObject) element["chapters"] else element)
+        // Some plugins deliberately hide locked chapters, so [] is valid in itself. An empty list
+        // following an actual failed fetch is not a verified empty page. A nonempty fallback is valid.
+        if (chapters.isEmpty()) observation.failure?.let { throw it }
+        chapters
+    }
+
+    private suspend fun <T> observeCatalogue(block: suspend (LNReaderCatalogueFetchObservation) -> T): T {
+        check(catalogueFetchObservation == null) { "Concurrent LNReader catalogue call" }
+        val observation = LNReaderCatalogueFetchObservation()
+        catalogueFetchObservation = observation
+        try {
+            return block(observation)
+        } finally {
+            catalogueFetchObservation = null
+        }
     }
 
     suspend fun parseChapter(chapterPath: String): String {
@@ -375,7 +397,9 @@ class LNReaderPluginContext private constructor(
         undefined;
     """.trimIndent()
 
-    private suspend fun run(script: String, resultVar: String, methodName: String, default: String = "[]"): String {
+    private suspend fun run(
+        script: String, resultVar: String, methodName: String, default: String = "[]", failOnRateLimit: Boolean = false,
+    ): String {
         val text = try {
             evaluateUntilSettled(script, resultVar, methodName)
         } catch (error: CancellationException) {
@@ -383,10 +407,18 @@ class LNReaderPluginContext private constructor(
         } catch (error: Exception) {
             // A challenge met by a fetch of this call is the real failure, even when the script then threw.
             fetch.pendingFatal?.let { throw it }
+            if (failOnRateLimit) catalogueFetchObservation?.rateLimit?.let { throw it }
             throw error
         }
         fetch.pendingFatal?.let { throw it }
-        if (text == null) throw LNReaderJsException("$methodName timed out after ${timeoutMillis / 1000} s")
+        if (failOnRateLimit) catalogueFetchObservation?.rateLimit?.let { throw it }
+        if (text == null) {
+            val message = "$methodName timed out after ${timeoutMillis / 1000} s"
+            // Retrying a still-running JS call in the same context could mix its late fetches
+            // into the next chapter page. Fail the catalogue and close this context instead.
+            if (failOnRateLimit) throw LNReaderChapterCatalogueException(message)
+            throw LNReaderJsException(message)
+        }
         val obj = json.parseToJsonElement(text).jsonObject
         if (obj["success"]?.jsonPrimitive?.booleanOrNull == true) {
             val data = obj["data"]
@@ -417,7 +449,8 @@ class LNReaderPluginContext private constructor(
         val name = ch["name"].asStringOrNull() ?: return null
         val path = ch["path"].asStringOrNull() ?: ch["url"].asStringOrNull() ?: return null
         val number = ch["chapterNumber"].asStringOrNull() ?: (ch["chapterNumber"] as? JsonPrimitive)?.intOrNull?.toString()
-        return LNReaderChapter(name, path, ch["releaseTime"].asStringOrNull(), number)
+        if (path.isBlank()) return null
+        return LNReaderChapter(name, path, ch["releaseTime"].asStringOrNull(), number, ch["page"].asStringOrNull())
     }
 
     private fun parseNovelList(text: String): List<LNReaderNovelItem> = runCatching {
@@ -430,9 +463,28 @@ class LNReaderPluginContext private constructor(
         }
     }.getOrDefault(emptyList())
 
+    private fun parseChapterArray(element: JsonElement?): List<LNReaderChapter> {
+        val array = element as? JsonArray
+            ?: throw LNReaderChapterCatalogueException("LNReader chapter catalogue is not an array")
+        if (array.size > MAX_CHAPTER_ITEMS) {
+            throw LNReaderChapterCatalogueException("LNReader chapter page exceeds the $MAX_CHAPTER_ITEMS item limit")
+        }
+        return array.map { item ->
+            parseChapterItem(item) ?: throw LNReaderChapterCatalogueException("Invalid LNReader chapter entry")
+        }
+    }
+
     private fun parseNovelDetails(text: String): LNReaderNovelDetails {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-            ?: return LNReaderNovelDetails(name = "Error", path = "")
+            ?: throw LNReaderChapterCatalogueException("Invalid LNReader novel details")
+        val rawTotal = obj["totalPages"]
+        val totalPages = if (rawTotal == null || rawTotal is JsonNull) 0 else
+            rawTotal.asStringOrNull()?.toIntOrNull()
+                ?: throw LNReaderChapterCatalogueException("Invalid LNReader chapter page count")
+        val rawChapters = obj["chapters"]
+        val chapters = if ((rawChapters == null || rawChapters is JsonNull) && totalPages > 0) {
+            emptyList() // Older paginated plugins omit the first list.
+        } else parseChapterArray(rawChapters)
         val rating = obj["rating"].asStringOrNull()?.toFloatOrNull()?.takeIf { it > 0f }?.let { (it / 5f).coerceIn(0f, 1f) }
         val info = (obj["info"] as? JsonArray)?.mapNotNull { element ->
             val o = element as? JsonObject ?: return@mapNotNull null
@@ -453,8 +505,8 @@ class LNReaderPluginContext private constructor(
             summary = obj["summary"].asStringOrNull() ?: obj["description"].asStringOrNull() ?: "",
             genres = genres,
             status = obj["status"].asStringOrNull().orEmpty(),
-            chapters = (obj["chapters"] as? JsonArray)?.mapNotNull(::parseChapterItem).orEmpty(),
-            totalPages = (obj["totalPages"] as? JsonPrimitive)?.intOrNull ?: 0,
+            chapters = chapters,
+            totalPages = totalPages,
             artist = obj["artist"].asStringOrNull().orEmpty(),
             rating = rating,
             info = info,
@@ -642,6 +694,7 @@ data class LNReaderChapter(
     val path: String,
     val releaseTime: String? = null,
     val chapterNumber: String? = null,
+    val page: String? = null,
 )
 
 data class LNReaderFilter(val key: String, val label: String, val type: String, val options: List<LNReaderFilterOption>)

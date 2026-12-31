@@ -1,7 +1,6 @@
 package org.skepsun.kototoro.lnreader
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.source.SourceBrowserSession
@@ -23,6 +22,7 @@ import org.skepsun.kototoro.core.source.SourcePreferenceScreen
 import org.skepsun.kototoro.core.source.SourcePreferenceUpdate
 import org.skepsun.kototoro.core.source.SourcePreferenceUpdateStatus
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
+import org.skepsun.kototoro.core.source.SourceRateLimitException
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.core.source.SourceRuntime
 import org.skepsun.kototoro.core.source.SourceSite
@@ -42,7 +42,7 @@ data class LNReaderInstalledPlugin(val id: String, val name: String, val code: S
 /**
  * LNReader plugins as a [SourceRuntime], with the behaviour of Android's `LNReaderContentRepository`: list offsets
  * are page indexes (1-based for the plugin), each operation runs in a fresh plugin context, details page through
- * `parsePage` when `parseNovel` returns no chapters, and chapters come back as HTML text.
+ * `parsePage` for the remaining declared chapter pages, and chapters come back as HTML text.
  */
 class LNReaderSourceRuntime(
     private val engines: () -> LNReaderJsEngine,
@@ -169,6 +169,8 @@ class LNReaderSourceRuntime(
             } catch (error: SourceChallengeException) {
                 throw error
             } catch (error: Exception) {
+                SourceRateLimitException.find(error)?.let { throw it }
+                LNReaderChapterCatalogueException.find(error)?.let { throw it }
                 lastError = error
                 log("warn", "getDetails failed for $sourceName at $novelPath: ${error.message}")
             }
@@ -189,28 +191,8 @@ class LNReaderSourceRuntime(
         novelPath: String,
     ): SourceContent {
         val details = context.parseNovel(novelPath)
-        var chapters = details.chapters
-        if (chapters.isEmpty() && details.totalPages > 0) {
-            val all = mutableListOf<LNReaderChapter>()
-            pages@ for (page in 1..details.totalPages) {
-                var retries = 0
-                while (true) {
-                    try {
-                        all += context.parsePage(novelPath, page)
-                        break
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: SourceChallengeException) {
-                        throw error
-                    } catch (error: Exception) {
-                        retries++
-                        if (retries >= 3) break@pages
-                        delay(1000L * retries)
-                    }
-                }
-                if (page < details.totalPages) delay(300L)
-            }
-            chapters = all
+        val chapters = collectLNReaderChapterPages(details, { log("warn", it) }) { page ->
+            context.parsePage(novelPath, page)
         }
         val ref = ref(plugin.id)
         val path = details.path.ifBlank { novelPath }
@@ -225,7 +207,7 @@ class LNReaderSourceRuntime(
             url = path,
             publicUrl = details.publicUrl ?: publicUrlFor(plugin, path),
             rating = details.rating ?: content.rating,
-            chapters = chapters.mapIndexed { index, chapter ->
+            chapters = chapters.map { (index, chapter) ->
                 SourceChapter(
                     id = LNReaderIds.chapterId(chapter.path, index),
                     title = chapter.name.ifBlank { chapter.chapterNumber?.let { "Chapter $it" } ?: "Chapter ${index + 1}" },
