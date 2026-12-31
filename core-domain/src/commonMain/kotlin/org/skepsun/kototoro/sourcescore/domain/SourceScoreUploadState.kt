@@ -23,6 +23,11 @@ data class SourceScoreUploadState(
     @SerialName("withdraw_days") val withdrawDays: Set<Long> = emptySet(),
     /** Milliseconds of the last upload that was accepted; 0 before the first success. */
     @SerialName("last_upload_at") val lastUploadAt: Long = 0,
+    /**
+     * Requests included in the last accepted upload, computed from the final filtered and truncated batch.
+     * Null means unknown: older local states did not record it (and no accepted upload was recorded yet).
+     */
+    @SerialName("last_upload_requests") val lastUploadRequests: Long? = null,
     /** Milliseconds of the last upload attempt, successful or not; 0 before the first attempt. */
     @SerialName("last_attempt_at") val lastAttemptAt: Long = 0,
     /** Milliseconds of the last request actually sent (upload or withdrawal), for pseudonym spacing. */
@@ -40,11 +45,14 @@ data class SourceScoreUploadState(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** An unreadable state is a fresh one: the worst it costs is one batch uploaded again. */
-        fun decode(text: String?): SourceScoreUploadState = try {
+        /** The decoded state, or null when [text] is present but unreadable. */
+        fun decodeOrNull(text: String?): SourceScoreUploadState? = try {
             text?.let { json.decodeFromString(serializer(), it) }
         } catch (_: IllegalArgumentException) {
             null
-        } ?: SourceScoreUploadState()
+        }
+
+        /** An unreadable state is a fresh one: the worst it costs is one batch uploaded again. */
+        fun decode(text: String?): SourceScoreUploadState = decodeOrNull(text) ?: SourceScoreUploadState()
     }
 }

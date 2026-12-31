@@ -16,6 +16,7 @@ interface IosScoreStorage {
     fun createSecret(): String?
     fun removeSecret()
     fun scoresChanged()
+    fun statisticsChanged()
 }
 
 class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: String) {
@@ -32,8 +33,12 @@ class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: Strin
         ScoreKeyStore(storage::readSecret, storage::createSecret, storage::removeSecret), zone)
     private val current get() = host.state.value
 
-    init { host.observeChanges(storage::scoresChanged) }
+    init {
+        host.observeChanges(storage::scoresChanged)
+        host.observeStatistics(storage::statisticsChanged)
+    }
 
+    private val statistics get() = host.statistics.value
     val download get() = current.settings.download
     val adult get() = current.settings.adult
     val upload get() = current.settings.upload
@@ -44,6 +49,23 @@ class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: Strin
     val lastUpload get() = current.lastUpload
     val fetchFailed get() = current.fetchError != null
     val uploadFailed get() = current.uploadFailed
+    val todayRequests get() = statistics.today.localRequests
+    val todayShareableRequests get() = statistics.today.shareableRequests
+    val todayStartAt get() = statistics.today.startMillis
+    val todayEndAt get() = statistics.today.endMillis
+    val pendingState get() = statistics.pending.state.name
+    val pendingRequests get() = statistics.pending.requests
+    val pendingDays get() = statistics.pending.days
+    val pendingSettledDays get() = statistics.pending.settledDays
+    /** Local millis of the earliest possible upload; 0 when upload is off or no start day is recorded. */
+    val firstUploadAt get() = statistics.firstUploadAt ?: 0L
+    val firstUploadPassed get() = statistics.firstUploadAtPassed
+    val statisticsError get() = statistics.error != null
+    val statisticsLastUploadAt get() = statistics.lastUploadAt
+    /** False for older local states that never recorded the final batch's request count. */
+    val lastUploadRequestsKnown get() = statistics.lastUploadRequests != null
+    /** Final accepted batch request count; check [lastUploadRequestsKnown] before displaying it. */
+    val lastUploadRequests get() = statistics.lastUploadRequests ?: 0L
 
     fun recommended(sources: List<IosSource>): List<IosSource> = host.recommended(sources) { it.ref() }
 
@@ -62,6 +84,11 @@ class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: Strin
 
     @Throws(Exception::class)
     suspend fun clearStatistics() = host.clear()
+
+    @Throws(Exception::class)
+    suspend fun refreshStatistics() {
+        host.refreshStatistics()
+    }
 
     internal fun close() {
         host.close()

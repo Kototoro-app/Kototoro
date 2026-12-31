@@ -7,6 +7,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,9 +31,11 @@ import org.skepsun.kototoro.sourcescore.domain.SourceScoreEligibility
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreKey
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreSnapshot
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreStatisticsCalculator
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreSyncError
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreSyncState
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadState
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadStatistics
 import org.skepsun.kototoro.sourcescore.domain.SourceScoring
 
 /** The reader's choices on the services page. Everything is off until they turn it on. */
@@ -101,6 +104,11 @@ class SourceScoreService(
     /** The reader's current adult-source marks; unioned with the row flag, never used to clear it. */
     private val currentAdultSource: (String) -> Boolean = { false },
     private val random: Random = Random.Default,
+    /**
+     * Optional live recorder so statistics include counts not flushed to the database yet. Hosts without one still get
+     * database-only statistics; the upload path itself always reads the persisted rows as before.
+     */
+    private val probeRecorder: SourceProbeRecorder? = null,
 ) {
     /** One check at a time, the request included. */
     private val lock = Mutex()
@@ -157,6 +165,89 @@ class SourceScoreService(
 
     /** Current upload/withdrawal bookkeeping; safe to read from the settings page. */
     fun uploadState(): SourceScoreUploadState = SourceScoreUploadState.decode(uploadStateStore?.read())
+
+    /** Live counter changes from the attached probe recorder, or null when none was supplied. */
+    val probeChanges: StateFlow<Long>? get() = probeRecorder?.changes
+
+    /**
+     * Local-only statistics for the settings pages: today's UTC request counts, settled pending upload data, the
+     * earliest possible upload instant and the last accepted upload. Reads preferences and probe rows only; it never
+     * fetches metadata or performs any other network request.
+     */
+    suspend fun uploadStatistics(now: Long = nowMillis()): SourceScoreUploadStatistics {
+        val current = try {
+            switches()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return SourceScoreStatisticsCalculator.empty(now, error = "settings_unreadable")
+        }
+        val since = try {
+            uploadSinceDay()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return SourceScoreStatisticsCalculator.empty(now, current.upload, error = "settings_unreadable")
+        }
+        val rawState = try {
+            uploadStateStore?.read()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return SourceScoreStatisticsCalculator.empty(now, current.upload, since, error = "state_unreadable")
+        }
+        val state = if (rawState == null) {
+            SourceScoreUploadState()
+        } else {
+            SourceScoreUploadState.decodeOrNull(rawState)
+                ?: return SourceScoreStatisticsCalculator.empty(
+                    now,
+                    current.upload,
+                    since,
+                    error = "state_unreadable",
+                )
+        }
+        val today = SourceScoreDays.today(now)
+        val windowStart = if (current.upload && since > 0) {
+            maxOf(since, today - SourceScoreStatisticsCalculator.UPLOAD_WINDOW_DAYS)
+        } else {
+            today
+        }
+        val fromDay = minOf(today, windowStart)
+        val rows = try {
+            val recorder = probeRecorder
+            if (recorder != null) {
+                recorder.rowsIncluding(fromDay) { probes.findSince(fromDay) }
+            } else {
+                probes.findSince(fromDay)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return SourceScoreStatisticsCalculator.empty(
+                now,
+                current.upload,
+                since,
+                error = "probe_storage",
+                uploadState = state,
+            )
+        }
+        return SourceScoreStatisticsCalculator.calculate(
+            nowMillis = now,
+            uploadEnabled = current.upload,
+            allowAdult = current.adult,
+            uploadSinceDay = since,
+            uploadState = state,
+            rows = rows,
+            currentAdultSource = { source ->
+                try {
+                    currentAdultSource(source)
+                } catch (_: Exception) {
+                    false
+                }
+            },
+        )
+    }
 
     /**
      * Withdrawable days still inside the seven-day window, plus any day ahead of today caused by a temporary clock
@@ -436,6 +527,7 @@ class SourceScoreService(
                 discardedDays = current.discardedDays - batch.day,
                 attemptedDays = current.attemptedDays - batch.day,
                 lastUploadAt = received,
+                lastUploadRequests = batch.requestCount,
                 lastAttemptAt = received,
                 lastSubmittedAt = lastSubmittedAt,
                 lastSubmittedDay = lastSubmittedDay,
@@ -664,6 +756,7 @@ class SourceScoreService(
             withdraw = true,
             rowCount = 0,
             sourceCount = 0,
+            requestCount = 0L,
         )
         val auth = UploadAuth(
             generation = generation,
@@ -1308,6 +1401,7 @@ class SourceScoreService(
             withdraw = false,
             rowCount = candidate.rowCount,
             sourceCount = candidate.sourceCount,
+            requestCount = candidate.requestCount,
         )
         cachedUploadBatch = batch
         return BatchPreparation.Ready(batch)
@@ -1607,6 +1701,7 @@ class SourceScoreService(
         var bytes = headerBytes
         val selected = ArrayList<String>()
         val sources = HashSet<String>()
+        var requestCount = 0L
         while (iterator.hasNext()) {
             if (selected.size >= limits.rows) break
             val row = iterator.next()
@@ -1618,12 +1713,22 @@ class SourceScoreService(
             selected += json
             sources += row.source
             bytes += separator + size
+            requestCount += rowRequestCount(row)
         }
         return if (selected.isEmpty()) {
             null
         } else {
-            UploadCandidate(day, selected, rowsFingerprint, selected.size, sources.size)
+            UploadCandidate(day, selected, rowsFingerprint, selected.size, sources.size, requestCount)
         }
+    }
+
+    /** Requests represented by one JSON probe row after the same 500-per-counter clamp used by [rowJson]. */
+    private fun rowRequestCount(row: SnapshotProbeRow): Long {
+        val ok = row.ok.coerceIn(0, MAX_COUNT)
+        val fail = row.fail.coerceIn(0, MAX_COUNT)
+        val challenge = row.challenge.coerceIn(0, MAX_COUNT)
+        val total = ok.toLong() + fail.toLong() + challenge.toLong()
+        return if (total > 0L) total else 0L
     }
 
     private fun headerBytes(day: Long, region: String): Int {
@@ -1840,6 +1945,7 @@ class SourceScoreService(
         val withdraw: Boolean,
         val rowCount: Int,
         val sourceCount: Int,
+        val requestCount: Long,
     )
 
     private class UploadCandidate(
@@ -1848,6 +1954,7 @@ class SourceScoreService(
         val rowsFingerprint: String,
         val rowCount: Int,
         val sourceCount: Int,
+        val requestCount: Long,
     ) {
         fun render(rid: String, region: String): String = buildString {
             append("{\"v\":1,\"day\":\"").append(SourceScoreDays.format(day))

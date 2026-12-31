@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
 
 /**
  * The transparency and withdrawal dialogs of voluntary source-score upload. They only present choices; the state
@@ -100,11 +101,34 @@ fun SourceScoreUploadDialogs(
                                 }
                             }
                         }
+                        dialog.state == SourceScorePendingUploadState.DISABLED -> Text(
+                            stringResource(R.string.source_score_upload_preview_disabled),
+                            modifier = Modifier.testTag("source-score-upload-preview-disabled"),
+                        )
+                        dialog.state == SourceScorePendingUploadState.UNSETTLED -> Text(
+                            when {
+                                dialog.earliestUploadText != null && dialog.earliestUploadPassed -> stringResource(
+                                    R.string.source_score_upload_preview_unsettled_passed,
+                                    dialog.earliestUploadText,
+                                )
+                                dialog.earliestUploadText != null -> stringResource(
+                                    R.string.source_score_upload_preview_unsettled,
+                                    dialog.earliestUploadText,
+                                )
+                                else -> stringResource(R.string.source_score_upload_preview_unsettled_no_time)
+                            },
+                            modifier = Modifier.testTag("source-score-upload-preview-unsettled"),
+                        )
+                        dialog.state == SourceScorePendingUploadState.ERROR -> Text(
+                            stringResource(R.string.source_score_upload_preview_error),
+                            modifier = Modifier.testTag("source-score-upload-preview-error"),
+                        )
+                        dialog.state != null -> Text(
+                            stringResource(R.string.source_score_upload_preview_empty_settled),
+                            modifier = Modifier.testTag("source-score-upload-preview-empty"),
+                        )
                         dialog.expectedStartDay != null -> Text(
-                            stringResource(
-                                R.string.source_score_upload_preview_empty_expected,
-                                dialog.expectedStartDay,
-                            ),
+                            stringResource(R.string.source_score_upload_preview_empty_expected, dialog.expectedStartDay),
                         )
                         else -> Text(stringResource(R.string.source_score_upload_preview_empty))
                     }

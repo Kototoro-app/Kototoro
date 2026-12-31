@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.text.uiString
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
 
 /**
  * The services page Android's `ServicesSettingsScreen` and desktop's `DesktopServicesPage` now share.
@@ -59,6 +60,42 @@ data class SourceScoreServicesState(
     val uploadEnabled: Boolean = false,
     /** Upload/withdrawal summary shown under the upload switch when there is something to say. */
     val uploadStatus: String? = null,
+    /** Today's UTC request counts, with the local-time range already formatted by the host. */
+    val today: SourceScoreTodayUiState? = null,
+    /** Settled pending upload counts after filters, local upload window and uploaded/discarded state. */
+    val pending: SourceScorePendingUiState? = null,
+    /** Earliest possible upload time in local time; not a guaranteed send time. */
+    val firstUpload: SourceScoreFirstUploadUiState? = null,
+    /** Last accepted upload time and the request count of its final truncated batch (null = old unknown). */
+    val lastSuccess: SourceScoreLastSuccessUiState? = null,
+)
+
+data class SourceScoreTodayUiState(
+    /** Device-local time range of the current UTC period, formatted by the host. */
+    val localPeriod: String,
+    val localRequests: Long,
+    val shareableRequests: Long,
+    val failed: Boolean = false,
+)
+
+data class SourceScorePendingUiState(
+    val state: SourceScorePendingUploadState,
+    val requests: Long = 0,
+    val days: Int = 0,
+    val settledDays: Int = 0,
+)
+
+data class SourceScoreFirstUploadUiState(
+    /** Device-local formatted time. */
+    val localTime: String,
+    val passed: Boolean,
+)
+
+data class SourceScoreLastSuccessUiState(
+    /** Device-local formatted time. */
+    val localTime: String,
+    /** Final accepted batch request count; null when older local state did not record it. */
+    val requests: Long?,
 )
 
 data class CommunityServicesState(
@@ -260,6 +297,125 @@ fun ServicesSettingsContent(
                             )
                             Text(
                                 text = sourceScore.uploadStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                sourceScore.today?.let { today ->
+                    SettingsRowDivider()
+                    SettingsGroupRow {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .testTag("services-source-score-today")
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = uiString("source_score_today"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (today.failed) {
+                                    uiString("source_score_today_error")
+                                } else {
+                                    uiString(
+                                        "source_score_today_summary",
+                                        today.localPeriod,
+                                        today.localRequests,
+                                        today.shareableRequests,
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                sourceScore.pending?.let { pending ->
+                    SettingsRowDivider()
+                    val summary = when (pending.state) {
+                        SourceScorePendingUploadState.DISABLED -> uiString("source_score_pending_disabled")
+                        SourceScorePendingUploadState.UNSETTLED -> uiString("source_score_pending_unsettled")
+                        SourceScorePendingUploadState.EMPTY -> uiString("source_score_pending_empty")
+                        SourceScorePendingUploadState.PENDING -> uiString(
+                            "source_score_pending_count",
+                            pending.requests,
+                            pending.days,
+                            pending.settledDays,
+                        )
+                        SourceScorePendingUploadState.ERROR -> uiString("source_score_pending_error")
+                    }
+                    SettingsGroupRow {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .testTag("services-source-score-pending")
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = uiString("source_score_pending"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                sourceScore.firstUpload?.let { first ->
+                    SettingsRowDivider()
+                    SettingsGroupRow {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .testTag("services-source-score-first-upload")
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = uiString("source_score_first_upload"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (first.passed) {
+                                    uiString("source_score_first_upload_passed", first.localTime)
+                                } else {
+                                    uiString("source_score_first_upload_future", first.localTime)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                sourceScore.lastSuccess?.let { last ->
+                    SettingsRowDivider()
+                    SettingsGroupRow {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .testTag("services-source-score-last-success")
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = uiString("source_score_last_success"),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = last.requests?.let { requests ->
+                                    uiString("source_score_last_success_count", last.localTime, requests)
+                                } ?: uiString("source_score_last_success_unknown", last.localTime),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

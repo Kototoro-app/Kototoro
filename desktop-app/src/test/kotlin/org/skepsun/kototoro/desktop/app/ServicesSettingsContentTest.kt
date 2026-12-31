@@ -12,6 +12,11 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.ui.settings.SourceScoreServicesState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreFirstUploadUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreLastSuccessUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScorePendingUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreTodayUiState
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsAction
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsContent
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsUiState
@@ -154,5 +159,54 @@ class ServicesSettingsContentTest {
             onNodeWithTag("services-related-manga").assertIsNotEnabled()
             onNodeWithTag("services-stats-enabled").assertIsNotEnabled()
             onNodeWithTag("services-reading-time").performScrollTo().assertIsNotEnabled()
+        }
+
+    @Test
+    fun `source score statistics rows appear with local counts and pending states`() =
+        runDesktopComposeUiTest(width = 760, height = 1400) {
+            val scores = SourceScoreServicesState(
+                downloadEnabled = true,
+                adultEnabled = false,
+                regionId = "CN",
+                regionLabel = "China",
+                uploadEnabled = true,
+                uploadStatus = "Last uploaded 2026-12-28 12:00",
+                today = SourceScoreTodayUiState(
+                    localPeriod = "2026-12-28 08:00 – 2026-12-29 08:00",
+                    localRequests = 12,
+                    shareableRequests = 5,
+                ),
+                pending = SourceScorePendingUiState(
+                    state = SourceScorePendingUploadState.PENDING,
+                    requests = 7,
+                    days = 1,
+                    settledDays = 3,
+                ),
+                firstUpload = SourceScoreFirstUploadUiState(
+                    localTime = "2026-12-29 08:00",
+                    passed = false,
+                ),
+                lastSuccess = SourceScoreLastSuccessUiState(
+                    localTime = "2026-12-28 12:00",
+                    requests = null,
+                ),
+            )
+            setContent {
+                DesktopTheme {
+                    ServicesSettingsContent(
+                        state = windowsState.copy(sourceScore = scores),
+                        onSuggestionsClick = {},
+                        onRelatedContentChange = {},
+                        onStatsClick = {},
+                        onStatsEnabledChange = {},
+                        onReadingTimeChange = {},
+                    )
+                }
+            }
+            onNodeWithTag("services-source-score-today").performScrollTo().assertExists()
+            onNodeWithTag("services-source-score-pending").performScrollTo().assertExists()
+            onNodeWithTag("services-source-score-first-upload").performScrollTo().assertExists()
+            onNodeWithTag("services-source-score-last-success").performScrollTo().assertExists()
+            onNodeWithTag("services-source-score-upload-preview").performScrollTo().assertExists()
         }
 }

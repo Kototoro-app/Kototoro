@@ -16,6 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import org.skepsun.kototoro.core.library.sourcescore.SourceScoreUploadPreview
 import org.skepsun.kototoro.core.ui.settings.SourceScoreRegionOption
 import org.skepsun.kototoro.core.ui.settings.SourceScoreServicesState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreFirstUploadUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreLastSuccessUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScorePendingUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreTodayUiState
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import java.util.Date
 import org.skepsun.kototoro.community.ui.CommunitySettingsDialogs
@@ -45,6 +50,7 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
     val settings = state.services
     val scores = controller.session.scores.host
     val status by scores.state.collectAsState()
+    val statistics by scores.statistics.collectAsState()
     val switches = status.settings
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -70,6 +76,34 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
     fun configure(download: Boolean = switches.download, adult: Boolean = switches.adult,
                   region: String = switches.region.name) = runEdit { scores.configure(download, adult, region) }
     fun date(at: Long) = java.text.DateFormat.getDateTimeInstance().format(Date(at))
+    LaunchedEffect(scores) { scores.refreshStatistics() }
+    val todayUi = SourceScoreTodayUiState(
+        localPeriod = formatDesktopScoreLocalRange(statistics.today.startMillis, statistics.today.endMillis),
+        localRequests = statistics.today.localRequests,
+        shareableRequests = statistics.today.shareableRequests,
+        failed = statistics.error != null,
+    )
+    val pendingUi = SourceScorePendingUiState(
+        state = statistics.pending.state,
+        requests = statistics.pending.requests,
+        days = statistics.pending.days,
+        settledDays = statistics.pending.settledDays,
+    )
+    val firstUploadUi = statistics.firstUploadAt
+        ?.takeIf { statistics.uploadEnabled }
+        ?.let {
+            SourceScoreFirstUploadUiState(
+                localTime = formatDesktopScoreLocalTime(it),
+                passed = statistics.firstUploadAtPassed,
+            )
+        }
+    val lastSuccessAt = statistics.lastUploadAt.takeIf { it > 0 } ?: status.lastUpload.takeIf { it > 0 }
+    val lastSuccessUi = lastSuccessAt?.let {
+        SourceScoreLastSuccessUiState(
+            localTime = formatDesktopScoreLocalTime(it),
+            requests = if (statistics.lastUploadAt > 0) statistics.lastUploadRequests else null,
+        )
+    }
     val scoreState = SourceScoreServicesState(
         downloadEnabled = switches.download,
         adultEnabled = switches.adult,
@@ -89,6 +123,10 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
             status.lastUpload > 0 -> AndroidStrings.format("source_score_upload_status_last", date(status.lastUpload))
             else -> AndroidStrings["source_score_upload_status_waiting"]
         },
+        today = todayUi,
+        pending = pendingUi,
+        firstUpload = firstUploadUi,
+        lastSuccess = lastSuccessUi,
     )
     dialog?.let { current ->
         val dismiss = { dialog = null }
@@ -175,7 +213,29 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
                     message = when (val result = scores.preview()) {
                         is SourceScoreUploadPreview.Ready -> result.body
                         is SourceScoreUploadPreview.TransientError -> AndroidStrings["source_score_upload_preview_error"]
-                        SourceScoreUploadPreview.Empty -> AndroidStrings["source_score_upload_preview_empty"]
+                        SourceScoreUploadPreview.Empty -> {
+                            scores.refreshStatistics()
+                            val stats = scores.statistics.value
+                            when (stats.pending.state) {
+                                SourceScorePendingUploadState.DISABLED ->
+                                    AndroidStrings["source_score_upload_preview_disabled"]
+                                SourceScorePendingUploadState.UNSETTLED -> when {
+                                    stats.firstUploadAt == null ->
+                                        AndroidStrings["source_score_upload_preview_unsettled_no_time"]
+                                    stats.firstUploadAtPassed -> AndroidStrings.format(
+                                        "source_score_upload_preview_unsettled_passed",
+                                        formatDesktopScoreLocalTime(stats.firstUploadAt!!),
+                                    )
+                                    else -> AndroidStrings.format(
+                                        "source_score_upload_preview_unsettled",
+                                        formatDesktopScoreLocalTime(stats.firstUploadAt!!),
+                                    )
+                                }
+                                SourceScorePendingUploadState.ERROR ->
+                                    AndroidStrings["source_score_upload_preview_error"]
+                                else -> AndroidStrings["source_score_upload_preview_empty_settled"]
+                            }
+                        }
                     }
                     dialog = ScoreDialog.MESSAGE
                     true
@@ -201,3 +261,12 @@ internal fun DesktopServicesPage(controller: DesktopController, state: DesktopAp
 }
 
 private enum class ScoreDialog { ENABLE, DISABLE, CLEAR, MESSAGE }
+
+private fun formatDesktopScoreLocalTime(at: Long): String =
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        .format(Date(at))
+
+private fun formatDesktopScoreLocalRange(startAt: Long, endAt: Long): String {
+    val format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+    return "${format.format(Date(startAt))} – ${format.format(Date(endAt))}"
+}

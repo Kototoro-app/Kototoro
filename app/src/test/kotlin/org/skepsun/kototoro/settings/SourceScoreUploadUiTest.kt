@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -31,8 +32,12 @@ import org.skepsun.kototoro.sourcescore.SourceScoreControl
 import org.skepsun.kototoro.sourcescore.SourceScoreUploadBlocker
 import org.skepsun.kototoro.sourcescore.SourceScoreUploadError
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreDays
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadStatistics
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreStatisticsCalculator
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreSyncState
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadState
+import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadStatistics
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SourceScoreUploadUiTest {
@@ -43,6 +48,9 @@ class SourceScoreUploadUiTest {
     private var blocker = SourceScoreUploadBlocker.NONE
     private var pendingDays = emptySet<Long>()
     private var previewJson: String? = null
+    private var statistics: SourceScoreUploadStatistics = SourceScoreStatisticsCalculator.empty(
+        nowMillis = 1_800_000_000_000L,
+    )
 
     private val settings = mockk<AppSettings>(relaxed = true) {
         every { isSourceScoreUploadEnabled } answers { uploadEnabled }
@@ -54,6 +62,7 @@ class SourceScoreUploadUiTest {
         every { uploadState() } answers {
             SourceScoreUploadState(withdrawDays = pendingDays)
         }
+        coEvery { uploadStatistics(any()) } answers { statistics }
     }
     private val control = mockk<SourceScoreControl>(relaxed = true) {
         every { uploadEnableBlocker() } answers { blocker }
@@ -111,6 +120,7 @@ class SourceScoreUploadUiTest {
         assertNull(dialog.json)
         assertFalse(dialog.isLoading)
         assertEquals(expected, dialog.expectedStartDay)
+        assertEquals(SourceScorePendingUploadState.DISABLED, dialog.state)
         coVerify(exactly = 0) { control.previewNextUpload() }
     }
 
@@ -143,6 +153,96 @@ class SourceScoreUploadUiTest {
         } as SourceScoreUploadDialog.Preview
         assertTrue(dialog.failed)
         assertNull(dialog.json)
+        assertEquals(SourceScorePendingUploadState.ERROR, dialog.state)
+    }
+
+    @Test
+    fun `preview empty states distinguish unsettled genuinely empty and local error`() = runBlocking {
+        val today = SourceScoreDays.today(1_800_000_000_000L)
+        val fixedNow = today * 86_400_000L + 12 * 3_600_000L
+        uploadEnabled = true
+        previewJson = null
+        suspend fun openPreview(since: Long, stats: SourceScoreUploadStatistics): SourceScoreUploadDialog.Preview {
+            uploadSince = since
+            statistics = stats
+            val vm = SourceScoreSettingsViewModel(settings, service, control) { fixedNow }
+            vm.showUploadPreview()
+            return withTimeout(5_000) {
+                vm.dialog.first { it is SourceScoreUploadDialog.Preview && !it.isLoading }
+            } as SourceScoreUploadDialog.Preview
+        }
+        fun statsFor(since: Long, error: String? = null) = SourceScoreStatisticsCalculator.calculate(
+            nowMillis = fixedNow,
+            uploadEnabled = true,
+            allowAdult = false,
+            uploadSinceDay = since,
+            uploadState = SourceScoreUploadState(),
+            rows = emptyList(),
+            error = error,
+        )
+
+        val unsettled = openPreview(today + 1, statsFor(today + 1))
+        assertEquals(SourceScorePendingUploadState.UNSETTLED, unsettled.state)
+        assertFalse(unsettled.failed)
+        assertNull(unsettled.json)
+        assertEquals(false, unsettled.earliestUploadPassed)
+        assertTrue(!unsettled.earliestUploadText.isNullOrBlank())
+
+        val empty = openPreview(today - 1, statsFor(today - 1))
+        assertEquals(SourceScorePendingUploadState.EMPTY, empty.state)
+        assertFalse(empty.failed)
+        assertNull(empty.json)
+
+        val failed = openPreview(today - 1, statsFor(today - 1, error = "probe_storage"))
+        assertEquals(SourceScorePendingUploadState.ERROR, failed.state)
+        assertTrue(failed.failed)
+        assertNull(failed.json)
+    }
+
+    @Test
+    fun `statistics refresh on probe changes and page resume`() = runBlocking {
+        val today = SourceScoreDays.today(1_800_000_000_000L)
+        val fixedNow = today * 86_400_000L + 12 * 3_600_000L
+        uploadEnabled = true
+        uploadSince = today - 1
+        val base = SourceScoreStatisticsCalculator.calculate(
+            nowMillis = fixedNow,
+            uploadEnabled = true,
+            allowAdult = false,
+            uploadSinceDay = uploadSince,
+            uploadState = SourceScoreUploadState(),
+            rows = emptyList(),
+        )
+        statistics = base
+        val changes = MutableStateFlow(0L)
+        every { service.probeChanges } returns changes
+        val vm = SourceScoreSettingsViewModel(settings, service, control) { fixedNow }
+        val first = withTimeout(5_000) { vm.statistics.first { it.generatedAt == fixedNow } }
+        assertEquals(SourceScorePendingUploadState.EMPTY, first.pending.state)
+
+        statistics = base.copy(
+            pending = SourceScorePendingUploadStatistics(
+                state = SourceScorePendingUploadState.PENDING,
+                requests = 9,
+                days = 1,
+                settledDays = 1,
+            ),
+        )
+        changes.value = 1
+        val live = withTimeout(5_000) { vm.statistics.first { it.pending.state == SourceScorePendingUploadState.PENDING } }
+        assertEquals(9, live.pending.requests)
+
+        statistics = base.copy(
+            pending = SourceScorePendingUploadStatistics(
+                state = SourceScorePendingUploadState.EMPTY,
+                settledDays = 2,
+            ),
+        )
+        vm.onPageResumed()
+        val resumed = withTimeout(5_000) {
+            vm.statistics.first { it.pending.settledDays == 2 }
+        }
+        assertEquals(SourceScorePendingUploadState.EMPTY, resumed.pending.state)
     }
 
     @Test

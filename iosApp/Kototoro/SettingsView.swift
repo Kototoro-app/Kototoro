@@ -416,6 +416,7 @@ private struct TrackerTitleLanguagePicker: View {
 
 private struct SourceScoreSettings: View {
     let scores: IosSourceScores
+    @Environment(\.scenePhase) private var scenePhase
     @State private var download = false
     @State private var adult = false
     @State private var upload = false
@@ -427,27 +428,109 @@ private struct SourceScoreSettings: View {
     @State private var preview = ""
     @State private var showPreview = false
     @State private var failed = false
+    @State private var failureMessage = ""
     @State private var checked: Date?
     @State private var sent: Date?
-    @State private var pending = false
+    @State private var withdrawing = false
     @State private var syncFailed = false
+    @State private var todayPeriod = ""
+    @State private var todayLocal: Int64 = 0
+    @State private var todayShareable: Int64 = 0
+    @State private var statisticsError = false
+    @State private var pendingState = "DISABLED"
+    @State private var pendingRequests: Int64 = 0
+    @State private var pendingDays = 0
+    @State private var pendingSettledDays = 0
+    @State private var firstUpload: Date?
+    @State private var firstUploadPassed = false
+    @State private var lastSuccess: Date?
+    @State private var lastSuccessRequestsKnown = false
+    @State private var lastSuccessRequests: Int64 = 0
 
     private func reload() {
         download = scores.download
         adult = scores.adult
         upload = scores.upload
         region = scores.region
-        pending = scores.remaining > 0
+        withdrawing = scores.remaining > 0
         checked = scores.checkedAt > 0 ? Date(timeIntervalSince1970: Double(scores.checkedAt) / 1000) : nil
         sent = scores.lastUpload > 0 ? Date(timeIntervalSince1970: Double(scores.lastUpload) / 1000) : nil
         syncFailed = scores.fetchFailed || scores.uploadFailed
+        todayPeriod = formatLocalRange(scores.todayStartAt, scores.todayEndAt)
+        todayLocal = Int64(scores.todayRequests)
+        todayShareable = Int64(scores.todayShareableRequests)
+        statisticsError = scores.statisticsError
+        pendingState = scores.pendingState
+        pendingRequests = Int64(scores.pendingRequests)
+        pendingDays = Int(scores.pendingDays)
+        pendingSettledDays = Int(scores.pendingSettledDays)
+        let firstAt = scores.firstUploadAt
+        firstUpload = firstAt > 0 ? Date(timeIntervalSince1970: Double(firstAt) / 1000) : nil
+        firstUploadPassed = scores.firstUploadPassed
+        let statsLastAt = scores.statisticsLastUploadAt
+        lastSuccess = statsLastAt > 0 ? Date(timeIntervalSince1970: Double(statsLastAt) / 1000) : sent
+        lastSuccessRequestsKnown = scores.lastUploadRequestsKnown
+        lastSuccessRequests = Int64(scores.lastUploadRequests)
+    }
+
+    private func formatLocalRange(_ startAt: Int64, _ endAt: Int64) -> String {
+        let start = Date(timeIntervalSince1970: Double(startAt) / 1000)
+        let end = Date(timeIntervalSince1970: Double(endAt) / 1000)
+        return "\(start.formatted(date: .abbreviated, time: .shortened)) – \(end.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    private func refreshFromHost() {
+        Task {
+            try? await scores.refreshStatistics()
+            reload()
+        }
+    }
+
+    private var todaySummary: String {
+        if statisticsError { return String(localized: "暂时无法读取本机统计。") }
+        return String(
+            format: String(localized: "本地时间 %@ · 本机 %lld 次来源请求 · 预计可分享 %lld 次"),
+            locale: Locale.current,
+            todayPeriod as NSString,
+            todayLocal,
+            todayShareable
+        )
+    }
+
+    private var pendingSummary: String {
+        switch pendingState {
+        case "DISABLED":
+            return String(localized: "上传未开启，当前没有待上传内容。")
+        case "UNSETTLED":
+            return String(localized: "首个统计周期还未结束，结束后才能上传。")
+        case "EMPTY":
+            return String(localized: "已结算的统计中暂无待上传内容。")
+        case "PENDING":
+            return String(
+                format: String(localized: "预计可分享 %lld 次来源请求，来自 %lld 天的统计（已检查 %lld 天）。"),
+                locale: Locale.current,
+                pendingRequests,
+                Int64(pendingDays),
+                Int64(pendingSettledDays)
+            )
+        default:
+            return String(localized: "无法读取待上传统计。")
+        }
     }
 
     private func perform(_ action: @escaping () async throws -> KotlinBoolean) {
         busy = true
         Task {
             defer { busy = false }
-            do { failed = !(try await action()).boolValue } catch { failed = true }
+            do {
+                if !(try await action()).boolValue {
+                    failureMessage = String(localized: "操作失败，请稍后重试")
+                    failed = true
+                }
+            } catch {
+                failureMessage = String(localized: "操作失败，请稍后重试")
+                failed = true
+            }
             reload()
         }
     }
@@ -488,26 +571,139 @@ private struct SourceScoreSettings: View {
             Section {
                 Toggle("自愿上传来源统计", isOn: Binding(get: { upload }, set: {
                     if $0 { confirmUpload = true } else { confirmDisable = true }
-                })).disabled(pending)
+                })).disabled(withdrawing)
                     .accessibilityIdentifier("scores.upload")
-                if pending { Text("正在撤回最近的上传") }
-                if upload, let sent { LabeledContent("上次上传", value: sent.formatted()) }
+                if withdrawing { Text("正在撤回最近的上传") }
                 Button("查看待上传数据") {
                     busy = true
                     Task {
                         defer { busy = false }
-                        guard let body = try? await scores.preview() else { failed = true; return }
-                        preview = body.isEmpty ? String(localized: "暂无待上传数据") : body
-                        showPreview = true
+                        if !upload {
+                            preview = String(localized: "上传未开启，当前没有待上传内容。")
+                            showPreview = true
+                            return
+                        }
+                        guard let body = try? await scores.preview() else {
+                            failureMessage = String(localized: "暂时无法准备待上传内容，请检查网络后重试。")
+                            failed = true
+                            return
+                        }
+                        if !body.isEmpty {
+                            preview = body
+                            showPreview = true
+                            return
+                        }
+                        try? await scores.refreshStatistics()
+                        reload()
+                        let state = scores.pendingState
+                        switch state {
+                        case "DISABLED":
+                            preview = String(localized: "上传未开启，当前没有待上传内容。")
+                            showPreview = true
+                        case "UNSETTLED":
+                            let firstAt = scores.firstUploadAt
+                            if firstAt > 0 {
+                                let time = Date(timeIntervalSince1970: Double(firstAt) / 1000)
+                                    .formatted(date: .abbreviated, time: .shortened)
+                                preview = scores.firstUploadPassed
+                                    ? String(
+                                        format: String(localized: "首个统计周期还未结束，结束后才能上传。最早可于本地时间 %@ 上传，该时间已过；实际时间取决于后台调度。"),
+                                        locale: Locale.current,
+                                        time as NSString
+                                    )
+                                    : String(
+                                        format: String(localized: "首个统计周期还未结束，结束后才能上传。最早可于本地时间 %@ 上传，实际时间取决于后台调度。"),
+                                        locale: Locale.current,
+                                        time as NSString
+                                    )
+                            } else {
+                                preview = String(localized: "首个统计周期还未结束，结束后才能上传。")
+                            }
+                            showPreview = true
+                        case "ERROR":
+                            failureMessage = String(localized: "无法读取待上传统计。")
+                            failed = true
+                        default:
+                            preview = String(localized: "已结算的统计中暂无待上传内容。")
+                            showPreview = true
+                        }
                     }
                 }
                 if syncFailed { Text("同步失败，将自动重试").foregroundStyle(.secondary) }
+            }
+            Section("上传统计") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("今日统计周期")
+                    Text(todaySummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("scores.today")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("待上传（本地估计）")
+                    Text(pendingSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("scores.pending")
+                if upload, let first = firstUpload {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("最早可上传时间")
+                        Text(
+                            firstUploadPassed
+                                ? String(
+                                    format: String(localized: "最早可于本地时间 %@ 上传，该时间已过；实际时间取决于后台调度。"),
+                                    locale: Locale.current,
+                                    first.formatted(date: .abbreviated, time: .shortened) as NSString
+                                )
+                                : String(
+                                    format: String(localized: "最早可于本地时间 %@ 上传。实际时间取决于后台调度。"),
+                                    locale: Locale.current,
+                                    first.formatted(date: .abbreviated, time: .shortened) as NSString
+                                )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("scores.firstUpload")
+                }
+                if let last = lastSuccess {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("最近一次成功上传")
+                        Text(
+                            lastSuccessRequestsKnown
+                                ? String(
+                                    format: String(localized: "本地时间 %@ · 已分享 %lld 次来源请求的统计"),
+                                    locale: Locale.current,
+                                    last.formatted(date: .abbreviated, time: .shortened) as NSString,
+                                    lastSuccessRequests
+                                )
+                                : String(
+                                    format: String(localized: "本地时间 %@ · 未记录请求数"),
+                                    locale: Locale.current,
+                                    last.formatted(date: .abbreviated, time: .shortened) as NSString
+                                )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("scores.lastSuccess")
+                }
             }
             Button("清除本机来源统计", role: .destructive) { confirmClear = true }
         }
         .disabled(busy)
         .navigationTitle("来源质量评分")
         .task(id: SourcesModel.shared.scoreRevision) { reload() }
+        .task(id: SourcesModel.shared.scoreStatisticsRevision) { reload() }
+        .onAppear { refreshFromHost() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshFromHost() }
+        }
         .alert("上传匿名来源统计？", isPresented: $confirmUpload) {
             Button("同意并开启") { changeUpload(true) }
             Button("取消", role: .cancel) {}
@@ -523,7 +719,7 @@ private struct SourceScoreSettings: View {
             Button("清除", role: .destructive) { perform { try await scores.clearStatistics() } }
             Button("取消", role: .cancel) {}
         }
-        .alert("操作失败，请稍后重试", isPresented: $failed) { Button("好") {} }
+        .alert(failureMessage, isPresented: $failed) { Button("好") {} }
         .sheet(isPresented: $showPreview) {
             NavigationStack {
                 ScrollView { Text(verbatim: preview).textSelection(.enabled).padding() }

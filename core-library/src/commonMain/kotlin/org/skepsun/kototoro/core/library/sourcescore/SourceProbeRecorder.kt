@@ -8,7 +8,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.extensions.SourceNsfwOverrideSet
 import org.skepsun.kototoro.sourcescore.data.SourceProbeDao
 import org.skepsun.kototoro.sourcescore.data.SourceProbeEntity
@@ -56,6 +62,17 @@ class SourceProbeRecorder(
     // A request that never reached the consumer is released, or its caller would wait for ever.
     private val channel = Channel<Message>(CAPACITY, onUndeliveredElement = ::release)
 
+    /**
+     * Serializes changes to [pending] with writes/clears and with readers of [rowsIncluding], so statistics never see
+     * a count twice or miss one while it moves from memory to the database.
+     */
+    private val storageLock = Mutex()
+
+    private val mutableChanges = MutableStateFlow(0L)
+
+    /** Increments after every handled record, flush or clear, so an observer can refresh live statistics. */
+    val changes: StateFlow<Long> = mutableChanges.asStateFlow()
+
     // Everything below belongs to the consumer coroutine.
     private val pending = LinkedHashMap<List<Any>, SourceProbeEntity>()
     private val unreachable = ArrayDeque<Probe>()
@@ -94,6 +111,22 @@ class SourceProbeRecorder(
      */
     suspend fun clear(): Boolean = request { Message.Clear(it) }
 
+    /**
+     * The persisted rows for statistics plus the counts still waiting in memory, read as one consistent snapshot so a
+     * concurrent flush neither hides nor duplicates a request.
+     */
+    suspend fun rowsIncluding(
+        fromDay: Long,
+        readPersisted: suspend () -> List<SourceProbeEntity>,
+    ): List<SourceProbeEntity> = storageLock.withLock {
+        val stored = readPersisted()
+        if (pending.isEmpty()) {
+            stored
+        } else {
+            stored + pending.values.filter { it.day >= fromDay }
+        }
+    }
+
     private suspend fun request(message: (CompletableDeferred<Boolean>) -> Message): Boolean {
         val done = CompletableDeferred<Boolean>()
         try {
@@ -110,17 +143,22 @@ class SourceProbeRecorder(
         var isDone = false
         try {
             when (message) {
-                is Message.Record -> probeOf(message)?.let(::add)
+                is Message.Record -> {
+                    val probe = probeOf(message)
+                    if (probe != null) add(probe)
+                }
                 is Message.Flush -> {
                     if (message.done == null) timer = null
                     write()
                 }
                 is Message.Clear -> {
-                    pending.clear()
-                    unreachable.clear()
-                    lastAnswers.clear()
-                    isClearPending = true
-                    clearStored()
+                    storageLock.withLock {
+                        pending.clear()
+                        unreachable.clear()
+                        lastAnswers.clear()
+                        isClearPending = true
+                        clearStoredLocked()
+                    }
                 }
             }
             isDone = true
@@ -129,6 +167,9 @@ class SourceProbeRecorder(
         } catch (_: Exception) {
             // The counts stay in memory and go with the next write.
         } finally {
+            if (message is Message.Record || message is Message.Flush || message is Message.Clear) {
+                mutableChanges.update { it + 1 }
+            }
             release(message, isDone)
         }
         if ((pending.isNotEmpty() || isClearPending) && timer == null) {
@@ -154,7 +195,7 @@ class SourceProbeRecorder(
         return Probe(message.at, event.source, medium, isAdult, event.op, event.outcome, event.latencyMillis)
     }
 
-    private suspend fun clearStored() {
+    private suspend fun clearStoredLocked() {
         if (!isClearPending) return
         dao.clear()
         isClearPending = false
@@ -164,26 +205,28 @@ class SourceProbeRecorder(
      * An unreachable source counts as failing only if another one answered within five minutes before or after it.
      * That leaves out a phone without a network and keeps a site that is blocked where the reader lives.
      */
-    private fun add(probe: Probe) {
-        lastAnswers.values.removeAll { probe.at - it > CORROBORATION_MILLIS }
-        unreachable.removeAll { probe.at - it.at > CORROBORATION_MILLIS }
-        when (probe.outcome) {
-            SourceProbeOutcome.UNREACHABLE -> when {
-                lastAnswers.keys.any { it != probe.source } -> count(probe)
-                else -> {
-                    if (unreachable.size == CAPACITY) unreachable.removeFirst()
-                    unreachable.addLast(probe)
+    private suspend fun add(probe: Probe) {
+        storageLock.withLock {
+            lastAnswers.values.removeAll { probe.at - it > CORROBORATION_MILLIS }
+            unreachable.removeAll { probe.at - it.at > CORROBORATION_MILLIS }
+            when (probe.outcome) {
+                SourceProbeOutcome.UNREACHABLE -> when {
+                    lastAnswers.keys.any { it != probe.source } -> count(probe)
+                    else -> {
+                        if (unreachable.size == CAPACITY) unreachable.removeFirst()
+                        unreachable.addLast(probe)
+                    }
                 }
+                SourceProbeOutcome.OK, SourceProbeOutcome.EMPTY -> {
+                    lastAnswers[probe.source] = probe.at
+                    val (confirmed, waiting) = unreachable.partition { it.source != probe.source }
+                    unreachable.clear()
+                    unreachable.addAll(waiting)
+                    confirmed.forEach(::count)
+                    count(probe)
+                }
+                SourceProbeOutcome.FAIL, SourceProbeOutcome.CHALLENGE -> count(probe)
             }
-            SourceProbeOutcome.OK, SourceProbeOutcome.EMPTY -> {
-                lastAnswers[probe.source] = probe.at
-                val (confirmed, waiting) = unreachable.partition { it.source != probe.source }
-                unreachable.clear()
-                unreachable.addAll(waiting)
-                confirmed.forEach(::count)
-                count(probe)
-            }
-            SourceProbeOutcome.FAIL, SourceProbeOutcome.CHALLENGE -> count(probe)
         }
     }
 
@@ -208,15 +251,17 @@ class SourceProbeRecorder(
     }
 
     private suspend fun write() {
-        clearStored()
-        if (pending.isNotEmpty()) {
-            dao.accumulate(pending.values.toList())
-            pending.clear()
-        }
-        val today = SourceScoring.dayOf(nowMillis())
-        if (purgedOn != today) {
-            dao.deleteBefore(today - SourceScoring.WINDOW_DAYS + 1)
-            purgedOn = today
+        storageLock.withLock {
+            clearStoredLocked()
+            if (pending.isNotEmpty()) {
+                dao.accumulate(pending.values.toList())
+                pending.clear()
+            }
+            val today = SourceScoring.dayOf(nowMillis())
+            if (purgedOn != today) {
+                dao.deleteBefore(today - SourceScoring.WINDOW_DAYS + 1)
+                purgedOn = today
+            }
         }
     }
 
