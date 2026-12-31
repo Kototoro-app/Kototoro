@@ -88,8 +88,8 @@ class LNReaderCompatTest {
     )
 
     @Test
-    fun mutationsFormattingAndProxyFallback() = assertScript(
-        expected = """{"summary":"Line 1\n\nLine 2\n\nParagraph 1\n\nParagraph 2","firstPTag":"p","chainedExists":true,"hasPLength":1}""",
+    fun mutationsFormattingAndUnsupportedMethodFailure() = assertScript(
+        expected = """{"summary":"Line 1\n\nLine 2\n\nParagraph 1\n\nParagraph 2","firstPTag":"p","unknownMethodFails":true,"hasPLength":1}""",
         script = """
             const cheerio = require('cheerio');
             const h = cheerio.load('<div>Line 1<br>Line 2<p>Paragraph 1</p><p>Paragraph 2</p></div>');
@@ -98,9 +98,10 @@ class LNReaderCompatTest {
             const summary = h('div').text().split('\n').map(function(e) { return e.trim(); })
                 .filter(function(e) { return e.length > 0; }).join('\n\n').trim();
             const firstP = h('p')[0];
-            const chained = h('p').nonExistentCheerioMethod().first();
+            let unknownMethodFails = false;
+            try { h('p').nonExistentCheerioMethod(); } catch (err) { unknownMethodFails = err instanceof TypeError; }
             return JSON.stringify({ summary: summary, firstPTag: firstP ? firstP.tagName : null,
-                chainedExists: chained !== null, hasPLength: h('div').has('p').length });
+                unknownMethodFails: unknownMethodFails, hasPLength: h('div').has('p').length });
         """,
     )
 

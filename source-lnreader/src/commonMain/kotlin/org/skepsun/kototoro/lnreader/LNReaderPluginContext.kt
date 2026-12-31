@@ -484,7 +484,6 @@ class LNReaderPluginContext private constructor(
             val fetch = LNReaderFetch(http, cookies, userAgent, site)
             val context = LNReaderPluginContext(engine, pluginId, fetch, userAgent, timeoutMillis, log)
             try {
-                val cheerio = LNReaderCheerio()
                 engine.defineFunction("__nativeFetchStart") { args ->
                     val id = args.getOrNull(0) ?: return@defineFunction null
                     context.startFetch(id, args.getOrNull(1).orEmpty(), args.getOrNull(2), args.getOrNull(3))
@@ -500,7 +499,6 @@ class LNReaderPluginContext private constructor(
                     log(args.getOrNull(0) ?: "log", args.drop(1).joinToString(" ") { it ?: "null" })
                     null
                 }
-                engine.defineFunction("__nativeCheerio") { args -> cheerio.call(args) }
                 engine.defineFunction("__nativeAesGcmDecrypt") { args ->
                     val key = args.getOrNull(0) ?: return@defineFunction null
                     val iv = args.getOrNull(1) ?: return@defineFunction null
@@ -529,6 +527,7 @@ class LNReaderPluginContext private constructor(
                 engine.evaluate(LNReaderScripts.fetchScript(), "<fetch-bridge>")
                 engine.evaluate(LNReaderScripts.consoleScript(), "<console>")
                 engine.evaluate(LNREADER_URL_POLYFILL, "<url-polyfill>")
+                engine.evaluate(LNReaderUpstreamCheerio.script(), "<upstream-cheerio>")
                 engine.evaluate(LNReaderScripts.polyfillScript(), "<polyfills>")
                 engine.evaluate(LNReaderScripts.moduleStubs(), "<module-stubs>")
                 engine.evaluate(jsCode, "<lnreader-plugin>")

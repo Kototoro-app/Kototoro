@@ -1,4 +1,4 @@
-// LNReader JS plugins as a shared SourceRuntime. The plugin protocol (bootstrap scripts, cheerio over Ksoup, fetch
+// LNReader JS plugins as a shared SourceRuntime. The plugin protocol (bootstrap scripts, real Cheerio, fetch
 // mapping, Android's ID rules) is common Kotlin; the platform injects the JavaScript engine and HTTP. iOS runs the
 // plugins on JavaScriptCore (iosMain), so they need no embedded JVM.
 plugins {
@@ -19,7 +19,6 @@ kotlin {
 		getByName('commonMain') {
 			dependencies {
 				api project(':core-source')
-				implementation libs.ksoup.cloudstream
 				implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:${libs.versions.serialization.get()}"
 				implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:${libs.versions.coroutines.get()}"
 			}
