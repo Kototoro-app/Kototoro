@@ -157,7 +157,11 @@ class LNReaderContentRepository(
             } else {
                 // Browse mode
                 executeInPluginContext { bridge ->
-                    bridge.popularNovels(page, selectedFilters).map { it.toContent() }
+                    bridge.popularNovels(
+                        page,
+                        selectedFilters,
+                        showLatestNovels = (order ?: defaultSortOrder) == SortOrder.NEWEST,
+                    ).map { it.toContent() }
                 }
             }
         } catch (e: CancellationException) {

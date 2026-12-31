@@ -100,7 +100,11 @@ class LNReaderPluginContext private constructor(
 
     // ==================== Plugin calls ====================
 
-    suspend fun popularNovels(page: Int, selectedFilters: Map<String, String>? = null): List<LNReaderNovelItem> {
+    suspend fun popularNovels(
+        page: Int,
+        selectedFilters: Map<String, String>? = null,
+        showLatestNovels: Boolean = false,
+    ): List<LNReaderNovelItem> {
         val resultVar = "__popularResult_$sanitizedId"
         val overrides = selectedFilters.orEmpty().entries.joinToString("\n") { (k, v) ->
             "if(defaultFilters['${escapeForJs(k)}']) defaultFilters['${escapeForJs(k)}'].value = '${escapeForJs(v)}';"
@@ -118,7 +122,7 @@ class LNReaderPluginContext private constructor(
                 }
             }
             $overrides
-            var result = await plugin.popularNovels($page, { showLatestNovels: false, filters: defaultFilters });
+            var result = await plugin.popularNovels($page, { showLatestNovels: $showLatestNovels, filters: defaultFilters });
             return JSON.stringify(globalThis.__lnWithPublicUrl(plugin, result || []));
         """)
         return parseNovelList(run(script, resultVar, "popularNovels"))
