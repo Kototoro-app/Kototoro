@@ -1,0 +1,56 @@
+name: LNReader Contract Tests
+
+# Unlike :app:testStandardDebugUnitTest, this exercises the shared runtime on the real QuickJS engine.
+# Even a change confined to source-lnreader is a PR test trigger.
+on:
+  pull_request:
+    paths:
+      - 'source-lnreader/**'
+      - 'core-source/**'
+      - 'app/src/main/kotlin/org/skepsun/kototoro/core/lnreader/**'
+      - 'gradle/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/lnreader-contract.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: lnreader-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run deterministic QuickJS contracts
+        env:
+          KOTOTORO_SKIP_FOOJAY: 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew :source-lnreader:jvmTest --no-daemon --stacktrace
+          test -n "$(find source-lnreader/build/test-results/jvmTest -name '*LNReaderUpstreamContractTest*.xml' -print -quit)"
+
+      - name: Upload QuickJS results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lnreader-quickjs-test-results
+          path: |
+            source-lnreader/build/reports/tests/jvmTest
+            source-lnreader/build/test-results/jvmTest
+          if-no-files-found: warn
+          retention-days: 14
