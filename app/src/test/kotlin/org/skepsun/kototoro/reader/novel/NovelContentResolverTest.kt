@@ -230,4 +230,34 @@ class NovelContentResolverTest {
         assertEquals(31L, chapters[30].id)
     }
 
+    @Test
+    fun `already available downloaded history does not block on remote catalogue refresh`() {
+        val saved = listOf(testChapter(25, LocalNovelSource))
+        val resumeId = preferredNovelChapterId(null, 25L)
+        assertEquals(25L, resumeId)
+        assertFalse(shouldFetchNovelReaderCatalogue(resumeId, saved, emptyList(), true, false, false))
+        assertFalse(shouldFetchNovelReaderCatalogue(resumeId, saved, emptyList(), false, false, false))
+        assertFalse(shouldFetchNovelReaderCatalogue(null, saved, emptyList(), true, false, false))
+    }
+
+    @Test
+    fun `missing requested chapter may refresh on demand but not offline`() {
+        val saved = listOf(testChapter(25, LocalNovelSource))
+        val requested = preferredNovelChapterId(30L, 25L)
+        assertEquals(30L, requested)
+        assertTrue(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, false, true))
+        assertFalse(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), false, false, true))
+        assertFalse(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, true, false))
+        // A manual selection is not an automatic preload, even when data saver is enabled.
+        assertTrue(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, true, true))
+    }
+
+    @Test
+    fun `unavailable explicit selection cannot silently open another chapter`() {
+        assertNull(novelChapterFallbackIndex(30L, 25))
+        assertNull(novelChapterFallbackIndex(-30L, 25))
+        assertEquals(0, novelChapterFallbackIndex(null, 25))
+        assertNull(novelChapterFallbackIndex(null, 0))
+    }
+
 }

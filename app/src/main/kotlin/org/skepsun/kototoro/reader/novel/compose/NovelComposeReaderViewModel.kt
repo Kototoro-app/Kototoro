@@ -991,3 +991,7 @@ internal fun mergeContinuousChapterWindow(
         else -> listOf(incoming)
     }
 }
+
+/** Positive vertical drag moves toward the earlier chapter in a non-reversed LazyColumn. */
+internal fun shouldPreloadPreviousNovelChapter(firstVisibleBlock: Int, userDragY: Float): Boolean =
+    firstVisibleBlock in 0..2 && userDragY > 0f

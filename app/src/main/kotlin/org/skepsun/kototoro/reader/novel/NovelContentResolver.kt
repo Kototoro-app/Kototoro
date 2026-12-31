@@ -120,3 +120,26 @@ internal fun mergeNovelReaderChapters(
     val remoteIds = remoteChapters.mapTo(HashSet()) { it.id }
     return remoteChapters.map { localById[it.id] ?: it } + localChapters.filterNot { it.id in remoteIds }
 }
+
+/** An explicit chapter (including a signed Long ID) takes priority over historical progress. */
+internal fun preferredNovelChapterId(explicitId: Long?, historyId: Long?): Long? =
+    explicitId?.takeUnless { it == 0L } ?: historyId?.takeUnless { it == 0L }
+
+/** Automatic catalogue resolution should never delay an already available reading target. */
+internal fun shouldFetchNovelReaderCatalogue(
+    requestedId: Long?,
+    availableChapters: List<ContentChapter>,
+    originalChapters: List<ContentChapter>,
+    hasNetwork: Boolean,
+    restricted: Boolean,
+    explicitSelection: Boolean,
+): Boolean {
+    if (!hasNetwork || (restricted && !explicitSelection)) return false
+    if (requestedId == null) return availableChapters.isEmpty() && originalChapters.isEmpty()
+    return availableChapters.none { it.id == requestedId } &&
+        originalChapters.none { it.id == requestedId }
+}
+
+/** No arbitrary fallback when an explicit selection could not be resolved. */
+internal fun novelChapterFallbackIndex(explicitId: Long?, chapterCount: Int): Int? =
+    if ((explicitId == null || explicitId == 0L) && chapterCount > 0) 0 else null

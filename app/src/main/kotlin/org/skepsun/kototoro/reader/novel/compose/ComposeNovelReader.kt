@@ -805,7 +805,25 @@ private fun ComposeNovelChapterWindow(
     val statusBarInset = WindowInsets.statusBarsIgnoringVisibility
         .asPaddingValues()
         .calculateTopPadding()
+    // Prepending a previous chapter into a short initial window makes LazyColumn backfill
+    // the viewport with old content, even when the selected chapter was loaded correctly.
+    // Only insert the previous boundary when the reader actually drags in that direction.
+    // The next boundary can still be loaded eagerly.
+    val requestPrevious by rememberUpdatedState(onRequestPreviousChapter)
+    val previousBoundaryScroll = remember(listState, textSelectionActive) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!textSelectionActive && source == NestedScrollSource.UserInput &&
+                    shouldPreloadPreviousNovelChapter(listState.firstVisibleItemIndex, available.y)
+                ) {
+                    requestPrevious()
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val gestureModifier = Modifier.novelReaderGestures(onTap, onLongPress, textSelectionActive)
+        .nestedScroll(previousBoundaryScroll)
     val reportWindowSelection: (NovelTextSelection?) -> Unit = { selection ->
         if (selection == null) {
             onTextSelectionChanged(null)
@@ -1074,7 +1092,6 @@ private fun ComposeNovelChapterWindow(
                 visibleBlock.chapterBlockIndex,
                 visibleBlock.chapterBlockCount.coerceAtLeast(1),
             )
-            if (first in 0..2) onRequestPreviousChapter()
             if (last >= blocks.size - 3) onRequestNextChapter()
         }
     }
