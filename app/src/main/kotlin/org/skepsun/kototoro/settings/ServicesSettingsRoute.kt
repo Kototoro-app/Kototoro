@@ -8,6 +8,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
@@ -20,8 +22,12 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.settings.CommunityServicesState
 import org.skepsun.kototoro.core.ui.settings.ServicesSettingsUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreFirstUploadUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreLastSuccessUiState
+import org.skepsun.kototoro.core.ui.settings.SourceScorePendingUiState
 import org.skepsun.kototoro.core.ui.settings.SourceScoreRegionOption
 import org.skepsun.kototoro.core.ui.settings.SourceScoreServicesState
+import org.skepsun.kototoro.core.ui.settings.SourceScoreTodayUiState
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreSyncError
 import org.skepsun.kototoro.sourcescore.SourceScoreUploadError
@@ -69,11 +75,13 @@ fun ServicesSettingsRoute(
     val sourceScoreUploadState = sourceScoreViewModel.uploadState.collectAsStateWithLifecycle().value
     val sourceScoreUploadDialog = sourceScoreViewModel.dialog.collectAsStateWithLifecycle().value
     val sourceScoreUploadError = sourceScoreViewModel.uploadError.collectAsStateWithLifecycle().value
+    val sourceScoreStatistics = sourceScoreViewModel.statistics.collectAsStateWithLifecycle().value
     val communityViewModel = hiltViewModel<CommunitySettingsViewModel>()
     val communityDialog = communityViewModel.dialog.collectAsStateWithLifecycle().value
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { sourceScoreViewModel.onPageOpened() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { sourceScoreViewModel.onPageResumed() }
     LaunchedEffect(sourceScoreViewModel) {
         // Clearing the counts is the only thing on this page that reports an error.
         sourceScoreViewModel.onError.collect { event ->
@@ -129,6 +137,45 @@ fun ServicesSettingsRoute(
             state = sourceScoreUploadState,
         )
     }
+    val sourceScoreTodayUi = remember(sourceScoreStatistics) {
+        SourceScoreTodayUiState(
+            localPeriod = formatSourceScoreLocalRange(
+                sourceScoreStatistics.today.startMillis,
+                sourceScoreStatistics.today.endMillis,
+            ),
+            localRequests = sourceScoreStatistics.today.localRequests,
+            shareableRequests = sourceScoreStatistics.today.shareableRequests,
+            failed = sourceScoreStatistics.error != null,
+        )
+    }
+    val sourceScorePendingUi = remember(sourceScoreStatistics) {
+        SourceScorePendingUiState(
+            state = sourceScoreStatistics.pending.state,
+            requests = sourceScoreStatistics.pending.requests,
+            days = sourceScoreStatistics.pending.days,
+            settledDays = sourceScoreStatistics.pending.settledDays,
+        )
+    }
+    val sourceScoreFirstUploadUi = remember(sourceScoreStatistics) {
+        sourceScoreStatistics.firstUploadAt
+            ?.takeIf { sourceScoreStatistics.uploadEnabled }
+            ?.let {
+                SourceScoreFirstUploadUiState(
+                    localTime = formatSourceScoreLocalTime(it),
+                    passed = sourceScoreStatistics.firstUploadAtPassed,
+                )
+            }
+    }
+    val sourceScoreLastSuccessUi = remember(sourceScoreStatistics) {
+        sourceScoreStatistics.lastUploadAt
+            .takeIf { it > 0 }
+            ?.let {
+                SourceScoreLastSuccessUiState(
+                    localTime = formatSourceScoreLocalTime(it),
+                    requests = sourceScoreStatistics.lastUploadRequests,
+                )
+            }
+    }
 
     ServicesSettingsScreen(
         state = ServicesSettingsUiState(
@@ -149,6 +196,10 @@ fun ServicesSettingsRoute(
                 status = sourceScoreStatus,
                 uploadEnabled = isSourceScoreUploadEnabled,
                 uploadStatus = sourceScoreUploadStatus,
+                today = sourceScoreTodayUi,
+                pending = sourceScorePendingUi,
+                firstUpload = sourceScoreFirstUploadUi,
+                lastSuccess = sourceScoreLastSuccessUi,
             ),
         ),
         snackbarHostState = snackbarHostState,
@@ -206,6 +257,14 @@ private fun SourceScoreSyncError.labelRes(): Int = when (this) {
     SourceScoreSyncError.MALFORMED -> org.skepsun.kototoro.R.string.source_score_error_malformed
     SourceScoreSyncError.UNSUPPORTED_SCHEMA -> org.skepsun.kototoro.R.string.source_score_error_unsupported_schema
     SourceScoreSyncError.STORAGE -> org.skepsun.kototoro.R.string.source_score_error_storage
+}
+
+private fun formatSourceScoreLocalTime(at: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at))
+
+private fun formatSourceScoreLocalRange(startAt: Long, endAt: Long): String {
+    val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+    return "${format.format(Date(startAt))} – ${format.format(Date(endAt))}"
 }
 
 internal fun formatSourceScoreUploadStatus(

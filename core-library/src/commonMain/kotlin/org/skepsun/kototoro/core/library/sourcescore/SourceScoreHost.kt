@@ -3,6 +3,7 @@ package org.skepsun.kototoro.core.library.sourcescore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.core.db.MangaDatabase
@@ -38,10 +39,16 @@ class SourceScoreHost(
     keys: SourceScoreUploadKeyStore,
     zone: String,
     private val overrides: () -> SourceNsfwOverrideSet = { SourceNsfwOverrideSet() },
+    private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val edit = Mutex()
-    private val recorder = SourceProbeRecorder(database.getSourceProbeDao(), scope, overrides)
+    private val recorder = SourceProbeRecorder(
+        database.getSourceProbeDao(),
+        scope,
+        overrides,
+        nowMillis = nowMillis,
+    )
     private val snapshot = object : SourceScoreStateStore {
         override fun read() = preferences.read("snapshot")
         override fun write(value: String?) = preferences.write("snapshot", value)
@@ -68,8 +75,10 @@ class SourceScoreHost(
 
     private val service = SourceScoreService(
         database.getSourceProbeDao(), database.getSourceScoreDao(), api, snapshot, ::switches,
+        nowMillis = nowMillis,
         uploadStateStore = upload, uploadSinceDay = upload::since, uploadKeyStore = keys,
         currentAdultSource = { overrides().resolve(it) == true },
+        probeRecorder = recorder,
     )
 
     private fun status(board: SourceScoreBoard?): ScoreStatus {
@@ -82,6 +91,25 @@ class SourceScoreHost(
     private val mutable = MutableStateFlow(status(null))
     val state = mutable.asStateFlow()
     private val maintenance = Mutex()
+    private val statisticsLock = Mutex()
+
+    private val mutableStatistics = MutableStateFlow(
+        SourceScoreStatisticsCalculator.calculate(
+            nowMillis = nowMillis(),
+            uploadEnabled = switches().upload,
+            allowAdult = switches().adult,
+            uploadSinceDay = upload.since(),
+            uploadState = service.uploadState(),
+            rows = emptyList(),
+            currentAdultSource = { overrides().resolve(it) == true },
+        ),
+    )
+
+    /**
+     * Device-local statistics that update live as probes are recorded, upload state changes or the UTC day rolls over.
+     * Kept apart from [state] so a single finished request does not trigger ranking/snapshot observers.
+     */
+    val statistics = mutableStatistics.asStateFlow()
 
     init {
         scope.launch {
@@ -90,13 +118,52 @@ class SourceScoreHost(
                 delay(15 * 60_000L)
             }
         }
+        val changes = recorder.changes
+        val initialChange = changes.value
+        scope.launch {
+            changes.collectLatest { value ->
+                if (value == initialChange) return@collectLatest
+                try {
+                    refreshStatistics()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // The next probe change, day rollover or maintenance refresh will retry the local read.
+                }
+            }
+        }
+        scope.launch {
+            while (isActive) {
+                val now = nowMillis()
+                val delayMillis = (SourceScoreDays.nextStartMillis(now) - now).coerceAtLeast(1L)
+                delay(delayMillis)
+                try {
+                    refreshStatistics()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Keep the previous snapshot and retry at the next rollover or maintenance refresh.
+                }
+            }
+        }
     }
 
     fun observeChanges(notify: () -> Unit) {
         scope.launch { state.collect { notify() } }
     }
 
+    fun observeStatistics(notify: () -> Unit) {
+        scope.launch { statistics.collect { notify() } }
+    }
+
     fun close() = scope.cancel()
+
+    /** Recomputes local statistics without any network request; called on page entry/resume and at UTC midnight. */
+    suspend fun refreshStatistics() {
+        statisticsLock.withLock {
+            mutableStatistics.value = service.uploadStatistics(nowMillis())
+        }
+    }
 
     fun probing(runtime: SourceRuntime, source: (String) -> SourceRef?): SourceRuntime =
         ProbingSourceRuntime(runtime, recorder, source)
@@ -122,6 +189,7 @@ class SourceScoreHost(
             if (switches().download || service.isCleanupPending()) service.sync()
             if (switches().upload || service.hasWithdrawalPending()) service.processOnce()
             edit.withLock { mutable.value = status(service.board()) }
+            refreshStatistics()
         }
     }
 
@@ -133,6 +201,7 @@ class SourceScoreHost(
             if (!preferences.write("settings", "$download|$adult|$region")) return@withLock false
             if (!download || old.region.name != region) service.markCleanupPending(force = true)
             mutable.value = status(state.value.board?.localOnly())
+            refreshStatistics()
             scope.launch { runCatching { refresh() } }
             true
         }
@@ -147,11 +216,12 @@ class SourceScoreHost(
                     val saved = if (enabled) {
                         if (switches().upload) return@withLock true
                         if (service.hasWithdrawalPending() || !service.prepareUpload()) return@withLock false
-                        val tomorrow = SourceScoreDays.today(Clock.System.now().toEpochMilliseconds()) + 1
+                        val tomorrow = SourceScoreDays.today(nowMillis()) + 1
                         upload.writeUpload(true, tomorrow, upload.read()).also { if (!it) service.discardNewUploadKey() }
                     } else service.disableUpload(withdraw)
                     if (!enabled) service.setUploadWithdrawIntentPending(!saved && withdraw)
                     mutable.value = status(state.value.board)
+                    refreshStatistics()
                     if (saved && withdraw) scope.launch { runCatching { refresh() } }
                     saved
                 }
@@ -165,7 +235,12 @@ class SourceScoreHost(
 
     suspend fun clear(): Boolean = withContext(Dispatchers.Default) {
         service.invalidateUploadAuthorization()
-        edit.withLock { recorder.clear().also { mutable.value = status(service.board()) } }
+        edit.withLock {
+            recorder.clear().also {
+                mutable.value = status(service.board())
+                refreshStatistics()
+            }
+        }
     }
 }
 

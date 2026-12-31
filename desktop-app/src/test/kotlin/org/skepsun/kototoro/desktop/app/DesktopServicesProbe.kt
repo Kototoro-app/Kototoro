@@ -163,12 +163,12 @@ internal object DesktopServicesProbe {
 
                 // §191: 相关漫画 is Android's `related_manga`. Off empties the open page's rail and stores the key; back on
                 // fills it again without reopening the details (the wrong way round would leave a dead switch behind).
-                onNodeWithTag("services-related-manga").performClick(); idle()
+                onNodeWithTag("services-related-manga").performScrollTo().performClick(); idle()
                 check(!controller.state.value.services.relatedContent) { "the switch turned related works off" }
                 check(controller.state.value.relatedWorks.isEmpty()) { "the rail emptied with the switch" }
                 check((session.storage.preferences.open("desktop_services").snapshot()["related_manga"]
                     as? SourcePreferenceValue.Toggle)?.value == false) { "related_manga was stored under Android's key" }
-                onNodeWithTag("services-related-manga").performClick()
+                onNodeWithTag("services-related-manga").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 20_000) {
                     !controller.state.value.relatedLoading && controller.state.value.relatedWorks.isNotEmpty()
                 }
@@ -176,7 +176,7 @@ internal object DesktopServicesProbe {
                 snapshot("services-page-related-on")
 
                 // Android's split row: the switch alone records or stops recording; the label opens the statistics screen.
-                onNodeWithTag("services-stats-enabled").performClick(); idle()
+                onNodeWithTag("services-stats-enabled").performScrollTo().performClick(); idle()
                 check(!controller.state.value.services.statsEnabled) { "the split switch turned statistics off" }
                 check(!session.library.statsRecording) { "the library stopped recording at once" }
                 check((session.storage.preferences.open("desktop_services").snapshot()["stats_on"]

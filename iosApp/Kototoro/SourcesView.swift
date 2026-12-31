@@ -29,11 +29,16 @@ final class SourcesModel {
     private(set) var scores: IosSourceScores?
 
     private(set) var scoreRevision = 0
+    private(set) var scoreStatisticsRevision = 0
 
     private func scoresChanged() {
         scoreRevision += 1
         revision += 1
         searchSettingsRevision += 1
+    }
+
+    private func scoresStatisticsChanged() {
+        scoreStatisticsRevision += 1
     }
 
     func recommended(_ list: [IosSource]) -> [IosSource] {
@@ -425,7 +430,10 @@ final class SourcesModel {
                                         imageDirectory: data?.appendingPathComponent("images", isDirectory: true).path,
                                         lnReaderPlugins: plugins)
         createdRuntime.attachLibrary(library: library)
-        let storage = DeviceScoreStorage { [weak self] in self?.scoresChanged() }
+        let storage = DeviceScoreStorage(
+            onChange: { [weak self] in self?.scoresChanged() },
+            onStatisticsChange: { [weak self] in self?.scoresStatisticsChanged() }
+        )
         let service = IosSourceScores(library: library, storage: storage, zone: TimeZone.current.identifier)
         createdRuntime.attachScores(service: service)
         scores = service
@@ -1207,11 +1215,22 @@ struct SourceRoute: Hashable {
 /// Consent, pending withdrawals and snapshots belong only to this installation.
 private final class DeviceScoreStorage: IosScoreStorage {
     private let onChange: @MainActor () -> Void
+    private let onStatisticsChange: @MainActor () -> Void
 
-    init(onChange: @escaping @MainActor () -> Void) { self.onChange = onChange }
+    init(
+        onChange: @escaping @MainActor () -> Void,
+        onStatisticsChange: @escaping @MainActor () -> Void
+    ) {
+        self.onChange = onChange
+        self.onStatisticsChange = onStatisticsChange
+    }
 
     func scoresChanged() {
         Task { @MainActor in onChange() }
+    }
+
+    func statisticsChanged() {
+        Task { @MainActor in onStatisticsChange() }
     }
 
     private let directory = URL.applicationSupportDirectory.appending(path: "SourceScores", directoryHint: .isDirectory)

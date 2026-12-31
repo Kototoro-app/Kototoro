@@ -34,6 +34,7 @@ import org.skepsun.kototoro.sourcescore.SourceScoreApi
 import org.skepsun.kototoro.sourcescore.data.SourceProbeEntity
 import org.skepsun.kototoro.sourcescore.data.SourceProbeDao
 import org.skepsun.kototoro.sourcescore.domain.LatencyHistogram
+import org.skepsun.kototoro.sourcescore.domain.SourceScorePendingUploadState
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreDays
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreUploadState
@@ -1318,6 +1319,126 @@ class SourceScoreUploadTest {
         assertEquals(SourceScoreUploadResult.WITHDRAWN, service.withdrawOnce())
         assertNull(storedKey)
         assertTrue(service.uploadState().withdrawDays.isEmpty())
+    }
+
+    @Test
+    fun `successful upload records the truncated batch request count and clears pending`() = runBlocking {
+        metaRows = 1
+        insert(
+            // Clamped to 500 + 500 + 500 = 1500 requests in the single row.
+            probe(
+                day27,
+                source = "SAFE",
+                op = "details",
+                ok = 501,
+                fail = 1000,
+                empty = 999,
+                challenge = 777,
+            ),
+            probe(day27, source = "SAFE", op = "search", ok = 10, fail = 0, empty = 999, challenge = 0),
+            probe(day27, source = "ADULT", medium = "video", op = "content", adult = true, ok = 7, fail = 0, empty = 0, challenge = 0),
+            probe(day27, source = "JSON_LOCAL", op = "details", ok = 9, fail = 0, empty = 0, challenge = 0),
+        )
+        val before = service.uploadStatistics(now)
+        assertEquals(SourceScorePendingUploadState.PENDING, before.pending.state)
+        // Raw eligible requests before upload caps/truncation: 501+1000+777 + 10 = 2288.
+        assertEquals(2288, before.pending.requests)
+        assertEquals(1, before.pending.days)
+        val preview = assertNotNull(previewJson())
+        val previewRows = probes(preview)
+        assertEquals(1, previewRows.size)
+        val previewRequestCount = previewRows.sumOf { item ->
+            val obj = item.jsonObject
+            obj.getValue("ok").jsonPrimitive.int.toLong() +
+                obj.getValue("fail").jsonPrimitive.int +
+                obj.getValue("challenge").jsonPrimitive.int
+        }
+        assertEquals(1500L, previewRequestCount)
+
+        assertEquals(SourceScoreUploadResult.UPLOADED, service.uploadOnce())
+        val sentBody = posts.single().body.decodeToString()
+        assertEquals(preview, sentBody, "the preview remains the exact accepted body")
+        val after = service.uploadStatistics(now)
+        assertEquals(now, after.lastUploadAt)
+        assertEquals(1500L, after.lastUploadRequests)
+        assertEquals(SourceScorePendingUploadState.EMPTY, after.pending.state)
+        assertEquals(0, after.pending.requests)
+        assertEquals(1, after.pending.settledDays)
+        assertNull(previewJson(), "the uploaded day is no longer offered")
+    }
+
+    @Test
+    fun `failed upload keeps pending and previous success while retry records the final batch`() = runBlocking {
+        insert(probe(day27, source = "FIRST", ok = 4, fail = 2, empty = 0, challenge = 1))
+        assertEquals(SourceScoreUploadResult.UPLOADED, service.uploadOnce())
+        val firstAt = now
+        assertEquals(7L, service.uploadState().lastUploadRequests)
+
+        now += DAY
+        insert(probe(today, source = "SECOND", ok = 5, fail = 1, empty = 0, challenge = 1))
+        val pendingBefore = service.uploadStatistics(now)
+        assertEquals(SourceScorePendingUploadState.PENDING, pendingBefore.pending.state)
+        assertEquals(7, pendingBefore.pending.requests)
+        val preview = assertNotNull(previewJson())
+        replies += PostReply(HttpStatusCode.ServiceUnavailable, """{"error":"busy"}""")
+        assertEquals(SourceScoreUploadResult.FAILED, service.uploadOnce())
+
+        val failed = service.uploadStatistics(now)
+        assertEquals(firstAt, failed.lastUploadAt)
+        assertEquals(7L, failed.lastUploadRequests)
+        assertEquals(SourceScorePendingUploadState.PENDING, failed.pending.state)
+        assertEquals(7, failed.pending.requests)
+        assertEquals(preview, previewJson(), "a retry offers the same final batch")
+
+        now = service.uploadState().nextAttemptAt
+        replies += PostReply(HttpStatusCode.Accepted)
+        assertEquals(SourceScoreUploadResult.UPLOADED, service.uploadOnce())
+        val retried = posts.last().body.decodeToString()
+        assertEquals(preview, retried)
+        val after = service.uploadStatistics(now)
+        assertEquals(now, after.lastUploadAt)
+        assertTrue(firstAt < after.lastUploadAt)
+        assertEquals(7L, after.lastUploadRequests)
+        assertEquals(SourceScorePendingUploadState.EMPTY, after.pending.state)
+        assertEquals(0, after.pending.requests)
+    }
+
+    @Test
+    fun `older upload state preserves success time and leaves request count unknown`() = runBlocking {
+        uploadStore.value = """{"uploaded_days":[$day27],"last_upload_at":1800000000000}"""
+        val stats = service.uploadStatistics(now)
+        assertEquals(1_800_000_000_000L, stats.lastUploadAt)
+        assertNull(stats.lastUploadRequests, "old records did not store a request count and must not be shown as 0")
+        assertEquals(SourceScorePendingUploadState.EMPTY, stats.pending.state)
+    }
+
+    @Test
+    fun `statistics surface probe storage failures instead of an empty state`() = runBlocking {
+        insert(probe(day27))
+        onFindSince = { throw IOException("disk") }
+        val stats = service.uploadStatistics(now)
+        assertEquals(SourceScorePendingUploadState.ERROR, stats.pending.state)
+        assertEquals("probe_storage", stats.error)
+        assertEquals("probe_storage", stats.pending.error)
+        assertEquals(0, stats.today.localRequests)
+    }
+
+    @Test
+    fun `discarded day is excluded from pending and never replaces a previous success`() = runBlocking {
+        insert(probe(day27, source = "FIRST", ok = 4, fail = 1, empty = 0, challenge = 0))
+        assertEquals(SourceScoreUploadResult.UPLOADED, service.uploadOnce())
+        val firstAt = now
+        now += DAY
+        insert(probe(today, source = "BAD", ok = 6, fail = 0, empty = 0, challenge = 0))
+        assertEquals(SourceScorePendingUploadState.PENDING, service.uploadStatistics(now).pending.state)
+        replies += PostReply(HttpStatusCode.BadRequest, """{"error":"bad_probe"}""")
+        assertEquals(SourceScoreUploadResult.DISCARDED, service.uploadOnce())
+        val stats = service.uploadStatistics(now)
+        assertEquals(firstAt, stats.lastUploadAt)
+        assertEquals(5L, stats.lastUploadRequests)
+        assertEquals(SourceScorePendingUploadState.EMPTY, stats.pending.state)
+        assertEquals(0, stats.pending.requests)
+        assertTrue(today in service.uploadState().discardedDays)
     }
 
     private companion object {

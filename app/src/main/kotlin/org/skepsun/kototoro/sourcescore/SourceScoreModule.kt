@@ -138,6 +138,7 @@ object SourceScoreModule {
         stateStore: SourceScoreStateStore,
         settings: AppSettings,
         keyStore: SourceScoreKeyStore,
+        recorder: ProbeRecorder,
     ): SourceScoreService {
         val service = SourceScoreService(
             probes = db.getSourceProbeDao(),
@@ -161,6 +162,7 @@ object SourceScoreModule {
             uploadSinceDay = { settings.sourceScoreUploadSince },
             uploadKeyStore = keyStore,
             currentAdultSource = { source -> source in SourceNsfwOverrides.current.nsfw },
+            probeRecorder = recorder,
         )
         SourceProbeRuntime.registerUploadInvalidator(service::invalidateUploadAuthorization)
         // NSFW override changes alter effective adult flags in batches: refresh the snapshot, then invalidate the

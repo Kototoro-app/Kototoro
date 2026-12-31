@@ -3,9 +3,15 @@ package org.skepsun.kototoro.sourcescore.domain
 /** UTC day numbers as the service uses them (`YYYY-MM-DD`), shared by the upload protocol. */
 object SourceScoreDays {
 
-    private const val MILLIS_PER_DAY = 86_400_000L
+    const val MILLIS_PER_DAY = 86_400_000L
 
     fun today(nowMillis: Long): Long = nowMillis.floorDiv(MILLIS_PER_DAY)
+
+    /** Milliseconds since the epoch at which [epochDay] starts (UTC midnight). */
+    fun startMillis(epochDay: Long): Long = epochDay * MILLIS_PER_DAY
+
+    /** Milliseconds since the epoch at which the UTC day after [nowMillis] starts. */
+    fun nextStartMillis(nowMillis: Long): Long = startMillis(today(nowMillis) + 1)
 
     /** Epoch day number to `YYYY-MM-DD` (Howard Hinnant's `civil_from_days`). */
     fun format(epochDay: Long): String {
