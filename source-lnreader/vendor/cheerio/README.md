@@ -46,3 +46,14 @@ handles all three, with native allocations outside guest heap accounting.
 This performance/size regression requires an operation-specific resource
 policy or efficient real-library strategy. Do not silently fall back to
 the old bridge or globally raise heap caps.
+
+A separate local probe of current Cheerio 1.2.0's browser export did not
+produce a safe drop-in upgrade. Replacing css-select with 7.0.0 loses
+exports used by cheerio-select 2.1.0; esbuild fails to link. Keeping css-select
+5 and forcing the patched domutils 4.1.2, css-what 8.1.0, parse5 8.1.1,
+parse5-htmlparser2-tree-adapter 8.0.2 and corresponding DOM packages
+produced a browser bundle with zero npm audit findings, but failed the
+first actual selector fixture (TypeError: adapter.isTag is not a function).
+Do not override incompatible major versions just to obtain a green audit.
+Prefer upstream-supported dependency modernization or narrowly reviewed
+upstream security backports followed by upstream and LNReader contract tests.
