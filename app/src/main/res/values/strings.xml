@@ -5314,4 +5314,6 @@
     <string name="sync_delete_pure_settings_confirm">Delete the Koto settings stored on Google Drive? The library shared with the main app is not deleted; to delete it, use the main app. Local data stays unchanged, and the next sync uploads the settings again while settings sync is on.</string>
     <string name="reader_smart_zoom">Smart zoom</string>
     <string name="reader_smart_zoom_model_hint">Hold to magnify a speech bubble or text, drag to move on</string>
+    <string name="lnreader_real_cheerio_title">Real Cheerio (experimental)</string>
+    <string name="lnreader_real_cheerio_summary">Use the real full HTML parser for this source. Large pages may exceed the device resource budget and fail explicitly. The next request uses this parser; no automatic fallback.</string>
 </resources>

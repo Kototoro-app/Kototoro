@@ -1,0 +1,22 @@
+{
+  "name": "kototoro-lnreader-embedded-cheerio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check"
+  },
+  "dependencies": {
+    "cheerio": "file:upstream/cheerio-2d172af5.tgz",
+    "cheerio-select": "file:upstream/cheerio-select-0797ae7e.tgz"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.2"
+  },
+  "overrides": {
+    "htmlparser2": {
+      "entities": "8.0.0"
+    }
+  }
+}

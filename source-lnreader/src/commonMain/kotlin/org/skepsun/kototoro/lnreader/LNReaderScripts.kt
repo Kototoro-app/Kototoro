@@ -324,12 +324,12 @@ internal object LNReaderScripts {
 })()
     """.trimIndent()
 
-    fun moduleStubs(): String = """
+    fun moduleStubs(realCheerio: Boolean = false): String = """
 			globalThis.__cheerioIdCounter = 0;
 			globalThis.__cheerioQueue = [];
 			globalThis.__cheerioResults = {};
 			
-			globalThis.cheerio = ${getNativeCheerioBridge()};
+			globalThis.cheerio = ${if (realCheerio) getUpstreamCheerioBinding() else getNativeCheerioBridge()};
 			
 
 			// publicUrl via the plugin's own resolveUrl(path, isNovel), when it declares one.
@@ -487,6 +487,23 @@ internal object LNReaderScripts {
 				globalThis.setInterval = function(fn) { fn(); return 1; };
 				globalThis.clearInterval = function() {};
 			}
+    """.trimIndent()
+
+    /** Exact real library export; report parse-time resource failures even if a plugin catches them. */
+    private fun getUpstreamCheerioBinding(): String = """
+        ({
+            load: function() {
+                try {
+                    return globalThis.__lnBundledCheerio.load.apply(undefined, arguments);
+                } catch (error) {
+                    if (error == null || error.name === 'InternalError' ||
+                        /out of memory|stack overflow/i.test(String(error))) {
+                        __lnCheerioResourceFailure("parse");
+                    }
+                    throw error;
+                }
+            }
+        })
     """.trimIndent()
 
     fun getNativeCheerioBridge(): String = """

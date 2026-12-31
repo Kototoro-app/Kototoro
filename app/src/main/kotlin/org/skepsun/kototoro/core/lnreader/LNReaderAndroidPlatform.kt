@@ -4,14 +4,20 @@ import android.content.Context
 import android.util.Log
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.QuickJsException
+import com.dokar.quickjs.QuickJsInterruptedException
 import com.dokar.quickjs.binding.FunctionBinding
 import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
+import okio.Buffer
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.lnreader.LNReaderCrypto
 import org.skepsun.kototoro.lnreader.LNReaderHttp
@@ -19,6 +25,8 @@ import org.skepsun.kototoro.lnreader.LNReaderHttpRequest
 import org.skepsun.kototoro.lnreader.LNReaderHttpResponse
 import org.skepsun.kototoro.lnreader.LNReaderJsEngine
 import org.skepsun.kototoro.lnreader.LNReaderJsException
+import org.skepsun.kototoro.lnreader.LNReaderResourceBudget
+import org.skepsun.kototoro.lnreader.LNReaderResourceLimitException
 import org.skepsun.kototoro.lnreader.LNReaderStorage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
@@ -33,15 +41,22 @@ import javax.crypto.spec.SecretKeySpec
  */
 
 /** QuickJS (dokar3/quickjs-kt) with the limits Android has always given plugins. */
-internal class QuickJsLNReaderEngine : LNReaderJsEngine {
+internal class QuickJsLNReaderEngine(private val budget: LNReaderResourceBudget? = null) : LNReaderJsEngine {
     private val qjs = QuickJs.create(jobDispatcher = Dispatchers.Default).apply {
         maxStackSize = MAX_STACK_SIZE
-        memoryLimit = MEMORY_LIMIT
+        memoryLimit = budget?.heapMiB?.toLong()?.shl(20) ?: MEMORY_LIMIT
+        if (budget != null) evaluationTimeoutMillis = 25_000L
     }
 
     override suspend fun evaluate(script: String, fileName: String): String? = try {
         qjs.evaluate<Any?>(script, fileName)?.toString()
     } catch (error: QuickJsException) {
+        if (budget != null && (error is QuickJsInterruptedException ||
+                error.message?.contains("out of memory", true) == true ||
+                error.message?.contains("stack overflow", true) == true ||
+                (error.message == null && qjs.memoryUsage.mallocSize >= qjs.memoryLimit * 8 / 10))) {
+            throw budget.fail(LNReaderResourceLimitException("LNReader exceeded its staged JS memory/CPU budget", error))
+        }
         throw LNReaderJsException(error.message ?: "JavaScript error", error)
     }
 
@@ -49,7 +64,19 @@ internal class QuickJsLNReaderEngine : LNReaderJsEngine {
         qjs.defineBinding(name, FunctionBinding<String?> { args -> body(args.map { it?.toString() }) })
     }
 
-    override fun close() = qjs.close()
+    @Volatile
+    var closedSuccessfully: Boolean = false
+        private set
+    private var closeAttempted = false
+
+    @Synchronized
+    override fun close() {
+        if (closeAttempted) return
+        closeAttempted = true
+        // quickjs-kt 1.0.15 interrupts and waits on the native JS lock before freeing the runtime.
+        qjs.close()
+        closedSuccessfully = true
+    }
 
     private companion object {
         const val MAX_STACK_SIZE = 1L shl 20 // 1 MB
@@ -65,6 +92,7 @@ internal class QuickJsLNReaderEngine : LNReaderJsEngine {
 internal class OkHttpLNReaderHttp(
     private val client: OkHttpClient,
     private val source: ContentSource?,
+    private val budget: LNReaderResourceBudget? = null,
 ) : LNReaderHttp {
     override suspend fun execute(request: LNReaderHttpRequest): LNReaderHttpResponse {
         val headers = Headers.Builder().apply { request.headers.forEach { (name, value) -> add(name, value) } }.build()
@@ -77,14 +105,18 @@ internal class OkHttpLNReaderHttp(
             .method(request.method, body)
             .apply { source?.let { tag(ContentSource::class.java, it) } }
             .build()
-        return client.newCall(built).await().use { response ->
+        return withContext(Dispatchers.IO) {
+            client.newCall(built).await().use { response ->
             LNReaderHttpResponse(
                 status = response.code,
                 statusText = response.message,
                 finalUrl = response.request.url.toString(),
                 headers = response.headers.map { (name, value) -> name to value },
-                body = response.body?.bytes() ?: ByteArray(0),
+                body = response.body?.let { body ->
+                    if (budget == null) body.bytes() else readBoundedLNReaderBody(body, budget)
+                } ?: ByteArray(0),
             )
+            }
         }
     }
 
@@ -106,7 +138,29 @@ internal class OkHttpLNReaderHttp(
         )
     }
 
-    override fun fatalOf(error: Exception): Exception? = lnReaderVerificationOf(error)
+    override fun fatalOf(error: Exception): Exception? = LNReaderResourceLimitException.find(error) ?: lnReaderVerificationOf(error)
+}
+
+/**
+ * Read at most one bounded decompressed response plus one detection byte, before materialising an array.
+ * OkHttp transparent gzip gives the decompressed body source; unknown content-length is bounded too.
+ */
+internal suspend fun readBoundedLNReaderBody(body: ResponseBody, budget: LNReaderResourceBudget): ByteArray {
+    val limit = budget.maxResponseBytes
+    fun exceeded(): Nothing = throw budget.fail(
+        LNReaderResourceLimitException("LNReader response exceeds the staged $limit-byte limit"),
+    )
+    if (body.contentLength() > limit) exceeded()
+    val buffer = Buffer()
+    val source = body.source()
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        budget.throwIfFailed()
+        val read = source.read(buffer, minOf(8_192L, limit - buffer.size + 1))
+        if (read == -1L) break
+        if (buffer.size > limit) exceeded()
+    }
+    return buffer.readByteArray()
 }
 
 /**
@@ -122,6 +176,7 @@ internal fun lnReaderVerificationOf(error: Throwable): Exception? =
 /** Rethrows [error] when no retry or fallback may handle it: cancellation, or a browser verification. */
 internal fun rethrowLNReaderFatal(error: Throwable) {
     if (error is kotlinx.coroutines.CancellationException) throw error
+    LNReaderResourceLimitException.find(error)?.let { throw it }
     lnReaderVerificationOf(error)?.let { throw it }
 }
 
