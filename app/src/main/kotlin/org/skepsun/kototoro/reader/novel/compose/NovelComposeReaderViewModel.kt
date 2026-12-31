@@ -79,6 +79,9 @@ data class NovelComposeReaderUiState(
     val pageRequest: NovelPageRequest? = null,
     val scrollRequest: NovelScrollRequest? = null,
     val continuousChapters: List<NovelComposeChapterContent> = emptyList(),
+    /** Changes only when the host explicitly loads a chapter, not during natural cross-chapter scrolling. */
+    val chapterWindowGeneration: Long = 0L,
+    val pendingChapterIndex: Int? = null,
     val novelMarkings: List<NovelMarkingEntity> = emptyList(),
     val novelBookmarks: List<Bookmark> = emptyList(),
     val bookmarkRequest: NovelBookmarkRequest? = null,
@@ -259,6 +262,37 @@ class NovelComposeReaderViewModel : ViewModel {
         )
     }
 
+    /**
+     * Invalidate callbacks and preloads from the old window before a foreground load suspends.
+     * The old viewport must not change the host's requested chapter while the target loads.
+     */
+    fun beginChapterLoad(chapterIndex: Int): Long {
+        val state = _uiState.value
+        val generation = state.chapterWindowGeneration + 1
+        _uiState.value = state.copy(
+            chapterWindowGeneration = generation,
+            pendingChapterIndex = chapterIndex,
+            loading = true,
+            pageRequest = null,
+            scrollRequest = null,
+        )
+        return generation
+    }
+
+    fun isCurrentChapterWindow(generation: Long): Boolean =
+        _uiState.value.let { it.chapterWindowGeneration == generation && it.pendingChapterIndex == null }
+
+    /** Returns true only for an unrendered load that still owns the foreground slot. */
+    fun finishUnrenderedChapterLoad(generation: Long): Boolean {
+        val state = _uiState.value
+        if (state.chapterWindowGeneration != generation || state.pendingChapterIndex == null) return false
+        _uiState.value = state.copy(
+            pendingChapterIndex = null,
+            currentChapterIndex = if (state.chapterId == 0L) state.currentChapterIndex else state.chapterIndex,
+        )
+        return true
+    }
+
     fun publishChapter(
         chapterId: Long,
         chapterIndex: Int,
@@ -268,18 +302,16 @@ class NovelComposeReaderViewModel : ViewModel {
         translation: NovelChapterTranslation?,
     ) {
         val previous = _uiState.value
-        val sameChapter = previous.chapterId == chapterId
+        val sameChapter = previous.chapterId == chapterId && previous.chapterIndex == chapterIndex
         val chapter = NovelComposeChapterContent(
             chapterId = chapterId,
             chapterIndex = chapterIndex,
             chapterTitle = chapterTitle,
             content = content,
             translation = translation,
-            scrollPosition = previous.continuousChapters
-                .firstOrNull { it.chapterIndex == chapterIndex }
-                ?.scrollPosition,
+            scrollPosition = previous.scrollPosition.takeIf { sameChapter },
             imageContext = previous.continuousChapters
-                .firstOrNull { it.chapterIndex == chapterIndex }
+                .firstOrNull { it.chapterIndex == chapterIndex && it.chapterId == chapterId }
                 ?.imageContext
                 ?: previous.imageContext.takeIf { sameChapter }
                 ?: NovelComposeImageContext(),
@@ -296,7 +328,7 @@ class NovelComposeReaderViewModel : ViewModel {
             currentPageText = previous.currentPageText.takeIf { sameChapter }.orEmpty(),
             currentPageStart = previous.currentPageStart.takeIf { sameChapter } ?: 0,
             currentPageEnd = previous.currentPageEnd.takeIf { sameChapter } ?: 0,
-            scrollPosition = previous.scrollPosition.takeIf { previous.chapterIndex == chapterIndex },
+            scrollPosition = previous.scrollPosition.takeIf { sameChapter },
             imageContext = previous.imageContext.takeIf { sameChapter } ?: NovelComposeImageContext(),
             textSelection = null,
             selectedMarking = null,
@@ -304,15 +336,18 @@ class NovelComposeReaderViewModel : ViewModel {
             pendingMarkingTarget = previous.pendingMarkingTarget,
             markingHighlightRange = previous.markingHighlightRange,
             markingHighlightText = previous.markingHighlightText,
-                continuousChapters = if (settings.readingMode == ReadingMode.PAGED) {
-                    listOf(chapter)
-                } else {
-                    mergeContinuousChapterWindow(
-                        existing = previous.continuousChapters,
-                        incoming = chapter,
-                        continuous = true,
-                    )
-                },
+            pendingChapterIndex = null,
+            // A deliberate chapter load is not a boundary preload. Reset to the selected chapter
+            // instead of keeping its old position in a stitched window (which jumps back).
+            continuousChapters = if (!sameChapter || settings.readingMode == ReadingMode.PAGED) {
+                listOf(chapter)
+            } else {
+                mergeContinuousChapterWindow(
+                    existing = previous.continuousChapters,
+                    incoming = chapter,
+                    continuous = true,
+                )
+            },
         )
     }
 
@@ -454,8 +489,18 @@ class NovelComposeReaderViewModel : ViewModel {
         )
     }
 
-    fun publishAdjacentChapter(chapter: NovelComposeChapterContent) {
+    fun publishAdjacentChapter(
+        chapter: NovelComposeChapterContent,
+        generation: Long = _uiState.value.chapterWindowGeneration,
+    ) {
+        if (!isCurrentChapterWindow(generation)) return
         val state = _uiState.value
+        val window = state.continuousChapters
+        // A boundary preload may finish after the reader has moved elsewhere. It must
+        // never replace the current window with a disconnected chapter.
+        if (window.isEmpty() || chapter.chapterIndex !in
+            (window.first().chapterIndex - 1)..(window.last().chapterIndex + 1)
+        ) return
         _uiState.value = state.copy(
             continuousChapters = mergeContinuousChapterWindow(
                 existing = state.continuousChapters,
@@ -463,6 +508,14 @@ class NovelComposeReaderViewModel : ViewModel {
                 continuous = true,
             ),
         )
+    }
+
+    fun focusVisibleChapter(generation: Long, chapterIndex: Int): Boolean {
+        if (!isCurrentChapterWindow(generation) ||
+            _uiState.value.continuousChapters.none { it.chapterIndex == chapterIndex }
+        ) return false
+        focusContinuousChapter(chapterIndex)
+        return true
     }
 
     fun focusContinuousChapter(chapterIndex: Int) {
@@ -938,3 +991,7 @@ internal fun mergeContinuousChapterWindow(
         else -> listOf(incoming)
     }
 }
+
+/** Positive vertical drag moves toward the earlier chapter in a non-reversed LazyColumn. */
+internal fun shouldPreloadPreviousNovelChapter(firstVisibleBlock: Int, userDragY: Float): Boolean =
+    firstVisibleBlock in 0..2 && userDragY > 0f

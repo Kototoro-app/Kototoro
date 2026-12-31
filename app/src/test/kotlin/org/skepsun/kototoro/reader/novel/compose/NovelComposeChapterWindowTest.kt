@@ -48,4 +48,13 @@ class NovelComposeChapterWindowTest {
 		content = "Content $index",
 		translation = null,
 	)
+    @org.junit.jupiter.api.Test
+    fun `previous chapter is requested only on a backward user drag near the top`() {
+        org.junit.jupiter.api.Assertions.assertFalse(shouldPreloadPreviousNovelChapter(0, 0f))
+        org.junit.jupiter.api.Assertions.assertFalse(shouldPreloadPreviousNovelChapter(0, -20f))
+        org.junit.jupiter.api.Assertions.assertFalse(shouldPreloadPreviousNovelChapter(3, 20f))
+        org.junit.jupiter.api.Assertions.assertTrue(shouldPreloadPreviousNovelChapter(0, 20f))
+        org.junit.jupiter.api.Assertions.assertTrue(shouldPreloadPreviousNovelChapter(2, 20f))
+    }
+
 }

@@ -217,4 +217,47 @@ class NovelContentResolverTest {
         assertEquals(refetched, result?.manga)
         assertTrue(result!!.isLocal)
     }
+    @Test
+    fun `partial local catalogue retains explicitly selected remote chapter and its successors`() {
+        val remoteChapters = (1L..35L).map { testChapter(it) }
+        val downloaded = (1L..25L).map { testChapter(it, LocalNovelSource).copy(url = "file:///chapter/$it.txt") }
+
+        val chapters = mergeNovelReaderChapters(remoteChapters, downloaded)
+        assertEquals(remoteChapters.map { it.id }, chapters.map { it.id })
+        assertEquals(LocalNovelSource, chapters[24].source)
+        assertEquals(remoteSource, chapters[29].source)
+        assertEquals(30L, chapters[29].id)
+        assertEquals(31L, chapters[30].id)
+    }
+
+    @Test
+    fun `already available downloaded history does not block on remote catalogue refresh`() {
+        val saved = listOf(testChapter(25, LocalNovelSource))
+        val resumeId = preferredNovelChapterId(null, 25L)
+        assertEquals(25L, resumeId)
+        assertFalse(shouldFetchNovelReaderCatalogue(resumeId, saved, emptyList(), true, false, false))
+        assertFalse(shouldFetchNovelReaderCatalogue(resumeId, saved, emptyList(), false, false, false))
+        assertFalse(shouldFetchNovelReaderCatalogue(null, saved, emptyList(), true, false, false))
+    }
+
+    @Test
+    fun `missing requested chapter may refresh on demand but not offline`() {
+        val saved = listOf(testChapter(25, LocalNovelSource))
+        val requested = preferredNovelChapterId(30L, 25L)
+        assertEquals(30L, requested)
+        assertTrue(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, false, true))
+        assertFalse(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), false, false, true))
+        assertFalse(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, true, false))
+        // A manual selection is not an automatic preload, even when data saver is enabled.
+        assertTrue(shouldFetchNovelReaderCatalogue(requested, saved, emptyList(), true, true, true))
+    }
+
+    @Test
+    fun `unavailable explicit selection cannot silently open another chapter`() {
+        assertNull(novelChapterFallbackIndex(30L, 25))
+        assertNull(novelChapterFallbackIndex(-30L, 25))
+        assertEquals(0, novelChapterFallbackIndex(null, 25))
+        assertNull(novelChapterFallbackIndex(null, 0))
+    }
+
 }
