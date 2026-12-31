@@ -1,7 +1,5 @@
 package org.skepsun.kototoro.local.data
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -22,6 +20,7 @@ import org.skepsun.kototoro.core.db.entity.MangaEntity
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.LocalVideoSource
+import org.skepsun.kototoro.local.data.index.LocalContentIndex
 import org.skepsun.kototoro.local.data.index.LocalContentIndexEntity
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentRating
@@ -35,7 +34,7 @@ import javax.inject.Inject
  * - 浏览走 OFFSET 分页（每页 [LOCAL_PAGE_SIZE] 条），搜索带 query 时返回完整结果集；
  * - getAll() 覆盖批量消费方（删除等），过滤与排序语义与旧实现一致。
  *
- * 通过预置 "_local_index/ver=4" 跳过 LocalContentIndex 的全量扫描修复，隔离数据库读取路径。
+ * 先让 LocalContentIndex 完成真实索引初始化，再写入数据库测试数据，隔离数据库读取路径。
  */
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
@@ -51,27 +50,17 @@ class LocalLibraryPagingTest {
 	lateinit var db: MangaDatabase
 
 	@Inject
-	lateinit var storageManager: LocalStorageManager
+	lateinit var localContentIndex: LocalContentIndex
 
 	private companion object {
-		const val INDEX_PREF_NAME = "_local_index"
-		const val INDEX_VERSION = 4
 		const val PAGE_SIZE = 128
 	}
-
-	private val context: Context
-		get() = ApplicationProvider.getApplicationContext()
 
 	@Before
 	fun setUp() {
 		hiltRule.inject()
-		// 数据库分页测试预置完整索引标记；目录扫描由 LocalDirectoryIndexTest 覆盖。
-		val rootKeys = runBlocking { storageManager.getAllReadableRoots().mapTo(HashSet()) { it.key } }
-		context.getSharedPreferences(INDEX_PREF_NAME, Context.MODE_PRIVATE)
-			.edit()
-			.putInt("ver", INDEX_VERSION)
-			.putStringSet("readable_roots", rootKeys)
-			.commit()
+		// Initialize using the real current index version and root keys before seeding.
+		runBlocking { localContentIndex.updateIfRequired() }
 		db.openHelper.writableDatabase.execSQL("DELETE FROM local_index")
 		db.openHelper.writableDatabase.execSQL("DELETE FROM manga")
 	}
