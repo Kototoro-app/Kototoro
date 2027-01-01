@@ -522,7 +522,7 @@ private fun InstalledExtensions(
                             // Android's source row: the label opens that source's settings, the switch only enables it.
                             SettingsSplitSwitchRow(
                                 title = listing?.displayName ?: name,
-                                badge = { SourceQualityBadges(listing?.let(quality)) },
+                                badge = { SourceQualityBadges(listing?.let(quality), Modifier.padding(end = 8.dp)) },
                                 summary = listing?.let {
                                     listOf(
                                         DesktopSourceLabels.contentType(it.source.contentType),
@@ -604,7 +604,7 @@ internal fun ManagedSourceSwitchRow(
                 modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
                 testTag = testTag,
                 switchTag = switchTag,
-                badge = { SourceQualityBadges(quality) },
+                badge = { SourceQualityBadges(quality, Modifier.padding(end = 8.dp)) },
             )
         }
         if (jsonSourceId != null) {
@@ -878,7 +878,7 @@ private fun ManagedSources(
                                         ) { selected = toggleSourceSelection(selected, name) }
                                         .testTag("source-selected:$name"),
                                 ) {
-                                    SourceQualityBadges(quality(listing))
+                                    SourceQualityBadges(quality(listing), Modifier.padding(end = 8.dp))
                                     Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
                                 }
                             } else {

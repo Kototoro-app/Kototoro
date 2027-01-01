@@ -13,6 +13,25 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 
 class UnifiedSourcesGroupingTest : FunSpec({
+    test("discovery keeps manual pins ahead of scores, ranks known rows, and removes badges on withdrawal") {
+        val medium = org.skepsun.kototoro.sourcescore.domain.SourceMedium.MANGA
+        val board = org.skepsun.kototoro.sourcescore.domain.SourceScoreBoard(emptyList(),
+            org.skepsun.kototoro.sourcescore.domain.CommunitySourceScores(100, emptyMap(), mapOf(
+                org.skepsun.kototoro.sourcescore.domain.SourceScoreKey("SCORED", medium) to
+                    org.skepsun.kototoro.sourcescore.domain.CommunitySourceScore(0.96, 0.80, 100.0, 80),
+            )), 100_000L)
+        val quality = requireNotNull(board.quality("SCORED", medium, false))
+        val rows = listOf(sourceItem("UNKNOWN").copy(manualPosition = 0), sourceItem("PIN_TWO").copy(isPinned = true, manualPosition = 2),
+            sourceItem("PIN_ONE").copy(isPinned = true, manualPosition = 1), sourceItem("SCORED").copy(manualPosition = 3))
+        val privacy = org.skepsun.kototoro.explore.data.SourceDiscovery()
+        rows.withDiscovery(privacy) shouldBe rows
+        val decorated = rows.withDiscovery(org.skepsun.kototoro.explore.data.SourceDiscovery(
+            org.skepsun.kototoro.sourcescore.domain.SourceQualityOrder.STABILITY, { source -> if (source.name == "SCORED") quality else null }))
+        decorated.map { it.id } shouldBe listOf("PIN_ONE", "PIN_TWO", "SCORED", "UNKNOWN")
+        decorated.map { it.quality?.stable == true } shouldBe listOf(false, false, true, false)
+        decorated.withDiscovery(privacy).all { it.quality == null } shouldBe true
+    }
+
 
 	test("single-source packages and package-less sources stay flat") {
 		val a = sourceItem(id = "src-a")

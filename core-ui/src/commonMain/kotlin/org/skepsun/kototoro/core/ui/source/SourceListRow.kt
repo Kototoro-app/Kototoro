@@ -27,9 +27,10 @@ import org.skepsun.kototoro.core.ui.text.uiString
 import org.skepsun.kototoro.sourcescore.domain.SourceQuality
 
 @Composable
-fun SourceQualityBadges(quality: SourceQuality?) {
+fun SourceQualityBadges(quality: SourceQuality?, modifier: Modifier = Modifier) {
     if (quality == null || (!quality.popular && !quality.stable)) return
     androidx.compose.foundation.layout.FlowRow(
+        modifier = modifier,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
     ) {
         if (quality.popular) QualityBadge(uiString("source_quality_popular"))

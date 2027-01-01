@@ -2863,7 +2863,10 @@ class UnifiedSourcesViewModel @Inject constructor(
 internal fun List<UnifiedSourceItem>.withDiscovery(
     discovery: org.skepsun.kototoro.explore.data.SourceDiscovery,
 ): List<UnifiedSourceItem> {
-    val rows = map { row -> discovery.quality(row.source)?.let { row.copy(quality = it) } ?: row }
+    val rows = map { row ->
+        val quality = discovery.quality(row.source)
+        if (quality == row.quality) row else row.copy(quality = quality)
+    }
     val order = discovery.order ?: return rows
     if (rows.none { it.quality != null }) return rows
     return order.sorted(rows.sortedBy { it.manualPosition }, UnifiedSourceItem::isPinned, UnifiedSourceItem::quality)

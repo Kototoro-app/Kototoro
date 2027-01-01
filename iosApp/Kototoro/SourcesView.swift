@@ -43,7 +43,10 @@ final class SourcesModel {
         scoreStatisticsRevision += 1
     }
 
-    private var qualities: [String: IosSourceQuality] = [:]
+    private var qualities: [String: IosSourceQuality] = [:] {
+        didSet { discoveryRevision &+= 1 }
+    }
+    private var discoveryRevision = 0
     @ObservationIgnored private var discoveryTask: Task<Void, Never>?
 
     /// Recalculate when the catalog, consent, address or board changes, not while scrolling a row.
@@ -239,7 +242,7 @@ final class SourcesModel {
     /// One Kotlin catalog pass per settings/catalog revision, not per hero or recommendation refresh.
     /// Global availability must not depend on the selected Space or the content-source page's filters.
     func browseInventory(showAdult: Bool, sort: SourceSort = .manual) -> BrowseInventory {
-        let key = "\(revision)|\(showAdult)|\(sort.rawValue)"
+        let key = "\(revision)|\(showAdult)|\(sort.rawValue)|\(sort.isQuality ? discoveryRevision : 0)"
         if let inventoryCache, inventoryCache.key == key { return inventoryCache.inventory }
         var inventory = BrowseInventory()
         for source in sources where isEnabled(source) && (showAdult || !source.isAdult) {
