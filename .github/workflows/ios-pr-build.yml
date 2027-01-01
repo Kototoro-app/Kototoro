@@ -8,6 +8,10 @@ on:
   pull_request:
     paths:
       - 'iosApp/**'
+      # Also compiled / bundled by the iOS app's offline bubble zoom.
+      - 'app/src/main/cpp/smartzoom/**'
+      - 'app/src/main/assets/models/smart_zoom.txt'
+      - 'app/src/pure/assets/models/smart_zoom.weights'
       - 'ios-shared/**'
       # The framework's tracking client config reads these OAuth entries.
       - 'app/src/main/res/values/constants.xml'

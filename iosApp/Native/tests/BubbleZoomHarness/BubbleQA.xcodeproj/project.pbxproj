@@ -1,0 +1,38 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 60; objects = {
+000000000000000000000800 = {isa = PBXFileReference; lastKnownFileType = image.png; path = "BubbleQA/synthetic-bubbles.png"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000801 = {isa = PBXBuildFile; fileRef = 000000000000000000000800; };
+000000000000000000000064 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BubbleQA/App.swift"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000065 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BubbleQA/ReaderBubbleZoom.swift"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000066 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "iosApp/Native/KototoroSmartZoom.cpp"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000067 = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = "app/src/main/cpp/smartzoom/smart_zoom.cpp"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000068 = {isa = PBXFileReference; lastKnownFileType = file; path = "BubbleQA/smart_zoom.weights"; sourceTree = "SOURCE_ROOT"; };
+000000000000000000000069 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UITests/BubbleQATests.swift"; sourceTree = "SOURCE_ROOT"; };
+00000000000000000000006A = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "BubbleQA.app"; sourceTree = "BUILT_PRODUCTS_DIR"; };
+00000000000000000000006B = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = "BubbleQATests.xctest"; sourceTree = "BUILT_PRODUCTS_DIR"; };
+00000000000000000000012C = {isa = PBXBuildFile; fileRef = 000000000000000000000064; };
+00000000000000000000012D = {isa = PBXBuildFile; fileRef = 000000000000000000000065; };
+00000000000000000000012E = {isa = PBXBuildFile; fileRef = 000000000000000000000066; };
+00000000000000000000012F = {isa = PBXBuildFile; fileRef = 000000000000000000000067; };
+0000000000000000000000C8 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000012C, 00000000000000000000012D, 00000000000000000000012E, 00000000000000000000012F); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000140 = {isa = PBXBuildFile; fileRef = 000000000000000000000068; };
+0000000000000000000000C9 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000140, 000000000000000000000801); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000CA = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+00000000000000000000014A = {isa = PBXBuildFile; fileRef = 000000000000000000000069; };
+0000000000000000000000CB = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000014A); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000CC = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000000CD = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+0000000000000000000001F4 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = "iphonesimulator"; IPHONEOS_DEPLOYMENT_TARGET = "17.0"; SWIFT_VERSION = "5.0"; CLANG_CXX_LANGUAGE_STANDARD = "c++17"; CLANG_ENABLE_MODULES = "YES"; CODE_SIGNING_ALLOWED = "NO"; GENERATE_INFOPLIST_FILE = "YES"; TARGETED_DEVICE_FAMILY = "1"; }; name = Debug; };
+000000000000000000000190 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000001F4); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+0000000000000000000001F5 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = "iphonesimulator"; IPHONEOS_DEPLOYMENT_TARGET = "17.0"; SWIFT_VERSION = "5.0"; CLANG_CXX_LANGUAGE_STANDARD = "c++17"; CLANG_ENABLE_MODULES = "YES"; CODE_SIGNING_ALLOWED = "NO"; GENERATE_INFOPLIST_FILE = "YES"; TARGETED_DEVICE_FAMILY = "1"; PRODUCT_NAME = "BubbleQA"; PRODUCT_BUNDLE_IDENTIFIER = "org.skepsun.bubblezoomqa.isolated"; SWIFT_OBJC_BRIDGING_HEADER = "iosApp/Native/include/KototoroSmartZoom.h"; HEADER_SEARCH_PATHS = "$(SRCROOT)/BubbleQA"; INFOPLIST_KEY_UILaunchScreen_Generation = "YES"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = "YES"; }; name = Debug; };
+000000000000000000000191 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000001F5); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+0000000000000000000001F6 = {isa = XCBuildConfiguration; buildSettings = { SDKROOT = "iphonesimulator"; IPHONEOS_DEPLOYMENT_TARGET = "17.0"; SWIFT_VERSION = "5.0"; CLANG_CXX_LANGUAGE_STANDARD = "c++17"; CLANG_ENABLE_MODULES = "YES"; CODE_SIGNING_ALLOWED = "NO"; GENERATE_INFOPLIST_FILE = "YES"; TARGETED_DEVICE_FAMILY = "1"; PRODUCT_NAME = "BubbleQATests"; PRODUCT_BUNDLE_IDENTIFIER = "org.skepsun.bubblezoomqa.isolated.tests"; TEST_TARGET_NAME = "BubbleQA"; }; name = Debug; };
+000000000000000000000192 = {isa = XCConfigurationList; buildConfigurations = (0000000000000000000001F6); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+000000000000000000000262 = {isa = PBXContainerItemProxy; containerPortal = 0000000000000000000002BC; proxyType = 1; remoteGlobalIDString = 000000000000000000000258; remoteInfo = BubbleQA; };
+000000000000000000000263 = {isa = PBXTargetDependency; target = 000000000000000000000258; targetProxy = 000000000000000000000262; };
+000000000000000000000258 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000191; buildPhases = (0000000000000000000000C8, 0000000000000000000000C9, 0000000000000000000000CA); buildRules = (); dependencies = (); name = BubbleQA; productName = BubbleQA; productReference = 00000000000000000000006A; productType = "com.apple.product-type.application"; };
+000000000000000000000259 = {isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000192; buildPhases = (0000000000000000000000CB, 0000000000000000000000CC, 0000000000000000000000CD); buildRules = (); dependencies = (000000000000000000000263); name = BubbleQATests; productName = BubbleQATests; productReference = 00000000000000000000006B; productType = "com.apple.product-type.bundle.ui-testing"; };
+0000000000000000000002C6 = {isa = PBXGroup; children = (00000000000000000000006A,00000000000000000000006B); name = Products; sourceTree = "<group>"; };
+0000000000000000000002C7 = {isa = PBXGroup; children = (000000000000000000000064, 000000000000000000000065, 000000000000000000000066, 000000000000000000000067, 000000000000000000000068, 000000000000000000000069, 0000000000000000000002C6); sourceTree = "<group>"; };
+0000000000000000000002BC = {isa = PBXProject; attributes = {LastUpgradeCheck = 2700; TargetAttributes = {000000000000000000000259 = {TestTargetID = 000000000000000000000258;};};}; buildConfigurationList = 000000000000000000000190; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = 0000000000000000000002C7; productRefGroup = 0000000000000000000002C6; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000258,000000000000000000000259); };
+}; rootObject = 0000000000000000000002BC; }

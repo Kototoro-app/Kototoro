@@ -123,6 +123,22 @@ final class ReaderStripPageView: UIView {
     private let settings: ReaderSettings
     private weak var owner: UIViewController?
     private let imageView = UIImageView()
+    private var bubblePreference: AnyCancellable?
+    private var bubbleZoom: ReaderBubbleZoom?
+
+    /// Use the already oriented page (and the actual split half), not encoded-file coordinates.
+    /// Available higher-resolution tiles are composited over the preview without decoding the tall page again.
+    private func bubbleSource() -> ReaderBubbleSource? {
+        guard let configuration, let state, state.failure == nil, let image = displayImage(state.image, segment: configuration.segment),
+              let cg = image.cgImage, image.imageOrientation == .up, !bounds.isEmpty else { return nil }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let factor = min(bounds.width / size.width, bounds.height / size.height)
+        let rect = CGRect(x: bounds.midX - size.width * factor / 2, y: bounds.midY - size.height * factor / 2,
+                          width: size.width * factor, height: size.height * factor)
+        return ReaderBubbleSource(image: cg, frame: rect, tiles: tiles.isHidden ? [] : tiles.bubbleTiles(in: self))
+    }
+
     private let tiles = ReaderStripTileView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var host: UIHostingController<ReaderPageTile>?
@@ -161,6 +177,18 @@ final class ReaderStripPageView: UIView {
         addSubview(imageView)
         addSubview(tiles)
         addSubview(spinner)
+        bubblePreference = settings.$value.map(\.bubbleZoom).removeDuplicates().sink { [weak self] enabled in
+            guard let self else { return }
+            if enabled && self.bubbleZoom == nil {
+                self.bubbleZoom = ReaderBubbleZoom(view: self) { [weak self] in self?.bubbleSource() }
+            }
+            self.bubbleZoom?.isEnabled = enabled
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { bubbleZoom?.cancel() }
     }
 
     @available(*, unavailable)
@@ -174,6 +202,7 @@ final class ReaderStripPageView: UIView {
 
     func configure(_ configuration: Configuration) {
         guard configuration != self.configuration else { return }
+        bubbleZoom?.cancel()
         let previous = self.configuration
         self.configuration = configuration
         if previous?.index != configuration.index { bind(configuration.index) }
@@ -187,6 +216,7 @@ final class ReaderStripPageView: UIView {
     /// Back to the spare pool: the page lets go of its image and tiles at once, as Aidoku's page leaves the display
     /// range, rather than holding them while it waits to be reused.
     func reset() {
+        bubbleZoom?.cancel()
         subscription = nil
         state?.displays.remove(self)
         state = nil
@@ -245,6 +275,7 @@ final class ReaderStripPageView: UIView {
     }
 
     private func refresh() {
+        bubbleZoom?.validatePage()
         guard let configuration, let state else { return }
         // A page that appears, or whose scene was reloaded, asks for its image (`ReaderPageTile`'s `.task`).
         if loadedRevision != state.revision, configuration.index >= 0 {
@@ -487,6 +518,17 @@ final class ReaderStripTileView: UIView {
             }
             guard !Task.isCancelled else { return }
             self?.drop(except: active)
+        }
+    }
+
+    /// Match the actual layer order, from coarse samples to fine samples, and respect tile overlaps.
+    func bubbleTiles(in page: UIView) -> [ReaderBubbleTile] {
+        decoded.values.sorted {
+            $0.tile.sampleSize != $1.tile.sampleSize ? $0.tile.sampleSize > $1.tile.sampleSize : Self.key($0.tile) < Self.key($1.tile)
+        }.compactMap { tile in
+            guard let image = tile.image.image?.cgImage else { return nil }
+            return ReaderBubbleTile(image: image, frame: tile.image.convert(tile.image.bounds, to: page),
+                                   clip: tile.clip.convert(tile.clip.bounds, to: page))
         }
     }
 

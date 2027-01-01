@@ -33148,6 +33148,7 @@
         }
       }
     },
+    "长按放大漫画气泡": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hold to magnify speech bubbles"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "長按放大漫畫氣泡"}}}},
     "阅读时保持屏幕常亮": {
       "localizations": {
         "en": {

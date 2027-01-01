@@ -527,6 +527,8 @@ struct ReaderMorePanel: View {
 
     @ViewBuilder private var controlsTab: some View {
         PanelGroup {
+            Toggle("长按放大漫画气泡", isOn: $settings.value.bubbleZoom)
+                .accessibilityIdentifier("reader.option.bubbleZoom")
             Toggle("阅读时保持屏幕常亮", isOn: $settings.value.keepScreenOn)
                 .accessibilityIdentifier("reader.option.keepScreenOn")
             Toggle("从底部展开面板", isOn: $settings.value.bottomPanels)

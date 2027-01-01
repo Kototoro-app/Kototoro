@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A6D1A1000000000000000205 /* smart_zoom.txt in Resources */ = {isa = PBXBuildFile; fileRef = A6D1A1000000000000000105 /* smart_zoom.txt */; };
+		A6D1A1000000000000000204 /* smart_zoom.weights in Resources */ = {isa = PBXBuildFile; fileRef = A6D1A1000000000000000104 /* smart_zoom.weights */; };
+		A6D1A1000000000000000203 /* smart_zoom.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A6D1A1000000000000000103 /* smart_zoom.cpp */; };
+		A6D1A1000000000000000202 /* Native/KototoroSmartZoom.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A6D1A1000000000000000102 /* Native/KototoroSmartZoom.cpp */; };
+		A6D1A1000000000000000201 /* ReaderBubbleZoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D1A1000000000000000101 /* ReaderBubbleZoom.swift */; };
 		C7B000000000000000000001 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7B000000000000000000004 /* WidgetSnapshotStore.swift */; };
 		C7B000000000000000000002 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7B000000000000000000004 /* WidgetSnapshotStore.swift */; };
 		C7B000000000000000000003 /* WidgetSnapshotStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */; };
@@ -247,6 +252,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A6D1A1000000000000000105 /* smart_zoom.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "smart_zoom.txt"; path = "../app/src/main/assets/models/smart_zoom.txt"; sourceTree = "SOURCE_ROOT"; };
+		A6D1A1000000000000000104 /* smart_zoom.weights */ = {isa = PBXFileReference; lastKnownFileType = file; name = "smart_zoom.weights"; path = "../app/src/pure/assets/models/smart_zoom.weights"; sourceTree = "SOURCE_ROOT"; };
+		A6D1A1000000000000000103 /* smart_zoom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "smart_zoom.cpp"; path = "../app/src/main/cpp/smartzoom/smart_zoom.cpp"; sourceTree = "SOURCE_ROOT"; };
+		A6D1A1000000000000000102 /* Native/KototoroSmartZoom.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "Native/KototoroSmartZoom.cpp"; path = "Native/KototoroSmartZoom.cpp"; sourceTree = "SOURCE_ROOT"; };
+		A6D1A1000000000000000101 /* ReaderBubbleZoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReaderBubbleZoom.swift"; path = "ReaderBubbleZoom.swift"; sourceTree = "<group>"; };
 		C7B000000000000000000004 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
 		C7B000000000000000000005 /* WidgetSnapshotStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStoreTests.swift; sourceTree = "<group>"; };
 		C0FFEE000000000000000023 /* KototoroWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KototoroWidget.swift; sourceTree = "<group>"; };
@@ -469,6 +479,10 @@
 				C0FFEE000000000000000029 /* KototoroWidget */,
 				A00000000000000000000023 /* Products */,
 				B00000000000000000000011 /* Native/KototoroJVM.cpp */,
+				A6D1A1000000000000000105 /* smart_zoom.txt */,
+				A6D1A1000000000000000104 /* smart_zoom.weights */,
+				A6D1A1000000000000000103 /* smart_zoom.cpp */,
+				A6D1A1000000000000000102 /* Native/KototoroSmartZoom.cpp */,
 				F90000000000000000000031 /* Native/KototoroNative.mm */,
 				C0FFEE0000000000000A1013 /* Native/KototoroOnnx.mm */,
 				C0FFEE0000000000000A1033 /* Native/KototoroLlama.mm */,
@@ -581,6 +595,7 @@
 				C7B000000000000000000004 /* WidgetSnapshotStore.swift */,
 				F1000000000000000000000C /* VideoDownloads.swift */,
 				F10000000000000000000002 /* ReaderSettings.swift */,
+				A6D1A1000000000000000101 /* ReaderBubbleZoom.swift */,
 				F10000000000000000000001 /* LibraryRecordsView.swift */,
 				AE0000000000000000000012 /* ReadingStatisticsView.swift */,
 				AE0000000000000000000011 /* ReadingActivity.swift */,
@@ -800,6 +815,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				F60000000000000000000001 /* Assets.xcassets in Resources */,
+				A6D1A1000000000000000205 /* smart_zoom.txt in Resources */,
+				A6D1A1000000000000000204 /* smart_zoom.weights in Resources */,
 				A1011A00000000000000000B /* ambience_rain.wav in Resources */,
 				A1011A00000000000000000C /* ambience_thunder.wav in Resources */,
 				A1011A00000000000000000D /* ambience_fire.wav in Resources */,
@@ -961,6 +978,9 @@
 				C7B000000000000000000001 /* WidgetSnapshotStore.swift in Sources */,
 				F0000000000000000000000C /* VideoDownloads.swift in Sources */,
 				F00000000000000000000002 /* ReaderSettings.swift in Sources */,
+				A6D1A1000000000000000203 /* smart_zoom.cpp in Sources */,
+				A6D1A1000000000000000202 /* Native/KototoroSmartZoom.cpp in Sources */,
+				A6D1A1000000000000000201 /* ReaderBubbleZoom.swift in Sources */,
 				F00000000000000000000001 /* LibraryRecordsView.swift in Sources */,
 				AE0000000000000000000002 /* ReadingStatisticsView.swift in Sources */,
 				AE0000000000000000000001 /* ReadingActivity.swift in Sources */,
