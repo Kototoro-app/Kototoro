@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.core.dictionary
 
 import android.net.Uri
+import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.core.javascript.JavaScriptEngine
@@ -24,9 +25,12 @@ data class DictionaryLookupResult(
 
 @Singleton
 class DictionaryLookupService @Inject constructor(
-    private val httpClient: LegadoHttpClient,
-    private val jsEngine: JavaScriptEngine,
+    private val httpClient: Lazy<LegadoHttpClient>,
+    private val jsEngine: Lazy<JavaScriptEngine>,
+    private val offline: StarDictLibrary,
 ) {
+
+    suspend fun searchOffline(word: String): OfflineLookup? = offline.lookup(word)
 
     suspend fun search(rule: DictionaryRule, word: String): DictionaryLookupResult = withContext(Dispatchers.IO) {
         val query = word.trim()
@@ -41,14 +45,14 @@ class DictionaryLookupService @Inject constructor(
         val executor = KototoroLegadoHttpExecutor(
             source = source,
             config = config,
-            httpClient = httpClient,
+            httpClient = httpClient.get(),
             rateLimiter = ConcurrentRateLimiter("dictionary:${rule.name}", null),
             configHeadersProvider = { emptyMap() },
             loginHeadersProvider = { emptyMap() },
             sourceUserAgentProvider = { DEFAULT_USER_AGENT },
         )
         val runtime = StandaloneLegadoListRuntime(
-            jsEngine = jsEngine,
+            jsEngine = jsEngine.get(),
             source = config,
             parserSourceName = rule.name,
             httpExecutor = executor,

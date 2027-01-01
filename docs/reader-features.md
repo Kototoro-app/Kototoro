@@ -14,6 +14,14 @@ Kototoro handles three content types in one place:
 
 This keeps history, favorites, source access, and sync in one app instead of splitting the workflow across multiple readers.
 
+### Offline dictionaries for novels
+
+In Android Standard or the desktop app, open *Reader settings → Novel → Dictionary rules → Offline dictionaries*. Select the three files of one StarDict dictionary together, for example `sample.ifo`, `sample.idx` and `sample.dict`. Kototoro validates and copies them into local app storage. Imports are enabled immediately. Move a dictionary up to search it first.
+
+Select a word in a novel and choose *Look up* (right-click the selection on desktop). The popup shows the first exact, case-sensitive match. On Android, *Search online* opens your existing dictionary rules. Those rules open directly if you have no enabled offline dictionaries.
+
+The importer accepts uncompressed StarDict 2.4.2 and 3.0.0 with 32-bit offsets and UTF-8 plain text, phonetic or HTML fields (`m`, `t`, `h`). HTML is displayed as plain text. Select a dictionary with a plain `.dict` file. Limits are 64 KiB of metadata, a 32 MiB index, 256 MiB of definitions, one million unique headwords and 64 KiB per definition.
+
 ### Local OCR + Translation
 
 Kototoro includes OCR + translation directly inside the reader. This is one of the most distinctive parts of the project because it keeps the workflow close to the page instead of sending users to external desktop tools.

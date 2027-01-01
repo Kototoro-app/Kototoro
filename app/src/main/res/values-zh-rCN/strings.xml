@@ -3957,7 +3957,7 @@
     <string name="dictionary_empty_query">请输入要查询的词</string>
     <string name="dictionary_no_enabled_rules">没有启用的词典规则</string>
     <string name="dictionary_rules">词典规则</string>
-    <string name="dictionary_rules_summary">管理用于文本选择查词的在线词典</string>
+    <string name="dictionary_rules_summary">管理选词查询使用的离线词典和在线规则</string>
     <string name="dictionary_rules_empty">暂无词典规则</string>
     <string name="dictionary_rule_add_title">添加词典规则</string>
     <string name="dictionary_rule_edit_title">编辑词典规则</string>

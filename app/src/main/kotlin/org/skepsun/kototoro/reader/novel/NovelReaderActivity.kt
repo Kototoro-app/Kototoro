@@ -109,6 +109,8 @@ import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.replace.ReplaceRule
 import org.skepsun.kototoro.core.replace.ReplaceRuleRepository
+import org.skepsun.kototoro.core.dictionary.DictionaryLookupService
+import org.skepsun.kototoro.core.ui.settings.OfflineLookupDialog
 import org.skepsun.kototoro.dictionary.DictionaryActivity
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
@@ -488,6 +490,9 @@ class NovelReaderActivity :
     private val machineTranslations = SparseArray<NovelChapterTranslation>()
     private var translationEditor by mutableStateOf<Int?>(null)
     private var translationEditorRevision by mutableStateOf(0)
+    @Inject lateinit var dictionaryLookup: DictionaryLookupService
+    private var dictionaryWord by mutableStateOf<String?>(null)
+
     private var glossaryDraft by mutableStateOf<String?>(null)
     private var glossarySaving by mutableStateOf(false)
     private var pendingRemoteTranslationConsent by mutableStateOf<PendingRemoteTranslationConsent?>(null)
@@ -1319,6 +1324,14 @@ class NovelReaderActivity :
                                     deleteNovelMarking(target)
                                 },
                             )
+                        }
+                        dictionaryWord?.let { word ->
+                            OfflineLookupDialog(word, dictionaryLookup::searchOffline,
+                                onDismiss = { dictionaryWord = null },
+                                onOnline = {
+                                    dictionaryWord = null
+                                    startActivity(DictionaryActivity.newIntent(this@NovelReaderActivity, word))
+                                })
                         }
                         NovelTranslationEditors()
                         pendingRemoteTranslationConsent?.let { pending ->
@@ -2719,7 +2732,12 @@ class NovelReaderActivity :
     private fun openNovelDictionary(text: String) {
         val query = text.trim()
         if (query.isEmpty()) return
-        startActivity(DictionaryActivity.newIntent(this, query))
+        // The online action passes the selection through an Android intent.
+        if (query.length > 4096) {
+            showReaderMessage(getString(R.string.dictionary_select_shorter_text), 2000L)
+            return
+        }
+        dictionaryWord = query
     }
 
     override fun onBookmarkClick() {

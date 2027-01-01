@@ -6,11 +6,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import org.skepsun.kototoro.core.dictionary.DictionaryDocument
 import org.skepsun.kototoro.core.dictionary.DictionaryRule
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.settings.DictionaryRuleEditorDialog
 import org.skepsun.kototoro.core.ui.settings.DictionaryRuleUiModel
 import org.skepsun.kototoro.core.ui.settings.DictionaryRulesContent
+import org.skepsun.kototoro.core.ui.settings.OfflineDictionaryManager
 
 /** The host owns file selection, table observation and successful-save dismissal; cards and drafts are shared. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -18,10 +22,24 @@ import org.skepsun.kototoro.core.ui.settings.DictionaryRulesContent
 internal fun DesktopDictionaryRulesPage(controller: DesktopController, state: DesktopAppState) {
     val ui by controller.dictionaryRules.collectAsState()
     val active = !state.busy
+    var manageOffline by remember { mutableStateOf(false) }
+    if (manageOffline) {
+        OfflineDictionaryManager(controller.offlineDictionaries, importFiles = {
+            val files = DesktopFileDialogs.openFiles(AndroidStrings["offline_dictionaries"])
+            if (files.isNotEmpty()) controller.offlineDictionaries.import(files.map { file ->
+                DictionaryDocument(file.name) {
+                    val path = file.toPath()
+                    require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)
+                }
+            })
+        }, onDismiss = { manageOffline = false })
+    }
     val rules = ui.rules
     DesktopPageBar(modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(), bar = {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton({ manageOffline = true }, enabled = active) { Text(AndroidStrings["offline_dictionaries"]) }
             OutlinedButton({ importDictionaryRules(controller) }, enabled = active,
                 modifier = Modifier.testTag("dictionary-rules-import")) { Text(AndroidStrings["import_button"]) }
             OutlinedButton({ exportDictionaryRules(controller) }, enabled = active && !rules.isNullOrEmpty(),

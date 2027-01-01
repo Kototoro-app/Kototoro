@@ -1,40 +1,50 @@
 package org.skepsun.kototoro.reader.novel
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.ClipData
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Rect
+import android.net.Uri
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.io.File
+import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.BaseApp
+import org.skepsun.kototoro.core.dictionary.StarDictLibrary
 import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ReaderIntent
+import org.skepsun.kototoro.dictionary.DictionaryRulesActivity
+import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.local.data.input.LocalContentParser
 import org.skepsun.kototoro.reader.novel.compose.NovelComposeReaderUiState
 import org.skepsun.kototoro.reader.novel.compose.NovelComposeReaderViewModel
 import org.skepsun.kototoro.reader.ui.ReaderState
-import java.io.File
-import javax.inject.Inject
-import org.skepsun.kototoro.history.data.HistoryRepository
 
 @RunWith(AndroidJUnit4::class)
 @HiltAndroidTest
@@ -52,6 +62,84 @@ class NovelChapterNavigationTest {
         entry.ireaderExtensionManager()
         entry.cloudstreamRuntimeManager()
         entry.imageLoader()
+    }
+
+    @Inject lateinit var offline: StarDictLibrary
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun importFromSettingsThenLookUpSelectedNovelWord() {
+        com.github.tvbox.osc.base.App.init(context)
+        val title = "Selection fixture ${java.util.UUID.randomUUID()}"
+        val word = "moonflower"
+        val definition = "A flower in the synthetic reader fixture."
+        val index = word.encodeToByteArray() + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, definition.length.toByte())
+        val ifo = "StarDict's dict ifo file\nversion=2.4.2\nbookname=$title\nwordcount=1\n" +
+            "idxfilesize=${index.size}\nsametypesequence=m\n"
+        val documents = mutableListOf<Uri>()
+        val book = File.createTempFile("offline-selection-", ".txt", context.cacheDir)
+        val resolver = context.contentResolver
+        val stem = book.nameWithoutExtension
+        try {
+            for ((ext, bytes) in mapOf("ifo" to ifo.encodeToByteArray(), "idx" to index,
+                "dict" to definition.encodeToByteArray())) {
+                val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, "$stem.$ext")
+                        put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    }))
+                documents.add(uri)
+                requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
+            }
+            val clip = ClipData.newRawUri("Synthetic dictionary", documents.first()).apply {
+                documents.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+            // Exercise the production launcher and result callback with real resolver-backed files.
+            val monitor = inst.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addDataType("*/*")
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }, Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().apply { clipData = clip }), true)
+            try {
+                ActivityScenario.launch<DictionaryRulesActivity>(Intent(context, DictionaryRulesActivity::class.java)).use {
+                    click(awaitLabel(context.getString(R.string.offline_dictionaries)))
+                    click(awaitLabel(context.getString(R.string.import_button)))
+                    awaitLabel(title)
+                    assertEquals(1, monitor.hits)
+                }
+            } finally {
+                inst.removeMonitor(monitor)
+            }
+
+            // Use the same target at the beginning of the accessibility node and in the body;
+            // device-specific wrapping can otherwise select the fixture heading.
+            book.writeText(List(8) { word }.joinToString(" "))
+            val local = runBlocking { LocalContentParser(book).getContent(withDetails = true).manga }
+            val novel = local.copy(source = LocalNovelSource, chapters = local.chapters?.map { it.copy(source = LocalNovelSource) })
+            val intent = Intent(context, NovelReaderActivity::class.java)
+                .putExtra(AppRouter.KEY_MANGA, ParcelableContent(novel)).putExtra(AppRouter.KEY_ID, novel.id)
+            ActivityScenario.launch<NovelReaderActivity>(intent).use { scenario ->
+                awaitLabel(word, exact = false)
+                if (snapshot(scenario).controlsVisible) scenario.onActivity { it.toggleUiVisibility() }
+                inst.waitForIdleSync()
+                val bounds = Rect().also(awaitLabel(word, exact = false)::getBoundsInScreen)
+                val x = bounds.left + bounds.width() * 0.12f
+                val y = bounds.top + 12 * context.resources.displayMetrics.density
+                val down = SystemClock.uptimeMillis()
+                touch(down, MotionEvent.ACTION_DOWN, x, y)
+                SystemClock.sleep(800)
+                touch(down, MotionEvent.ACTION_UP, x, y)
+                awaitLabel(context.getString(R.string.copy))
+                assertEquals(word, snapshot(scenario).textSelection?.text)
+                click(awaitLabel(context.getString(R.string.novel_selection_dictionary)))
+                awaitLabel(definition)
+                click(awaitLabel(context.getString(R.string.close)))
+                awaitLabel(word, exact = false)
+            }
+        } finally {
+            runBlocking { offline.dictionaries().filter { it.name == title }.forEach { offline.remove(it.id) } }
+            documents.forEach { resolver.delete(it, null, null) }
+            book.delete()
+        }
     }
 
     @Test
