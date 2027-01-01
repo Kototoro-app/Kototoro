@@ -837,6 +837,40 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testBubbleZoomHoldDoesNotTurnPagesOrStealOrdinaryStripScrolling() throws {
+        importFile(source: "LOCAL", file: "fixture_reader_zoom", reuse: true)
+        openFirstChapter(title: "fixture_reader_zoom")
+        XCTAssertTrue(app.images["reader.image"].firstMatch.waitForExistence(timeout: 30))
+        selectReaderMode("默认（从左到右）")
+        selectReaderAnimation("禁用")
+        app.sliders["reader.progress"].adjust(toNormalizedSliderPosition: 0)
+        waitForPage("1")
+        app.buttons["reader.more"].tap()
+        app.segmentedControls.buttons["控件"].tap()
+        let option = app.switches["reader.option.bubbleZoom"]
+        XCTAssertTrue(option.waitForExistence(timeout: 5))
+        if option.value as? String != "1" { option.tap() }
+        XCTAssertEqual(option.value as? String, "1")
+        app.buttons["reader.panel.close"].tap()
+        let canvas = app.scrollViews["reader.canvas"]
+        hideReaderControls(canvas)
+        let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.50))
+        start.press(forDuration: 0.8, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertFalse(app.descendants(matching: .any)["reader.bubbleZoom.lens"].exists)
+        start.tap()
+        waitForPage("1")
+        selectReaderMode("条漫")
+        hideReaderControls(canvas)
+        let top = readingOffset(canvas)
+        canvas.swipeUp()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.readingOffset(canvas) != top || self.readingPage(canvas) != "1"
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed)
+    }
+
+    @MainActor
     func testContinuousStripScrollsAfterTheSameContactMovesSideways() throws {
         importFile(source: "LOCAL", file: "fixture_reader_long", reuse: true)
         openFirstChapter(title: "fixture_reader_long")

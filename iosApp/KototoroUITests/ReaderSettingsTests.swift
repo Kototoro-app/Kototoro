@@ -14,6 +14,16 @@ final class ReaderSettingsTests: XCTestCase {
         XCTAssertTrue(legacy.hasSameLayout(as: restored), "A navigation preference must preserve the page position")
     }
 
+    func testBubbleZoomIsOptInAndDoesNotInvalidateThePageLayout() throws {
+        let old = try JSONDecoder().decode(ReaderPreferences.self, from: Data("{}".utf8))
+        XCTAssertFalse(old.bubbleZoom)
+        XCTAssertFalse(ReaderPreferences().bubbleZoom)
+        var enabled = old
+        enabled.bubbleZoom = true
+        XCTAssertTrue(old.hasSameLayout(as: enabled))
+        XCTAssertEqual(try JSONDecoder().decode(ReaderPreferences.self, from: JSONEncoder().encode(enabled)), enabled)
+    }
+
     func testDefaultPagedReaderIsRightToLeftAndSavedChoicesAreRetained() throws {
         XCTAssertEqual(ReaderPreferences().mode, 1)
         XCTAssertTrue(ReaderPreferences().readsRightToLeft)
