@@ -962,6 +962,8 @@ enum VideoPlayerLayout {
     static let sideActionSpacing: CGFloat = 12
     static let centerGap: CGFloat = 12
     static let compactTopBarWidth: CGFloat = 480
+    // Enough space for the existing five tools, two 44 pt marker targets and download text.
+    static let inlineMarkerWidth: CGFloat = 600
 
     static func subtitleBottomInset(bottomBarHeight: CGFloat, controlsVisible: Bool) -> CGFloat {
         guard controlsVisible else { return subtitleBaseInset }
@@ -984,7 +986,7 @@ enum PlayerControlFocus: Hashable {
 
     case close, note, episodes, airPlay, pip, streams, more
     case previous, back10, playPause, forward10, next
-    case scrubber, rate, tracks, fill, rotate, download
+    case scrubber, rate, tracks, fill, rotate, download, markIntro, markOutro
 }
 
 /// One set of controls over the video (no system control bar to collide with): shown on tap, hidden after a few
@@ -1001,7 +1003,7 @@ struct VideoPlayerView: View {
     @Namespace private var chrome
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
-    @State private var scrubPreview: Double?
+    @State private var isScrubbing = false
     @State private var bottomBarHeight: CGFloat = VideoPlayerLayout.bottomBarHeight
     @State private var topBarWidth: CGFloat = 0
     @State private var fill = false
@@ -1120,7 +1122,7 @@ struct VideoPlayerView: View {
             }
         }
         .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
-        .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; scrubPreview = nil }
+        .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; isScrubbing = false }
         .alert("无法下载", isPresented: Binding(get: { downloadError != nil },
                                             set: { if !$0 { downloadError = nil } })) {
             Button("好") { downloadError = nil }
@@ -1346,12 +1348,12 @@ struct VideoPlayerView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            VideoProgressRow(clock: model.clock, preview: scrubPreview, focus: $focusedControl) { preview in
-                scrubPreview = preview
-                if preview != nil { hideTask?.cancel() } else { scheduleHide() }
+            VideoProgressRow(clock: model.clock, focus: $focusedControl) { editing in
+                isScrubbing = editing
+                if editing { hideTask?.cancel() } else { scheduleHide() }
             } onCommit: { model.seek(to: $0) }
             .id(model.subtitleContextID)
-            .onDisappear { scrubPreview = nil }
+            .onDisappear { isScrubbing = false }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
             .playerGlass(in: .capsule, interactive: false)
@@ -1366,6 +1368,20 @@ struct VideoPlayerView: View {
                         .playerGlass(in: .capsule, interactive: false)
                 }
                 Spacer(minLength: 0)
+                if topBarWidth >= VideoPlayerLayout.inlineMarkerWidth, model.player != nil {
+                    HStack(spacing: 0) {
+                        VideoMarkerButton(kind: .intro, markers: model.markers, clock: model.clock,
+                                          readOnly: model.incognito, inline: true, toggle: model.toggleMarker)
+                            .accessibilityFocused($focusedControl, equals: .markIntro)
+                        VideoMarkerButton(kind: .outro, markers: model.markers, clock: model.clock,
+                                          readOnly: model.incognito, inline: true, toggle: model.toggleMarker)
+                            .accessibilityFocused($focusedControl, equals: .markOutro)
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: controlDiameter)
+                    .playerGlass(in: .capsule)
+                    .glassEffectID("player.markerGroup", in: chrome)
+                }
                 // Playback preferences (rate + audio/subtitle tracks) grouped into one compact glass capsule.
                 HStack(spacing: 0) {
                     Menu {
@@ -1611,7 +1627,7 @@ struct VideoPlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
-                  model.isPlaying, scrubPreview == nil,
+                  model.isPlaying, !isScrubbing,
                   streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
                   !showingTracks else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
@@ -1805,9 +1821,9 @@ private struct VideoPlaybackProgressText: View {
 /// rebuild the top bar, center controls, or bottom tool rows.
 private struct VideoProgressRow: View {
     let clock: VideoPlaybackClock
-    let preview: Double?
+    @State private var preview: Double?
     let focus: AccessibilityFocusState<PlayerControlFocus?>.Binding
-    let onPreview: (Double?) -> Void
+    let onEditingChanged: (Bool) -> Void
     let onCommit: (Double) -> Void
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
@@ -1815,7 +1831,13 @@ private struct VideoProgressRow: View {
         let current = preview ?? clock.position
         HStack(spacing: 10) {
             Text(VideoPlayerView.time(current)).font(.caption.monospacedDigit()).fixedSize()
-            VideoTimelineSlider(position: current, duration: clock.duration, onPreview: onPreview, onCommit: onCommit)
+            VideoTimelineSlider(position: current, duration: clock.duration, onPreview: { value in
+                // Redraw just the small progress row; rebuilding the whole glass control layer mid-touch
+                // can replace a UIKit tracking view before it receives the release.
+                let wasEditing = preview != nil
+                preview = value
+                if wasEditing != (value != nil) { onEditingChanged(value != nil) }
+            }, onCommit: onCommit)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 // Seconds for VoiceOver only: UI tests adjust the slider through its default percentage value.
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
@@ -2116,11 +2138,20 @@ private struct VideoMarkerMenu: View {
     let toggle: (VideoSkipMarkers.Kind) -> Void
     var body: some View {
         Section("跳过片头片尾 · 此作品") {
-            markerButton(.intro)
-            markerButton(.outro)
+            VideoMarkerButton(kind: .intro, markers: markers, clock: clock, readOnly: readOnly, inline: false, toggle: toggle)
+            VideoMarkerButton(kind: .outro, markers: markers, clock: clock, readOnly: readOnly, inline: false, toggle: toggle)
         }
     }
-    private func markerButton(_ kind: VideoSkipMarkers.Kind) -> some View {
+}
+
+private struct VideoMarkerButton: View {
+    let kind: VideoSkipMarkers.Kind
+    let markers: VideoSkipMarkers
+    let clock: VideoPlaybackClock
+    let readOnly: Bool
+    let inline: Bool
+    let toggle: (VideoSkipMarkers.Kind) -> Void
+    var body: some View {
         let saved = markers.value(for: kind)
         let title: String = switch (kind, saved) {
         case (.intro, .none): String(localized: "标记片头结束")
@@ -2128,10 +2159,25 @@ private struct VideoMarkerMenu: View {
         case let (.intro, .some(time)): String(localized: "清除片头标记（\(VideoPlayerView.time(time))）")
         case let (.outro, .some(time)): String(localized: "清除片尾标记（\(VideoPlayerView.time(time))）")
         }
-        return Button { toggle(kind) } label: {
-            Label { Text(verbatim: title) } icon: { Image(kind == .intro ? "MarkIntro" : "MarkOutro") }
+        let icon = kind == .intro ? "MarkIntro" : "MarkOutro"
+        let identifier = kind == .intro ? "player.markIntro" : "player.markOutro"
+        Button { toggle(kind) } label: {
+            if inline {
+                Image(icon)
+                    .renderingMode(.template)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background {
+                        if saved != nil { Circle().fill(.white.opacity(0.22)).frame(width: 36, height: 36) }
+                    }
+                    .contentShape(Rectangle())
+            } else {
+                Label { Text(verbatim: title) } icon: { Image(icon) }
+            }
         }
         .disabled(readOnly || !markers.canToggle(kind, position: clock.position, duration: clock.duration))
-        .accessibilityIdentifier(kind == .intro ? "player.markIntro" : "player.markOutro")
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityAddTraits(saved == nil ? [] : .isSelected)
+        .accessibilityIdentifier(inline ? identifier + ".inline" : identifier)
     }
 }

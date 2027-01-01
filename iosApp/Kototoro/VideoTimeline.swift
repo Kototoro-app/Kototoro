@@ -47,36 +47,85 @@ struct VideoTimelineSlider: UIViewRepresentable {
         private(set) var touching = false
         var updatingFromClock = false
 
-        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-            touching = true
-            let accepted = super.beginTracking(touch, with: event)
-            if accepted { preview?(Double(value)) } else { touching = false }
-            return accepted
+        // UISlider's thumb-only recognizers can discard a drag that starts elsewhere on the track.
+        // Keep the native appearance and adjustable accessibility element; route direct touches to
+        // exactly one view with a defined begin/move/end sequence over the entire 44 pt row.
+        private func takePosition(_ touch: UITouch) {
+            let track = trackRect(forBounds: bounds)
+            let first = thumbRect(forBounds: bounds, trackRect: track, value: minimumValue).midX
+            let last = thumbRect(forBounds: bounds, trackRect: track, value: maximumValue).midX
+            guard last != first else { return }
+            let fraction = min(1, max(0, (touch.location(in: self).x - first) / (last - first)))
+            value = minimumValue + Float(fraction) * (maximumValue - minimumValue)
         }
-        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-            let result = super.continueTracking(touch, with: event)
-            if result { preview?(Double(value)) }
-            return result
-        }
-        override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
-            super.endTracking(touch, with: event)
-            touching = false
-            preview?(nil)
-        }
-        override func cancelTracking(with event: UIEvent?) {
-            super.cancelTracking(with: event)
-            touching = false
-            preview?(nil)
+        final class TimelineTouches: UIView {
+            weak var slider: Control?
+            private weak var tracked: UITouch?
+            override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+                guard tracked == nil, let touch = touches.first, let slider else { return }
+                tracked = touch
+                slider.touching = true
+                slider.isHighlighted = true
+                slider.takePosition(touch)
+                slider.preview?(Double(slider.value))
+            }
+            override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+                guard let touch = tracked, touches.contains(touch), let slider else { return }
+                slider.takePosition(touch)
+                slider.preview?(Double(slider.value))
+            }
+            override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+                guard let touch = tracked, touches.contains(touch), let slider else { return }
+                slider.takePosition(touch)
+                let target = Double(slider.value)
+                tracked = nil
+                slider.touching = false
+                slider.isHighlighted = false
+                slider.commit?(target)
+                slider.preview?(nil)
+            }
+            override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+                guard let touch = tracked, touches.contains(touch), let slider else { return }
+                tracked = nil
+                slider.touching = false
+                slider.isHighlighted = false
+                slider.preview?(nil)
+            }
         }
         @objc func changed() {
-            // Non-continuous UISlider emits one valueChanged on release, and one per
-            // accessibility/keyboard step. Do not also commit from endTracking.
-            if !updatingFromClock { commit?(Double(value)) }
+            // Touch tracking above does not ask UISlider to dispatch valueChanged.
+            // Keep native accessibility/keyboard adjustments on the same seek path.
+            if !touching && !updatingFromClock { commit?(Double(value)) }
         }
     }
 
-    func makeUIView(context: Context) -> Control {
+    final class Host: UIView {
         let slider = Control()
+        let input = Control.TimelineTouches()
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            addSubview(slider)
+            // Siblings: UISlider's own recognizers cannot cancel a touch on the input surface.
+            input.slider = slider
+            input.isAccessibilityElement = false
+            input.accessibilityElementsHidden = true
+            addSubview(input)
+            isAccessibilityElement = false
+            accessibilityElements = [slider]
+        }
+        required init?(coder: NSCoder) { nil }
+        override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 44) }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            slider.frame = bounds
+            input.frame = bounds
+        }
+    }
+
+    func makeUIView(context: Context) -> Host {
+        let host = Host(frame: .zero)
+        let slider = host.slider
+        slider.isAccessibilityElement = true
         slider.tintColor = .white
         slider.isContinuous = false
         slider.addTarget(slider, action: #selector(Control.changed), for: .valueChanged)
@@ -84,16 +133,18 @@ struct VideoTimelineSlider: UIViewRepresentable {
         slider.accessibilityLabel = String(localized: "播放进度")
         slider.setContentHuggingPriority(.defaultLow, for: .horizontal)
         slider.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return slider
+        return host
     }
 
-    func updateUIView(_ slider: Control, context: Context) {
+    func updateUIView(_ host: Host, context: Context) {
+        let slider = host.slider
         slider.preview = onPreview
         slider.commit = onCommit
         guard !slider.touching else { return }
         slider.updatingFromClock = true
         defer { slider.updatingFromClock = false }
         slider.isEnabled = duration.isFinite && duration > 0
+        host.input.isUserInteractionEnabled = slider.isEnabled
         slider.maximumValue = Float(slider.isEnabled ? duration : 1)
         slider.value = Float(position.isFinite ? position : 0)
     }
