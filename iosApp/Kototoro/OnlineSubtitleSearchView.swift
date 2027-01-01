@@ -116,13 +116,33 @@ private struct OnlineSubtitleQuery: Equatable {
         }
     }
 
-    var valid: Bool {
+    enum Field: Hashable { case title, season, episode, year, imdb, tmdb }
+
+    // Keep the same contract as SubtitleSearchQuery.validated(). In particular, an episode number
+    // is not proof of season 1. Explain exactly what needs attention instead of silently disabling.
+    var invalidField: (Field, String)? {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let yearValid = year.isEmpty || Int32(year).map { (1870...2200).contains($0) } == true
-        let imdbValid = imdb.isEmpty || imdb.range(of: "^tt[0-9]{5,12}$", options: .regularExpression) != nil
-        let tmdbValid = tmdb.isEmpty || Int64(tmdb).map { $0 > 0 } == true
-        let episodeValid = movie || (Int32(season).map { $0 >= 0 } == true && Int32(episode).map { $0 >= 0 } == true)
-        return !name.isEmpty && name.count <= 300 && yearValid && imdbValid && tmdbValid && episodeValid
+        guard !name.isEmpty, name.utf16.count <= 300 else {
+            return (.title, String(localized: "请输入作品名称（最多 300 个字符）。"))
+        }
+        if !movie {
+            if Int32(season).map({ $0 >= 0 }) != true {
+                return (.season, String(localized: "剧集搜索需要季号，请核对后填写。"))
+            }
+            if Int32(episode).map({ $0 >= 0 }) != true {
+                return (.episode, String(localized: "剧集搜索需要集数，请核对后填写。"))
+            }
+        }
+        if !year.isEmpty, Int32(year).map({ (1870...2200).contains($0) }) != true {
+            return (.year, String(localized: "发行年份须为 1870 至 2200，或留空。"))
+        }
+        if !imdb.isEmpty, imdb.range(of: "^tt[0-9]{5,12}$", options: .regularExpression) == nil {
+            return (.imdb, String(localized: "IMDb ID 须以 tt 开头，后接 5 至 12 位数字，或留空。"))
+        }
+        if !tmdb.isEmpty, Int64(tmdb).map({ $0 > 0 }) != true {
+            return (.tmdb, String(localized: "TMDB ID 须为正整数，或留空。"))
+        }
+        return nil
     }
 }
 
@@ -191,7 +211,7 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
     func notice(_ value: String?) { message = value }
 
     func search(_ query: OnlineSubtitleQuery, credentials: OnlineSubtitleCredentials) {
-        guard query.valid else { return }
+        guard query.invalidField == nil else { return }
         clear()
         searchCredentials = credentials
         let request = generation
@@ -218,6 +238,9 @@ private final class OnlineSubtitleSearchModel: ObservableObject {
                 } onCancel: { cancellation.cancel() }
                 guard !Task.isCancelled, generation == request else { return }
                 results = outcomes.sorted { $0.provider < $1.provider }
+                if outcomes.isEmpty {
+                    message = String(localized: "没有字幕服务返回结果，请检查字幕服务设置后重试。")
+                }
             } catch {
                 guard !Task.isCancelled, generation == request else { return }
                 message = String(localized: "字幕搜索失败，请检查网络和搜索条件。")
@@ -325,6 +348,8 @@ struct OnlineSubtitleSearchView: View {
     @State private var query: OnlineSubtitleQuery
     @State private var credentials = OnlineSubtitleCredentials()
     @State private var draft = OnlineSubtitleCredentials()
+    @FocusState private var focused: OnlineSubtitleQuery.Field?
+    @State private var pendingCorrection: OnlineSubtitleQuery.Field?
     @State private var configuring = false
     @State private var showingMatchInfo = false
     @State private var suggestedBinding: OnlineSubtitleQuery?
@@ -345,114 +370,8 @@ struct OnlineSubtitleSearchView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    TextField("作品名称", text: $query.title)
-                        .accessibilityIdentifier("player.subtitleSearch.title")
-                    Picker("作品类型", selection: $query.movie) {
-                        Text("剧集").tag(false)
-                        Text("电影").tag(true)
-                    }
-                    if !query.movie {
-                        HStack {
-                            TextField("季号", text: $query.season).keyboardType(.numberPad)
-                                .accessibilityIdentifier("player.subtitleSearch.season")
-                            Divider()
-                            TextField("集数", text: $query.episode).keyboardType(.numberPad)
-                                .accessibilityIdentifier("player.subtitleSearch.episode")
-                        }
-                    }
-                    Picker("字幕语言", selection: $query.language) {
-                        ForEach(OnlineSubtitleLanguage.options, id: \.self) { lang in
-                            Text(OnlineSubtitleLanguage.title(lang)).tag(lang)
-                        }
-                    }
-                    Picker("字幕服务", selection: $query.provider) {
-                        Text("全部已配置服务").tag(Optional<OnlineSubtitleProvider>.none)
-                        ForEach(OnlineSubtitleProvider.allCases.filter(credentials.configured)) {
-                            Text($0.title).tag(Optional($0))
-                        }
-                    }
-                    DisclosureGroup("匹配信息（可选）", isExpanded: $showingMatchInfo) {
-                        TextField("发行年份", text: $query.year).keyboardType(.numberPad)
-                        TextField("IMDb ID", text: $query.imdb).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("TMDB ID", text: $query.tmdb).keyboardType(.numberPad)
-                    }
-                    Button {
-                        guard player.subtitleContextID == contextID else { return }
-                        model.search(query, credentials: credentials)
-                    } label: {
-                        Label("搜索字幕", systemImage: "magnifyingglass")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .disabled(!query.valid || model.busy || !hasProviders)
-                    .accessibilityIdentifier("player.subtitleSearch.search")
-                } footer: {
-                    Text("请核对季号、集数和版本。字幕搜索会将上述作品信息发送给所选字幕服务。")
-                }
-
-                Section {
-                    DisclosureGroup(isExpanded: $configuring) {
-                        SecureField("OpenSubtitles API 密钥", text: $draft.openKey)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("OpenSubtitles 访问令牌（可选）", text: $draft.openToken)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Link("OpenSubtitles", destination: URL(string: "https://www.opensubtitles.com/")!)
-                        SecureField("ASSRT API 令牌", text: $draft.assrt)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Link("ASSRT（射手网）", destination: URL(string: "https://assrt.net/")!)
-                        SecureField("SubDL API 密钥", text: $draft.subDL)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Link("SubDL", destination: URL(string: "https://subdl.com/")!)
-                        Button("保存凭据") { saveCredentials() }
-                            .disabled(draft == credentials || model.busy)
-                        if let credentialError { Text(credentialError).foregroundStyle(.red).font(.footnote) }
-                    } label: {
-                        Label("字幕服务设置", systemImage: "key")
-                    }
-                } footer: {
-                    Text("API 密钥仅保存在此设备的钥匙串中，不随备份同步。")
-                }
-                if model.didSearch {
-                    Section {
-                        Toggle("隐藏听障字幕", isOn: $hideSDH)
-                        Toggle("隐藏机器翻译", isOn: $hideMachine)
-                        if model.busy {
-                            HStack {
-                                ProgressView()
-                                Spacer()
-                                Button("取消") { model.cancel() }
-                            }
-                        }
-                        if model.needsEncoding {
-                            SubtitleEncodingChoices(onChoose: { model.chooseEncoding($0) }, onCancel: { model.discardEncoding() })
-                        }
-                        if let message = model.message { Text(message).foregroundStyle(.secondary) }
-                    }
-                    ForEach(model.results, id: \.provider) { outcome in
-                        Section {
-                            if let failure = outcome.failure {
-                                Text(OnlineSubtitleSearchModel.failureText(failure, retry: outcome.retryAfterSeconds))
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                let candidates = outcome.candidates.filter {
-                                    !(hideSDH && $0.hearingImpaired == "yes") &&
-                                    !(hideMachine && $0.machineTranslated == "yes")
-                                }
-                                if candidates.isEmpty { Text("未找到匹配字幕").foregroundStyle(.secondary) }
-                                ForEach(candidates, id: \.id) { candidate in
-                                    candidateRow(candidate)
-                                }
-                            }
-                        } header: {
-                            if outcome.provider == "ASSRT" {
-                                Link("ASSRT（射手网）", destination: URL(string: "https://assrt.net/")!)
-                            } else {
-                                Text(OnlineSubtitleProvider(rawValue: outcome.provider)?.title ?? outcome.provider)
-                            }
-                        }
-                    }
-                }
+            ScrollViewReader { scroll in
+                searchForm(scroll)
             }
             .navigationTitle("搜索在线字幕")
             .navigationBarTitleDisplayMode(.inline)
@@ -465,6 +384,12 @@ struct OnlineSubtitleSearchView: View {
                 export = nil
             }
             .task { await prepare() }
+            .onChange(of: showingMatchInfo) { _, shown in
+                if shown, let field = pendingCorrection {
+                    pendingCorrection = nil
+                    focused = field
+                }
+            }
             .onChange(of: query) { _, updated in
                 if let binding = suggestedBinding, (updated.title != binding.title || updated.movie != binding.movie) {
                     if updated.tmdb == binding.tmdb { query.tmdb = "" }
@@ -478,6 +403,156 @@ struct OnlineSubtitleSearchView: View {
             }
             .onDisappear { model.clear() }
             .accessibilityIdentifier("player.subtitleSearch")
+        }
+    }
+
+    private func searchForm(_ scroll: ScrollViewProxy) -> some View {
+        List {
+            Section {
+                TextField("作品名称", text: $query.title)
+                    .focused($focused, equals: .title)
+                    .accessibilityIdentifier("player.subtitleSearch.title")
+                Picker("作品类型", selection: $query.movie) {
+                    Text("剧集").tag(false)
+                    Text("电影").tag(true)
+                }
+                if !query.movie {
+                    HStack {
+                        TextField("季号", text: $query.season).keyboardType(.numberPad)
+                            .focused($focused, equals: .season)
+                            .accessibilityIdentifier("player.subtitleSearch.season")
+                        Divider()
+                        TextField("集数", text: $query.episode).keyboardType(.numberPad)
+                            .focused($focused, equals: .episode)
+                            .accessibilityIdentifier("player.subtitleSearch.episode")
+                    }
+                }
+                Picker("字幕语言", selection: $query.language) {
+                    ForEach(OnlineSubtitleLanguage.options, id: \.self) { lang in
+                        Text(OnlineSubtitleLanguage.title(lang)).tag(lang)
+                    }
+                }
+                Picker("字幕服务", selection: $query.provider) {
+                    Text("全部已配置服务").tag(Optional<OnlineSubtitleProvider>.none)
+                    ForEach(OnlineSubtitleProvider.allCases.filter(credentials.configured)) {
+                        Text($0.title).tag(Optional($0))
+                    }
+                }
+                DisclosureGroup("匹配信息（可选）", isExpanded: $showingMatchInfo) {
+                    TextField("发行年份", text: $query.year).keyboardType(.numberPad)
+                        .focused($focused, equals: .year)
+                    TextField("IMDb ID", text: $query.imdb).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .focused($focused, equals: .imdb)
+                    TextField("TMDB ID", text: $query.tmdb).keyboardType(.numberPad)
+                        .focused($focused, equals: .tmdb)
+                }
+                Button {
+                    guard player.subtitleContextID == contextID else { dismiss(); return }
+                    if !hasProviders {
+                        focused = nil
+                        configuring = true
+                        withAnimation { scroll.scrollTo("subtitle.credentials", anchor: .top) }
+                    } else if let (field, _) = query.invalidField {
+                        if [.year, .imdb, .tmdb].contains(field), !showingMatchInfo {
+                            pendingCorrection = field
+                            showingMatchInfo = true
+                        } else {
+                            focused = field
+                        }
+                    } else {
+                        focused = nil
+                        model.search(query, credentials: credentials)
+                    }
+                } label: {
+                    if model.busy {
+                        HStack { ProgressView(); Text("正在请求字幕服务…") }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if !hasProviders {
+                        Label("配置字幕服务", systemImage: "key")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Label("搜索字幕", systemImage: "magnifyingglass")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .disabled(model.busy)
+                .accessibilityIdentifier("player.subtitleSearch.search")
+                if !hasProviders {
+                    Text("先配置至少一个字幕服务的 API 密钥，再搜索字幕。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("player.subtitleSearch.requirement")
+                } else if let (_, message) = query.invalidField {
+                    Text(verbatim: message)
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("player.subtitleSearch.requirement")
+                }
+            } footer: {
+                Text("请核对季号、集数和版本。字幕搜索会将上述作品信息发送给所选字幕服务。")
+            }
+
+            if model.didSearch {
+                Section {
+                    Toggle("隐藏听障字幕", isOn: $hideSDH)
+                    Toggle("隐藏机器翻译", isOn: $hideMachine)
+                    if model.busy {
+                        HStack {
+                            ProgressView()
+                            Spacer()
+                            Button("取消") { model.cancel(); model.notice(String(localized: "已取消")) }
+                        }
+                    }
+                    if model.needsEncoding {
+                        SubtitleEncodingChoices(onChoose: { model.chooseEncoding($0) }, onCancel: { model.discardEncoding() })
+                    }
+                    if let message = model.message { Text(message).foregroundStyle(.secondary) }
+                }
+                ForEach(model.results, id: \.provider) { outcome in
+                    Section {
+                        if let failure = outcome.failure {
+                            Text(OnlineSubtitleSearchModel.failureText(failure, retry: outcome.retryAfterSeconds))
+                                .foregroundStyle(.secondary)
+                        } else {
+                            let candidates = outcome.candidates.filter {
+                                !(hideSDH && $0.hearingImpaired == "yes") &&
+                                !(hideMachine && $0.machineTranslated == "yes")
+                            }
+                            if candidates.isEmpty { Text("未找到匹配字幕").foregroundStyle(.secondary) }
+                            ForEach(candidates, id: \.id) { candidate in
+                                candidateRow(candidate)
+                            }
+                        }
+                    } header: {
+                        if outcome.provider == "ASSRT" {
+                            Link("ASSRT（射手网）", destination: URL(string: "https://assrt.net/")!)
+                        } else {
+                            Text(OnlineSubtitleProvider(rawValue: outcome.provider)?.title ?? outcome.provider)
+                        }
+                    }
+                }
+            }
+            Section {
+                DisclosureGroup(isExpanded: $configuring) {
+                    SecureField("OpenSubtitles API 密钥", text: $draft.openKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("OpenSubtitles 访问令牌（可选）", text: $draft.openToken)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Link("OpenSubtitles", destination: URL(string: "https://www.opensubtitles.com/")!)
+                    SecureField("ASSRT API 令牌", text: $draft.assrt)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Link("ASSRT（射手网）", destination: URL(string: "https://assrt.net/")!)
+                    SecureField("SubDL API 密钥", text: $draft.subDL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Link("SubDL", destination: URL(string: "https://subdl.com/")!)
+                    Button("保存凭据") { saveCredentials() }
+                        .disabled(draft == credentials || model.busy)
+                    if let credentialError { Text(credentialError).foregroundStyle(.red).font(.footnote) }
+                } label: {
+                    Label("字幕服务设置", systemImage: "key")
+                }
+                .id("subtitle.credentials")
+            } footer: {
+                Text("API 密钥仅保存在此设备的钥匙串中，不随备份同步。")
+            }
         }
     }
 

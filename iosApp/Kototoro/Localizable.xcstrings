@@ -1368,6 +1368,17 @@
         }
       }
     },
+    "请输入作品名称（最多 300 个字符）。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter a title (up to 300 characters)."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "請輸入作品名稱（最多 300 個字元）。"}}}},
+    "剧集搜索需要季号，请核对后填写。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter the season number to search for episode subtitles."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "劇集搜尋需要季號，請核對後填寫。"}}}},
+    "剧集搜索需要集数，请核对后填写。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter the episode number to search for episode subtitles."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "劇集搜尋需要集數，請核對後填寫。"}}}},
+    "发行年份须为 1870 至 2200，或留空。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter a year between 1870 and 2200, or leave it blank."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "發行年份須為 1870 至 2200，或留空。"}}}},
+    "IMDb ID 须以 tt 开头，后接 5 至 12 位数字，或留空。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter an IMDb ID starting with tt followed by 5–12 digits, or leave it blank."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "IMDb ID 須以 tt 開頭，後接 5 至 12 位數字，或留空。"}}}},
+    "TMDB ID 须为正整数，或留空。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Enter a positive TMDB ID, or leave it blank."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "TMDB ID 須為正整數，或留空。"}}}},
+    "没有字幕服务返回结果，请检查字幕服务设置后重试。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No subtitle service responded. Check your subtitle service settings and try again."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "沒有字幕服務回傳結果，請檢查字幕服務設定後重試。"}}}},
+    "配置字幕服务": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set up a subtitle service"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "設定字幕服務"}}}},
+    "先配置至少一个字幕服务的 API 密钥，再搜索字幕。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Set up an API key for at least one subtitle service before searching."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "先設定至少一個字幕服務的 API 金鑰，再搜尋字幕。"}}}},
+    "正在请求字幕服务…": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Contacting subtitle service…"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "正在聯絡字幕服務⋯"}}}},
+    "已取消": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cancelled"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已取消"}}}},
     "搜索在线字幕": {
       "localizations": {
         "en": {
