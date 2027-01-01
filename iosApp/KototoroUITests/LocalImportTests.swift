@@ -3620,6 +3620,47 @@ final class LocalImportTests: XCTestCase {
     }
 
     @MainActor
+    func testVideoGesturesAndPlaybackLock() throws {
+        importFile(source: "LOCAL_VIDEO", file: "fixture_video")
+        openFirstChapter(title: "fixture_video")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 1 }, object: nil)
+        wait(for: [ready], timeout: 20)
+        showVideoControls()
+        let toggle = app.buttons["player.playPause"]
+        if toggle.label != "播放" { toggle.tap() }
+        let slider = app.sliders["player.scrubber"]
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+            .press(forDuration: 0.15, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)))
+        let seek = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in (7...11).contains(self.playedSeconds) }, object: nil)
+        wait(for: [seek], timeout: 5)
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.30))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30))
+        let before = playedSeconds
+        right.doubleTap()
+        let forward = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= before + 4 }, object: nil)
+        wait(for: [forward], timeout: 5)
+        let later = playedSeconds
+        left.doubleTap()
+        let rewind = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds <= later - 4 }, object: nil)
+        wait(for: [rewind], timeout: 5)
+        app.buttons["player.more"].tap()
+        app.buttons["锁定播放控件"].tap()
+        let unlock = app.buttons["player.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(unlock.frame.width, 44)
+        XCTAssertFalse(slider.exists)
+        let locked = playedSeconds
+        right.doubleTap()
+        left.press(forDuration: 1)
+        XCTAssertLessThanOrEqual(abs(playedSeconds - locked), 1)
+        XCTAssertTrue(unlock.exists)
+        unlock.tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["player.playPause"].exists)
+        closePlayer()
+    }
+
+    @MainActor
     func testBrokenVideoIsRejectedBeforeItEntersTheLocalLibrary() throws {
         importFile(source: "LOCAL_VIDEO", file: "fixture_broken_video", expectImport: false)
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "系统播放器无法读取此视频"))

@@ -99,6 +99,7 @@
 		D00000000000000000000001 /* SourceBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000011 /* SourceBrowseView.swift */; };
 		D00000000000000000000002 /* VideoPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000012 /* VideoPlayerView.swift */; };
 		2A89E634B447487B9DDB6281 /* VideoTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67C69DA389D14E0199ABD164 /* VideoTimeline.swift */; };
+		F189E634B447487B9DDB6281 /* VideoPlayerGestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C69DA389D14E0199ABD164 /* VideoPlayerGestures.swift */; };
 		7424DD28D7CB4F9AA7B1CF87 /* VideoSkipMarkers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B11053024943578F945FD1 /* VideoSkipMarkers.swift */; };
 		D12180000000000000000001 /* OnlineSubtitleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12180000000000000000002 /* OnlineSubtitleSearchView.swift */; };
 		D00000000000000000000004 /* VideoSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000014 /* VideoSourceTests.swift */; };
@@ -336,6 +337,7 @@
 		D00000000000000000000011 /* SourceBrowseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceBrowseView.swift; sourceTree = "<group>"; };
 		D00000000000000000000012 /* VideoPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlayerView.swift; sourceTree = "<group>"; };
 		67C69DA389D14E0199ABD164 /* VideoTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoTimeline.swift; sourceTree = "<group>"; };
+		F1C69DA389D14E0199ABD164 /* VideoPlayerGestures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlayerGestures.swift; sourceTree = "<group>"; };
 		70B11053024943578F945FD1 /* VideoSkipMarkers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSkipMarkers.swift; sourceTree = "<group>"; };
 		D12180000000000000000002 /* OnlineSubtitleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineSubtitleSearchView.swift; sourceTree = "<group>"; };
 		D00000000000000000000014 /* VideoSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSourceTests.swift; sourceTree = "<group>"; };
@@ -634,6 +636,7 @@
 				D00000000000000000000011 /* SourceBrowseView.swift */,
 				D00000000000000000000012 /* VideoPlayerView.swift */,
 				67C69DA389D14E0199ABD164 /* VideoTimeline.swift */,
+				F1C69DA389D14E0199ABD164 /* VideoPlayerGestures.swift */,
 				70B11053024943578F945FD1 /* VideoSkipMarkers.swift */,
 				D12180000000000000000002 /* OnlineSubtitleSearchView.swift */,
 				D00000000000000000000015 /* Info.plist */,
@@ -1023,6 +1026,7 @@
 				D00000000000000000000001 /* SourceBrowseView.swift in Sources */,
 				D00000000000000000000002 /* VideoPlayerView.swift in Sources */,
 				2A89E634B447487B9DDB6281 /* VideoTimeline.swift in Sources */,
+				F189E634B447487B9DDB6281 /* VideoPlayerGestures.swift in Sources */,
 				7424DD28D7CB4F9AA7B1CF87 /* VideoSkipMarkers.swift in Sources */,
 				D12180000000000000000001 /* OnlineSubtitleSearchView.swift in Sources */,
 				E00000000000000000000001 /* NovelReaderView.swift in Sources */,

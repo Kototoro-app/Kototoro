@@ -74,6 +74,37 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var isBuffering = false
     @Published private(set) var rate: Float = 1
+    private let temporaryRate = VideoTemporaryRate()
+    @Published private(set) var temporarilyFast = false
+    var effectiveRate: Float { temporarilyFast ? 2 : rate }
+
+    @Published var doubleTapSeek = UserDefaults.standard.object(forKey: "player.doubleTapSeek") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(doubleTapSeek, forKey: "player.doubleTapSeek") }
+    }
+    @Published var seekForwardSeconds = VideoSeekIntervals.normalized(UserDefaults.standard.integer(forKey: "player.seekForwardSeconds")) {
+        didSet {
+            UserDefaults.standard.set(seekForwardSeconds, forKey: "player.seekForwardSeconds")
+            updateRemoteSeekIntervals()
+        }
+    }
+    @Published var seekBackwardSeconds = VideoSeekIntervals.normalized(UserDefaults.standard.integer(forKey: "player.seekBackwardSeconds")) {
+        didSet {
+            UserDefaults.standard.set(seekBackwardSeconds, forKey: "player.seekBackwardSeconds")
+            updateRemoteSeekIntervals()
+        }
+    }
+
+    func beginFastHold() {
+        temporarilyFast = temporaryRate.begin(player) || temporaryRate.active
+        publishNowPlaying()
+    }
+
+    func endFastHold() {
+        guard temporarilyFast else { return }
+        temporaryRate.end(restoring: rate)
+        temporarilyFast = false
+        publishNowPlaying()
+    }
     /// Audio and subtitle tracks of the current stream (HLS renditions, embedded tracks).
     @Published private(set) var audioOptions: [AVMediaSelectionOption] = []
     @Published private(set) var subtitleOptions: [AVMediaSelectionOption] = []
@@ -282,6 +313,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     func stop(keepStreams: Bool = false) {
+        endFastHold()
         subtitleContextID = UUID()
         activity.setActive(false)
         isOffline = false
@@ -319,6 +351,7 @@ final class VideoPlayerModel: ObservableObject {
 
     func togglePlay() {
         guard let player else { return }
+        endFastHold()
         if player.timeControlStatus == .paused { player.playImmediately(atRate: rate) } else { player.pause() }
     }
 
@@ -353,7 +386,8 @@ final class VideoPlayerModel: ObservableObject {
 
     func setRate(_ value: Float) {
         rate = value
-        if let player, player.timeControlStatus != .paused { player.rate = value }
+        if let player, player.timeControlStatus != .paused { player.rate = effectiveRate }
+        publishNowPlaying()
     }
 
     func selectAudio(_ option: AVMediaSelectionOption?) {
@@ -688,6 +722,7 @@ final class VideoPlayerModel: ObservableObject {
 
     /// Pauses and captures the final position synchronously; the view saves and cleans up asynchronously.
     fileprivate func beginClosing() -> ClosingState {
+        endFastHold()
         let closingRequest = request
         request = nil
         let closingPlayer = player
@@ -839,6 +874,7 @@ final class VideoPlayerModel: ObservableObject {
             .sink { [weak self] status in
                 guard let self, self.player === player, self.playbackGeneration == generation,
                       !self.isClosing else { return }
+                if status == .paused { self.endFastHold() }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
                 self.publishNowPlaying()
@@ -857,6 +893,7 @@ final class VideoPlayerModel: ObservableObject {
                 if self.streamIndex + 1 < self.streams.count {
                     self.select(stream: self.streamIndex + 1)
                 } else {
+                    self.endFastHold()
                     self.error = item.error?.localizedDescription ?? String(localized: "无法播放此剧集")
                 }
             }
@@ -887,20 +924,26 @@ final class VideoPlayerModel: ObservableObject {
         }
         on(center.playCommand) { [weak self] _ in
             guard let player = self?.player else { return .commandFailed }
+            self?.endFastHold()
             player.playImmediately(atRate: self?.rate ?? 1); return .success
         }
         on(center.pauseCommand) { [weak self] _ in
             guard let player = self?.player else { return .commandFailed }
-            player.pause(); return .success
+            player.pause(); self?.endFastHold(); return .success
         }
         on(center.togglePlayPauseCommand) { [weak self] _ in
             guard let self, self.player != nil else { return .commandFailed }
             self.togglePlay(); return .success
         }
-        center.skipForwardCommand.preferredIntervals = [10]
-        center.skipBackwardCommand.preferredIntervals = [10]
-        on(center.skipForwardCommand) { [weak self] _ in self?.skip(by: 10); return self == nil ? .commandFailed : .success }
-        on(center.skipBackwardCommand) { [weak self] _ in self?.skip(by: -10); return self == nil ? .commandFailed : .success }
+        updateRemoteSeekIntervals()
+        on(center.skipForwardCommand) { [weak self] _ in
+            guard let self else { return .commandFailed }
+            self.skip(by: Double(self.seekForwardSeconds)); return .success
+        }
+        on(center.skipBackwardCommand) { [weak self] _ in
+            guard let self else { return .commandFailed }
+            self.skip(by: -Double(self.seekBackwardSeconds)); return .success
+        }
         on(center.changePlaybackPositionCommand) { [weak self] event in
             guard let self, let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             self.seek(to: event.positionTime); return .success
@@ -915,6 +958,13 @@ final class VideoPlayerModel: ObservableObject {
         }
     }
 
+    private func updateRemoteSeekIntervals() {
+        guard !remoteTargets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: seekForwardSeconds)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: seekBackwardSeconds)]
+    }
+
     /// Published on play/pause/buffer changes and seeks; the system advances the elapsed time from the rate between.
     private func publishNowPlaying() {
         guard player != nil else { return }
@@ -923,7 +973,7 @@ final class VideoPlayerModel: ObservableObject {
             MPMediaItemPropertyAlbumTitle: content.title,
             MPMediaItemPropertyMediaType: MPMediaType.anyVideo.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && !isBuffering ? Double(rate) : 0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying && !isBuffering ? Double(effectiveRate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
         ]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
@@ -984,7 +1034,7 @@ enum PlayerControlFocus: Hashable {
         focus == .surface || (focus == nil && !voiceOver)
     }
 
-    case close, note, episodes, airPlay, pip, streams, more
+    case close, note, episodes, airPlay, pip, streams, more, lock, unlock
     case previous, back10, playPause, forward10, next
     case scrubber, rate, tracks, fill, rotate, download, markIntro, markOutro
 }
@@ -997,11 +1047,15 @@ struct VideoPlayerView: View {
     @EnvironmentObject private var downloads: ReaderDownloadQueue
     @StateObject private var model: VideoPlayerModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AccessibilityFocusState private var focusedControl: PlayerControlFocus?
     @Namespace private var chrome
     @State private var controlsVisible = true
+    @State private var screenLocked = false
+    @State private var gestureFeedback: VideoGestureAction?
+    @State private var feedbackTask: Task<Void, Never>?
     @State private var hideTask: Task<Void, Never>?
     @State private var isScrubbing = false
     @State private var bottomBarHeight: CGFloat = VideoPlayerLayout.bottomBarHeight
@@ -1040,7 +1094,11 @@ struct VideoPlayerView: View {
                     .accessibilityHidden(true)
             }
             VideoSurface(clock: model.clock, hasPlayer: model.player != nil, controlsVisible: controlsVisible,
+                         gesturesEnabled: canUseSurfaceGestures, locked: screenLocked,
                          focus: $focusedControl, toggleControls: { setControls(!controlsVisible) },
+                         doubleTap: handleDoubleTap,
+                         hold: { if $0 { model.beginFastHold(); hideTask?.cancel() }
+                                 else { model.endFastHold(); scheduleHide() } },
                          setFill: { wanted in if wanted != fill { withAnimation(.snappy) { fill = wanted } } })
             if model.isLoading || model.isBuffering { ProgressView().tint(.white).controlSize(.large).allowsHitTesting(false) }
             if let error = model.error {
@@ -1059,9 +1117,12 @@ struct VideoPlayerView: View {
                 }
                 .padding()
             }
-            if controlsVisible {
+            if screenLocked {
+                lockedControls
+            } else if controlsVisible {
                 controls.transition(.opacity)
             }
+            gestureIndicator
             // Above the controls' gradient, which would otherwise dim it; it never takes touches.
             if let text = model.subtitleText {
                 SubtitleOverlay(text: text, bottomInset: VideoPlayerLayout.subtitleBottomInset(
@@ -1077,7 +1138,19 @@ struct VideoPlayerView: View {
         .task { model.library = library.library; await model.load() }
         .onChange(of: model.isPlaying) { _, playing in if playing { scheduleHide() } else { setControls(true) } }
         .onChange(of: focusedControl) { _, _ in refreshAutoHide() }
-        .onChange(of: voiceOver) { _, _ in refreshAutoHide() }
+        .onChange(of: voiceOver) { _, enabled in
+            if enabled { model.endFastHold() }
+            refreshAutoHide()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.endFastHold() }
+        }
+        .onChange(of: canUseSurfaceGestures) { _, allowed in
+            if !allowed { model.endFastHold() }
+        }
+        .onChange(of: model.error != nil) { _, failed in
+            if failed && screenLocked { setLocked(false) }
+        }
         .onChange(of: showingTracks) { _, _ in refreshAutoHide() }
         .onChange(of: hasTrackOptions) { _, available in
             if !available { showingTracks = false }
@@ -1137,6 +1210,8 @@ struct VideoPlayerView: View {
         }
         .onDisappear {
             hideTask?.cancel()
+            feedbackTask?.cancel()
+            model.endFastHold()
             let closing = model.beginClosing()
             screenRotation.restore()
             Task {
@@ -1247,11 +1322,32 @@ struct VideoPlayerView: View {
                     .accessibilityIdentifier("player.streams")
                     .accessibilityFocused($focusedControl, equals: .streams)
                 }
+                if topBarWidth >= VideoPlayerLayout.inlineMarkerWidth, model.player != nil {
+                    Button("锁定播放控件", systemImage: "lock.fill") { setLocked(true) }
+                        .labelStyle(.iconOnly).font(.title3)
+                        .frame(width: controlDiameter, height: controlDiameter)
+                        .contentShape(Rectangle())
+                        .accessibilityIdentifier("player.lock.inline")
+                        .accessibilityFocused($focusedControl, equals: .lock)
+                }
                 if collapsed || model.player != nil {
                     Menu {
                         if collapsed {
                             noteButton
                             if pip.isPossible { pipButton }
+                        }
+                        if model.player != nil && topBarWidth < VideoPlayerLayout.inlineMarkerWidth {
+                            Button("锁定播放控件", systemImage: "lock.fill") { setLocked(true) }
+                                .accessibilityIdentifier("player.lock")
+                        }
+                        Menu("播放手势", systemImage: "hand.tap") {
+                            Toggle("双击快进快退", isOn: $model.doubleTapSeek)
+                            Picker("快进时长", selection: $model.seekForwardSeconds) {
+                                ForEach(VideoSeekIntervals.options, id: \.self) { Text("\($0) 秒").tag($0) }
+                            }
+                            Picker("快退时长", selection: $model.seekBackwardSeconds) {
+                                ForEach(VideoSeekIntervals.options, id: \.self) { Text("\($0) 秒").tag($0) }
+                            }
                         }
                         Toggle("自动播放下一集", isOn: $model.autoNext)
                             .accessibilityIdentifier("player.autoNext")
@@ -1291,7 +1387,7 @@ struct VideoPlayerView: View {
     }
 
     private var pipButton: some View {
-        Button("画中画", systemImage: "pip.enter") { pip.start() }
+        Button("画中画", systemImage: "pip.enter") { model.endFastHold(); pip.start() }
             .accessibilityIdentifier("player.pip")
     }
 
@@ -1306,7 +1402,9 @@ struct VideoPlayerView: View {
                     .accessibilityIdentifier("player.previous")
                     .accessibilityFocused($focusedControl, equals: .previous)
                 }
-                circleButton(String(localized: "后退 10 秒"), "gobackward.10", size: 26) { model.skip(by: -10) }
+                circleButton(String(localized: "后退 \(model.seekBackwardSeconds) 秒"), "gobackward.\(model.seekBackwardSeconds)", size: 26) {
+                    model.skip(by: -Double(model.seekBackwardSeconds))
+                }
                     .accessibilityFocused($focusedControl, equals: .back10)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1318,7 +1416,9 @@ struct VideoPlayerView: View {
             .accessibilityIdentifier("player.playPause")
             .accessibilityFocused($focusedControl, equals: .playPause)
             HStack(spacing: VideoPlayerLayout.sideActionSpacing) {
-                circleButton(String(localized: "前进 10 秒"), "goforward.10", size: 26) { model.skip(by: 10) }
+                circleButton(String(localized: "前进 \(model.seekForwardSeconds) 秒"), "goforward.\(model.seekForwardSeconds)", size: 26) {
+                    model.skip(by: Double(model.seekForwardSeconds))
+                }
                     .accessibilityFocused($focusedControl, equals: .forward10)
                 if let next = model.next {
                     circleButton(String(localized: "下一集"), "forward.end.fill", size: 22) {
@@ -1615,7 +1715,90 @@ struct VideoPlayerView: View {
             })
     }
 
+    private var canUseSurfaceGestures: Bool {
+        !screenLocked && !voiceOver && model.player != nil && model.error == nil &&
+        scenePhase == .active && !showingTracks && !showingEpisodes && streamPicker == nil &&
+        subtitleSearch == nil && subtitleTiming == nil && !noting && downloadError == nil && noteMessage == nil
+    }
+
+    private func handleDoubleTap(_ fraction: CGFloat) {
+        guard canUseSurfaceGestures else { return }
+        let action = VideoGestureAction.doubleTap(at: fraction, seekEnabled: model.doubleTapSeek)
+        switch action {
+        case .backward: model.skip(by: -Double(model.seekBackwardSeconds))
+        case .forward: model.skip(by: Double(model.seekForwardSeconds))
+        case .togglePlayback: model.togglePlay()
+        }
+        gestureFeedback = action
+        feedbackTask?.cancel()
+        feedbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.8))
+            guard !Task.isCancelled else { return }
+            gestureFeedback = nil
+        }
+        scheduleHide()
+    }
+
+    private func setLocked(_ locked: Bool) {
+        guard !locked || (model.player != nil && model.error == nil) else { return }
+        screenLocked = locked
+        model.endFastHold()
+        feedbackTask?.cancel()
+        gestureFeedback = nil
+        hideTask?.cancel()
+        controlsVisible = !locked
+        focusedControl = locked && voiceOver ? .unlock : nil
+        if !locked { scheduleHide() }
+    }
+
+    private var lockedControls: some View {
+        VStack {
+            HStack {
+                Spacer()
+                Button("解锁", systemImage: "lock.fill") { setLocked(false) }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(height: controlDiameter)
+                    .contentShape(Capsule())
+                    .playerGlass(in: .capsule)
+                    .accessibilityLabel("解锁播放控件")
+                    .accessibilityIdentifier("player.unlock")
+                    .accessibilityFocused($focusedControl, equals: .unlock)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+    }
+
+    private var gestureIndicator: some View {
+        HStack {
+            if gestureFeedback != .backward || model.temporarilyFast { Spacer(minLength: 0) }
+            if model.temporarilyFast {
+                Label("2×", systemImage: "forward.fill")
+            } else if let action = gestureFeedback {
+                switch action {
+                case .backward: Label("−\(model.seekBackwardSeconds)s", systemImage: "gobackward")
+                case .forward: Label("+\(model.seekForwardSeconds)s", systemImage: "goforward")
+                case .togglePlayback: Image(systemName: model.isPlaying ? "play.fill" : "pause.fill")
+                }
+            }
+            if gestureFeedback != .forward || model.temporarilyFast { Spacer(minLength: 0) }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 66)
+        .opacity(model.temporarilyFast || gestureFeedback != nil ? 1 : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .shadow(color: .black, radius: 4)
+    }
+
     private func setControls(_ visible: Bool) {
+        guard !screenLocked else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { controlsVisible = visible }
         if visible { scheduleHide() } else { hideTask?.cancel() }
     }
@@ -1631,12 +1814,12 @@ struct VideoPlayerView: View {
     /// Controls fade out after a few seconds of playback; paused playback keeps them on screen.
     private func scheduleHide() {
         hideTask?.cancel()
-        guard PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
+        guard !screenLocked, !model.temporarilyFast, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
               streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
               !showingTracks else { return }
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
-            guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
+            guard !Task.isCancelled, !screenLocked, !model.temporarilyFast, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
                   model.isPlaying, !isScrubbing,
                   streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
                   !showingTracks else { return }
@@ -1785,18 +1968,18 @@ private struct VideoSurface: View {
     let clock: VideoPlaybackClock
     let hasPlayer: Bool
     let controlsVisible: Bool
+    let gesturesEnabled: Bool
+    let locked: Bool
     let focus: AccessibilityFocusState<PlayerControlFocus?>.Binding
     let toggleControls: () -> Void
+    let doubleTap: (CGFloat) -> Void
+    let hold: (Bool) -> Void
     let setFill: (Bool) -> Void
 
     var body: some View {
-        // Taps anywhere toggle the controls at once; pinching switches between fit and fill, as the system player
-        // does. A double-tap recognizer here would hold every single tap until the double-tap window ran out.
-        Color.clear
-            .contentShape(Rectangle())
+        VideoGestureSurface(enabled: gesturesEnabled, singleTap: toggleControls, doubleTap: doubleTap,
+                            hold: hold, pinch: { setFill($0 > 1) })
             .ignoresSafeArea()
-            .onTapGesture(perform: toggleControls)
-            .gesture(MagnifyGesture().onEnded { setFill($0.magnification > 1) })
             .accessibilityElement()
             .accessibilityLabel("视频播放区域")
             .accessibilityValue(Text(verbatim: value))
@@ -1805,7 +1988,7 @@ private struct VideoSurface: View {
                                                               : String(localized: "显示控件")), toggleControls)
             .accessibilityIdentifier("player.view")
             .accessibilityFocused(focus, equals: .surface)
-            .accessibilityHidden(!hasPlayer)
+            .accessibilityHidden(!hasPlayer || locked)
     }
 
     private var value: String {
