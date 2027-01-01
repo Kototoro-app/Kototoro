@@ -17,8 +17,7 @@ extension EnvironmentValues {
 }
 
 /// The sources under the lead, shared by local and tracking homes: always shown once the catalog is ready, as small
-/// wrapping capsules, pinned sources first and then the most recently used ones, at most `limit`. No discovery or
-/// package controls here; “全部来源” opens the full list.
+/// wrapping capsules. Pins come first, then the selected quality order or the usual shortcuts, up to `limit`.
 struct BrowseSourceShortcuts: View {
     let kind: String?
     @Environment(SourcesModel.self) private var model
@@ -27,6 +26,7 @@ struct BrowseSourceShortcuts: View {
     @AppStorage(ContentSpace.enabledKey) private var spacesEnabled = true
     @AppStorage("sources.showAdult") private var showAdult = false
     @AppStorage("sources.hiddenEcosystems") private var hiddenEcosystems = ""
+    @AppStorage("sources.sort") private var sourceSort = SourceSort.manual
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Two short rows of capsules on a phone; more room on a wide screen.
@@ -34,7 +34,7 @@ struct BrowseSourceShortcuts: View {
 
     var body: some View {
         if model.runtime != nil, model.catalogRevision > 0 {
-            let inventory = model.browseInventory(showAdult: showAdult)
+            let inventory = model.browseInventory(showAdult: showAdult, sort: sourceSort)
             let custom = spacesEnabled && ContentSpace.isCustom(space)
             let rule = custom ? customSpaces.space(space) : nil
             let hidden = SourceFilterOption.decode(hiddenEcosystems)
@@ -84,6 +84,7 @@ struct BrowseSourceShortcuts: View {
             HStack(spacing: 5) {
                 SourceIcon(runtime: model.runtime, source: source, size: 18)
                 Text(source.title).lineLimit(1).frame(maxWidth: 120)
+                SourceQualityBadges(quality: model.quality(source))
             }
             .padding(.leading, 6).padding(.trailing, 10).padding(.vertical, 6)
             .background(.background.secondary, in: .capsule)

@@ -19,6 +19,10 @@ object DesktopAppProbe {
     @JvmStatic
     fun main(args: Array<String>) {
         try {
+            if (args[0] == "source-quality-discovery") {
+                DesktopQualityDiscoveryProbe.run(args)
+                return
+            }
             if (args[0].startsWith("appearance-")) {
                 DesktopAppearanceProbe.run(args)
                 return

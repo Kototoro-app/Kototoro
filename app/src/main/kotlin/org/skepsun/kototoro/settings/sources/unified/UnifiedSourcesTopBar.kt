@@ -207,6 +207,7 @@ fun UnifiedSourcesActionCapsule(
     onGroupsClick: (() -> Unit)? = null,
     onSettingsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onSourcePreferencesClick: (() -> Unit)? = null,
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalInterfaceStyle.current == InterfaceStyle.IOS
@@ -302,7 +303,7 @@ fun UnifiedSourcesActionCapsule(
             // Reorder, groups and settings share one overflow menu so the capsule stays narrow and the
             // tab capsule next to it keeps enough room. It is the trailing button, as overflow menus are.
             var menuExpanded by remember { mutableStateOf(false) }
-            val hasMenu = onReorderClick != null || onGroupsClick != null || onSettingsClick != null
+            val hasMenu = onReorderClick != null || onGroupsClick != null || onSettingsClick != null || onSourcePreferencesClick != null
             Box {
                 IconButton(
                     onClick = { menuExpanded = true },
@@ -345,6 +346,15 @@ fun UnifiedSourcesActionCapsule(
                             onGroupsClick?.invoke()
                         },
                     )
+                    if (onSourcePreferencesClick != null) {
+                        TvDropdownMenuItem(
+                            text = { Text(stringResource(R.string.source_preferences)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSourcePreferencesClick()
+                            },
+                        )
+                    }
                     if (onSettingsClick != null) {
                         TvDropdownMenuItem(
                             text = { Text(stringResource(R.string.extension_settings)) },

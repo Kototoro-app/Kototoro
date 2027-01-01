@@ -76,7 +76,7 @@ object SourceScoring {
     private const val PRIOR_SAMPLES = 5.0
     private const val STABILITY_WEIGHT = 0.80
     private const val POPULARITY_WEIGHT = 0.20
-    private const val STALE_AFTER_MILLIS = 14 * MILLIS_PER_DAY
+    internal const val STALE_AFTER_MILLIS = 14 * MILLIS_PER_DAY
     internal const val EXPIRED_AFTER_MILLIS = 30 * MILLIS_PER_DAY
 
     /**
@@ -251,6 +251,35 @@ object SourceScoring {
     }
 }
 
+/** Community metrics describe the region. Only the recommendation blends in local observations. */
+data class SourceQuality internal constructor(
+    val recommended: Double,
+    val popularity: Double,
+    val stability: Double,
+) {
+    // High normalized interest merits a label. Reliability is a stronger claim, well above the 0.70 prior.
+    val popular: Boolean get() = popularity >= 0.75
+    val stable: Boolean get() = stability >= 0.90
+}
+
+enum class SourceQualityOrder {
+    RECOMMENDED, COMMUNITY_POPULARITY, STABILITY;
+
+    private fun score(quality: SourceQuality): Double = when (this) {
+        RECOMMENDED -> quality.recommended
+        COMMUNITY_POPULARITY -> quality.popularity
+        STABILITY -> quality.stability
+    }
+
+    /** Start in manual order. Stable sorting retains it for pins, ties and unknowns, including all-unknown. */
+    fun <T> sorted(items: List<T>, pinned: (T) -> Boolean, quality: (T) -> SourceQuality?): List<T> {
+        val (pins, others) = items.partition(pinned)
+        return pins + others.map { it to quality(it)?.let(::score) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
+}
+
 /** Every rank at one moment, computed once per visit so that a list does not move under the reader's finger. */
 class SourceScoreBoard private constructor(
     private val local: Map<Pair<String, String>, LocalSourceScore?>,
@@ -265,6 +294,18 @@ class SourceScoreBoard private constructor(
     )
 
     val day: Long = SourceScoring.dayOf(nowMillis)
+
+    /** Discovery makes public claims. Do not fall back to the prior, local-only data or a half-weight snapshot. */
+    fun quality(source: String, medium: SourceMedium, isAdult: Boolean, atMillis: Long = nowMillis): SourceQuality? {
+        val snapshot = community ?: return null
+        if (snapshot.ageMillis(atMillis) !in 0..SourceScoring.STALE_AFTER_MILLIS) return null
+        val entry = snapshot.effectiveEntry(source, medium, isAdult, atMillis) ?: return null
+        if (entry.regionSamples < SourceScoring.MIN_REGION_SAMPLES || !SourceScoreEligibility.isEligible(source) ||
+            entry.stability !in 0.0..1.0 || entry.popularity !in 0.0..1.0 || !(entry.samples > 0.0)
+        ) return null
+        val rank = SourceScoring.rank(source, medium, isAdult, local[source to medium.wire], snapshot, atMillis)
+        return SourceQuality(rank.rank, entry.popularity, entry.stability)
+    }
 
     val hasCommunity: Boolean get() = community != null
 

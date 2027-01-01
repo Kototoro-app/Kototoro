@@ -36,7 +36,7 @@ class MihonJarRegistry(
     private class Constructed(val loader: URLClassLoader, val sources: Map<String, Any>)
 
     /** [constructed] is null until the first call when the sources came from a catalog. */
-    private class Extension(val info: LoadedMihonExtension, val path: Path, @Volatile var constructed: Constructed?) {
+    private class Extension(@Volatile var info: LoadedMihonExtension, val path: Path, @Volatile var constructed: Constructed?) {
         val keys: Set<String> = info.sources.mapTo(LinkedHashSet()) { it.source.name }
         var activeCalls: Int = 0
         var retired: Boolean = false
@@ -111,6 +111,13 @@ class MihonJarRegistry(
         return extension.info
     }
 
+    // The two interfaces live in the host compatibility loader, not in the portable model.
+    private fun isUnmetered(type: Class<*>?): Boolean = type != null && (
+        type.name == "eu.kanade.tachiyomi.source.UnmeteredSource" ||
+        type.name == "eu.kanade.tachiyomi.animesource.UnmeteredSource" ||
+        type.interfaces.any(::isUnmetered) || isUnmetered(type.superclass)
+    )
+
     /** Runs the extension's entry points and describes their sources; any failure closes the class loader. */
     private fun construct(path: Path, metadata: MihonJarMetadata): Pair<Constructed, List<MihonSourceDescriptor>> {
         val anime = metadata.ecosystem == SourceEcosystem.ANIYOMI
@@ -152,7 +159,7 @@ class MihonJarRegistry(
                     }
                     MihonSourceDescriptor(
                         SourceRef(prefix + id, language, if (metadata.isNsfw) "HENTAI_$kind" else kind),
-                        id, name, latest,
+                        id, name, latest, !isUnmetered(instance.javaClass),
                     )
                 }
                 val keys = descriptors.map { it.source.name }
@@ -181,9 +188,19 @@ class MihonJarRegistry(
             val metadata = inspector.inspect(extension.path)
             inspector.verify(metadata, MihonJarIdentity(expected.packageName, expected.versionCode, expected.sha256))
             val (constructed, descriptors) = construct(extension.path, metadata)
-            if (descriptors != extension.info.sources) {
+            val old = extension.info.sources
+            if (descriptors.size != old.size || descriptors.indices.any { i ->
+                val cached = old[i]
+                val actual = descriptors[i]
+                actual != cached.copy(publicCatalog = cached.publicCatalog ?: actual.publicCatalog)
+            }) {
                 constructed.loader.close()
                 throw SourceJarException(SourceJarFailure.CONSTRUCTION_FAILED)
+            }
+            if (old.any { it.publicCatalog == null }) {
+                // Learn the missing fact on natural first use; never instantiate an extension just to show a badge.
+                extension.info = extension.info.copy(sources = descriptors)
+                writeCatalog(extension.info)
             }
             extension.constructed = constructed
             System.err.println("[source-host] extension ${expected.packageName} (on first use): " +

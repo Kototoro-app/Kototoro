@@ -28,6 +28,8 @@ data class MihonSourceDescriptor(
     @Serializable(with = SourceLongSerializer::class) val sourceId: Long,
     val displayName: String,
     val supportsLatest: Boolean,
+    /** Null for older cached descriptors. Unknown must never qualify for a community label. */
+    val publicCatalog: Boolean? = null,
 )
 
 @Serializable

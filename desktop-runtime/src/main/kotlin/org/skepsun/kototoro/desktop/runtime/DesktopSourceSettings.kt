@@ -7,6 +7,8 @@ import org.skepsun.kototoro.core.model.TagWarnings
 import org.skepsun.kototoro.core.source.CONTENT_TYPE_HENTAI_PREFIX
 import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.source.SourceListing
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
+import org.skepsun.kototoro.sourcescore.domain.SourceQualityOrder
 import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.isNsfw
 
@@ -16,7 +18,12 @@ import org.skepsun.kototoro.core.source.isNsfw
  * addition (Android groups by language instead of sorting by it), POPULARITY and LAST_USED stay unmapped because the
  * desktop library keeps neither a popularity count nor a per-source "last used" stamp.
  */
-enum class DesktopSourceSort { DEFAULT, TITLE, LANGUAGE, CUSTOM }
+enum class DesktopSourceSort(val qualityOrder: SourceQualityOrder? = null) {
+    DEFAULT, TITLE, LANGUAGE, CUSTOM,
+    RECOMMENDED(SourceQualityOrder.RECOMMENDED),
+    COMMUNITY_POPULARITY(SourceQualityOrder.COMMUNITY_POPULARITY),
+    STABILITY(SourceQualityOrder.STABILITY),
+}
 
 /**
  * Android's `TriStateOption`, stored as the constant name so a preference file written on one platform reads on the
@@ -79,16 +86,29 @@ data class DesktopSourceSettings(
      * The default keeps the installation order, which is also what [DesktopSourceSort.CUSTOM] falls back to while the
      * stored sequence names no installed source. `sortedBy` is stable, so unnamed sources keep the host's order.
      */
-    fun sorted(sources: List<SourceListing>): List<SourceListing> = when (sort) {
+    fun sorted(
+        sources: List<SourceListing>,
+        quality: (SourceListing) -> SourceQuality? = { null },
+    ): List<SourceListing> = when (sort) {
         DesktopSourceSort.DEFAULT -> sources
         DesktopSourceSort.TITLE -> sources.sortedBy { it.displayName.lowercase() }
         DesktopSourceSort.LANGUAGE -> sources.sortedWith(
             compareBy({ it.source.locale.ifBlank { "zz" } }, { it.displayName.lowercase() }),
         )
-        DesktopSourceSort.CUSTOM -> {
-            val rank = order.withIndex().associate { (index, name) -> name to index }
-            sources.sortedBy { rank[it.source.name] ?: Int.MAX_VALUE }
-        }
+        DesktopSourceSort.CUSTOM -> manual(sources) { it.source.name }
+        else -> discoveryOrder(sources, { it.source.name }, quality)
+    }
+
+    /** The desktop reorder editor saves every source name, not a set of pins. Its order breaks ties and
+     * stays intact when a reader explicitly picks quality and later switches back to Custom. */
+    fun <T> discoveryOrder(items: List<T>, name: (T) -> String, quality: (T) -> SourceQuality?): List<T> {
+        val mode = sort.qualityOrder ?: return items
+        return mode.sorted(manual(items, name), { false }, quality)
+    }
+
+    private fun <T> manual(items: List<T>, name: (T) -> String): List<T> {
+        val rank = order.withIndex().associate { (index, source) -> source to index }
+        return items.sortedBy { rank[name(it)] ?: Int.MAX_VALUE }
     }
 
     /** Android groups the rail by language; a blank locale collects under one "multilingual" header. */

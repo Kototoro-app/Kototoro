@@ -17,6 +17,7 @@ internal data class HostManagementRequest(
     val managementVersion: Int, val operation: String, val path: String = "", val sha256: String = "",
     val packageName: String = "", val versionCode: Long = 0, val ecosystem: String = "",
     val playbackLeaseId: String? = null,
+    val sourceIds: List<String> = emptyList(),
 )
 @Serializable
 internal data class HostManagementResult(
@@ -24,6 +25,7 @@ internal data class HostManagementResult(
     val installed: List<HostInstalled> = emptyList(),
     val sourceTitles: Map<String, String> = emptyMap(),
     val activePluginOwners: Map<String, String> = emptyMap(),
+    val discoverySourceIds: List<String> = emptyList(),
     val icon: String? = null,
     val playbackLeaseId: String? = null,
 )
@@ -44,6 +46,7 @@ internal class SourceHostManagement(
     private val activePluginOwners: () -> Map<String, String> = { emptyMap() },
     private val retainAniyomi: (String) -> String? = { null },
     private val releaseAniyomi: (String) -> Boolean = { false },
+    private val discoveryPreferences: SourcePreferenceStore? = null,
     private val installPlugins: (List<SourceHostPlugin>, beforePublish: () -> Unit) -> Unit,
 ) {
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
@@ -63,6 +66,18 @@ internal class SourceHostManagement(
     fun exchange(request: String): String {
         val input = json.decodeFromString<HostManagementRequest>(request)
         require(input.managementVersion == 1) { "Unsupported management protocol" }
+        if (input.operation == "publicDiscoverySources") {
+            // Local catalogue IPC: only previously scored names are looked up; never return a mirror or run a parser.
+            require(input.sourceIds.size <= 4096)
+            val packages = registry.installed().flatMap { it.sources }.associateBy { it.source.name }
+            val parsers = activePluginOwners()
+            val valid = input.sourceIds.distinct().filter { name ->
+                val descriptor = packages[name]
+                if (descriptor != null) PublicDiscoveryAddress.extension(descriptor, discoveryPreferences)
+                else name in parsers && PublicDiscoveryAddress.parser(name, discoveryPreferences)
+            }
+            return json.encodeToString(HostManagementResult(discoverySourceIds = valid))
+        }
         if (input.operation == "icon") {
             val icon = (registry.icon(input.packageName) ?: pluginIcon(input.packageName))
                 ?.let { java.util.Base64.getEncoder().encodeToString(it) }

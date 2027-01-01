@@ -202,6 +202,10 @@ class UnifiedSourcesActivity : BaseComposeActivity() {
                     onSearchClick = { searchActive = true },
                     onFilterClick = openFilter,
                     onGroupsClick = { showSourceGroups = true },
+                    onSourcePreferencesClick = if (pagerState.currentPage == UNIFIED_SOURCES_TAB_SOURCES &&
+                        org.skepsun.kototoro.sourcescore.SourceScoreFeature.isAvailable) {
+                        { startActivity(org.skepsun.kototoro.core.nav.AppRouter.sourcesSettingsIntent(this@UnifiedSourcesActivity)) }
+                    } else null,
                     onSettingsClick = {
                         startActivity(org.skepsun.kototoro.core.nav.AppRouter.extensionSettingsIntent(this@UnifiedSourcesActivity))
                     },

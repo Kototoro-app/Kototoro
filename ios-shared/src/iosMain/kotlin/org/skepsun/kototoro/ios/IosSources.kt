@@ -784,6 +784,28 @@ class IosSources(
         return IosSourceCatalog(all, extensionError)
     }
 
+    /** A private local IPC lookup (never a request to the scoring service), and only for actual scored candidates. */
+    @Throws(Exception::class)
+    suspend fun discoveryQualities(sources: List<IosSource>): Map<String, IosSourceQuality> {
+        val candidates = scores?.candidates(sources).orEmpty()
+        if (candidates.isEmpty()) return emptyMap()
+        val possible = sources.filter { it.kind == "extension" && it.name in candidates }.map { it.name }
+        val confirmed = mutableSetOf<String>()
+        for (batch in possible.chunked(4096)) {
+            val request = kotlinx.serialization.json.buildJsonObject {
+                put("managementVersion", kotlinx.serialization.json.JsonPrimitive(1))
+                put("operation", kotlinx.serialization.json.JsonPrimitive("publicDiscoverySources"))
+                put("sourceIds", kotlinx.serialization.json.JsonArray(batch.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            }
+            val json = try {
+                Json.parseToJsonElement(manage(request.toString())).jsonObject
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { continue } // Older hosts cannot vouch for the address: leave their rows unlabeled.
+            confirmed += json["discoverySourceIds"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+        }
+        return candidates.filterKeys(confirmed::contains)
+    }
+
     /** True when local import is available in this build. */
     val supportsLocalImport: Boolean get() = local != null
 

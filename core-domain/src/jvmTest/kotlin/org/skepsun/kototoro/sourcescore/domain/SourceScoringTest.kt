@@ -125,6 +125,51 @@ class SourceScoringTest {
         assertEquals(today, board.day)
     }
 
+    @Test
+    fun discoveryRequiresFreshRegionalEvidenceForTheExactEligibleSource() {
+        val entry = CommunitySourceScore(0.90, 0.75, 500.0, 30)
+        fun board(score: CommunitySourceScore = entry, adult: Boolean = false) = SourceScoreBoard(
+            listOf(row(ok = 100).copy(source = "SITE")),
+            snapshot(includeAdult = adult).copy(sources = listOf("SITE", "JSON_SITE", "LOCAL", "MIHON_bad")
+                .associate { SourceScoreKey(it, SourceMedium.MANGA) to score }),
+            now,
+        )
+        fun SourceScoreBoard.read(at: Long = now) = quality("SITE", SourceMedium.MANGA, false, at)
+        val quality = board().read()!!
+        assertTrue(quality.popular && quality.stable)
+        assertEquals(board().rank("SITE", SourceMedium.MANGA, false).rank, quality.recommended)
+        assertEquals(0.90, quality.stability)
+        assertTrue(!board(entry.copy(popularity = 0.749)).read()!!.popular)
+        assertTrue(!board(entry.copy(stability = 0.899)).read()!!.stable)
+        assertNull(board(entry.copy(regionSamples = 29)).read())
+        assertNull(board(entry.copy(regionSamples = 0)).read())
+        assertNull(board().localOnly().read())
+        assertNull(board().read(now - 1))
+        assertEquals(quality, board().read(now + 14 * MILLIS_PER_DAY))
+        assertNull(board().read(now + 14 * MILLIS_PER_DAY + 1))
+        assertNull(board().quality("SITE", SourceMedium.VIDEO, false))
+        assertNull(board().quality("SITE", SourceMedium.MANGA, true))
+        assertEquals(quality, board(adult = true).quality("SITE", SourceMedium.MANGA, true))
+        for (name in listOf("JSON_SITE", "LOCAL", "MIHON_bad", "ABSENT")) {
+            assertNull(board().quality(name, SourceMedium.MANGA, false))
+        }
+    }
+
+    @Test
+    fun discoveryPreservesPinsTiesAndUnknownOrderInEachMode() {
+        val items = listOf("?", "P2", "A", "P1", "B", "C", "!")
+        val data = mapOf("A" to SourceQuality(0.7, 0.9, 0.5), "B" to SourceQuality(0.8, 0.1, 0.95),
+            "C" to SourceQuality(0.8, 0.1, 0.99))
+        val pinned = { name: String -> name.startsWith("P") }
+        fun check(order: SourceQualityOrder, expected: String) {
+            assertEquals("P2P1" + expected + "?!", order.sorted(items, pinned, data::get).joinToString(""))
+            assertEquals("P2P1?ABC!", order.sorted(items, pinned) { null }.joinToString(""))
+        }
+        check(SourceQualityOrder.RECOMMENDED, "BCA")
+        check(SourceQualityOrder.COMMUNITY_POPULARITY, "ABC")
+        check(SourceQualityOrder.STABILITY, "CBA")
+    }
+
     private fun known(rank: Double) = SourceRank(rank, rank, 0.0, 100.0)
 
     @Test

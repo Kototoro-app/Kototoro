@@ -325,12 +325,13 @@ internal fun DesktopSourcePane(controller: DesktopController, state: DesktopAppS
     // narrows the works of whichever source is picked, which is how the Android tablet keeps one scope for both.
     val settings = state.sourceSettings
     // Switching a source off on the extensions page removes it here, as Android's enabled-only source list does.
+    val quality = rememberSourceQuality(controller, state)
     val sources = settings.sorted(state.enabledSources.filter {
         (it.displayName.contains(filter, true) || it.source.locale.contains(filter, true)) &&
             state.exploreFilter.accepts(it) &&
             // Android's SOURCES_AND_BROWSE target: the rail is the only place Windows can hide an adult source.
             !(settings.hidesNsfw(DesktopNsfwTarget.SOURCES) && it.isNsfwSource(state.sourceNsfwOverrides))
-    })
+    }, quality)
     Column(Modifier.width(240.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface,
         RoundedCornerShape(20.dp)).padding(16.dp).testTag("source-pane"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -353,7 +354,7 @@ internal fun DesktopSourcePane(controller: DesktopController, state: DesktopAppS
             items(sources, key = { it.source.name }) { source ->
                 // Android's source list row; the picked source wears the selection container.
                 DesktopSourceRow(controller, source, enabled,
-                    selected = state.selectedSource?.source?.name == source.source.name)
+                    selected = state.selectedSource?.source?.name == source.source.name, quality = quality(source))
             }
             if (sources.isEmpty()) item { Text(desktopText("browse.sourcesEmpty"), fontSize = 12.sp, color = Muted) }
         }

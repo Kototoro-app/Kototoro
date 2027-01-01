@@ -74,6 +74,8 @@ import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.sourcescore.SourceScoreFeature
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
+import org.skepsun.kototoro.sourcescore.domain.SourceQualityOrder
 import org.skepsun.kototoro.sourcescore.SourceScoreRanker
 import org.skepsun.kototoro.sourcescore.SourceScoreWorker
 import org.skepsun.kototoro.space.data.ContentTypeBackfill
@@ -86,6 +88,12 @@ private inline fun traceBrowseSources(message: () -> String) {
         Log.d(BrowseSourcesTraceTag, message())
     }
 }
+
+internal class SourceDiscovery(
+    val order: SourceQualityOrder? = null,
+    val quality: (ContentSource) -> SourceQuality? = { null },
+    val explore: (List<ContentSourceInfo>) -> List<ContentSourceInfo> = { it },
+)
 
 private data class EnabledSourcesSnapshot(
     val sources: List<ContentSourceInfo>,
@@ -391,16 +399,26 @@ class ContentSourcesRepository @Inject constructor(
     suspend fun rankSources(sources: List<ContentSource>): List<ContentSource> =
         sourceScoreRanker.recommendedSources(sources, pinnedSourceNames(), sourceScoreRanker.board())
 
-    /**
-     * What the Explore page does to each list it shows. In the recommended order little-tried sources get their places
-     * there; emits again when the scores change.
-     */
-    fun observeExploration(): Flow<(List<ContentSourceInfo>) -> List<ContentSourceInfo>> =
-        combine(observeSortOrder(), sourceScoreRanker.revision) { order, _ ->
-            { sources ->
-                if (order == SourcesSortOrder.RECOMMENDED) sourceScoreRanker.exploreRecommended(sources) else sources
-            }
+    /** Both discovery screens use the same explicit preference, independently of background search ranking. */
+    internal fun observeDiscovery(): Flow<SourceDiscovery> {
+        if (!SourceScoreFeature.isAvailable) return kotlinx.coroutines.flow.flowOf(SourceDiscovery())
+        return combine(
+            observeSortOrder(),
+            sourceScoreRanker.revision,
+            settings.observeAsFlow(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD) { isSourceScoreDownloadEnabled },
+            settings.observeAsFlow(AppSettings.KEY_SOURCE_NSFW_OVERRIDES) { sourceNsfwOverrides },
+        ) { order, _, download, _ ->
+            SourceDiscovery(
+                order = order.qualityOrder,
+                quality = if (download) sourceScoreRanker.discovery(context) else { _ -> null },
+                // Browsing in Recommended already included deterministic daily exploration, even when
+                // public scores were off. Badges and the two new explicit orders must not replace it.
+                explore = { items ->
+                    if (order == SourcesSortOrder.RECOMMENDED) sourceScoreRanker.exploreRecommended(items) else items
+                },
+            )
         }
+    }
 
     private suspend fun List<ContentSource>.inManualOrder(): List<ContentSource> {
         val pinned = pinnedSourceNames()
@@ -409,7 +427,7 @@ class ContentSourcesRepository @Inject constructor(
 
     /** Scores do not exist in Pure, so an order that came with synced settings means the reader's own there. */
     private fun sortOrder(): SourcesSortOrder = settings.sourcesSortOrder.let {
-        if (it == SourcesSortOrder.RECOMMENDED && !SourceScoreFeature.isAvailable) SourcesSortOrder.MANUAL else it
+        if (it.qualityOrder != null && !SourceScoreFeature.isAvailable) SourcesSortOrder.MANUAL else it
     }
 
     private suspend fun pinnedSourceNames(): Set<String> {
@@ -1134,17 +1152,14 @@ class ContentSourcesRepository @Inject constructor(
         .combine(dao.observeAll()) { sources, positions ->
             when (sortOrder()) {
                 // The scores rank what is not pinned; everything else about the order is still the reader's.
-                SourcesSortOrder.MANUAL, SourcesSortOrder.RECOMMENDED ->
+                SourcesSortOrder.MANUAL, SourcesSortOrder.RECOMMENDED,
+                SourcesSortOrder.COMMUNITY_POPULARITY, SourcesSortOrder.STABILITY ->
                     manualSourceOrder(sources, positions.associate { it.source to it.sortKey }, { it.name }) { it.isPinned }
                 else -> sources
             }
         }
         .combine(sourceScoreRanker.revision) { sources, _ ->
-            if (sortOrder() == SourcesSortOrder.RECOMMENDED) {
-                sourceScoreRanker.recommended(sources)
-            } else {
-                sources
-            }
+            if (sortOrder() == SourcesSortOrder.RECOMMENDED) sourceScoreRanker.recommended(sources) else sources
         }
 
     /**

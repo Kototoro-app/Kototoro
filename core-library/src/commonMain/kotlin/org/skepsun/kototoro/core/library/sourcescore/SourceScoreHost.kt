@@ -176,6 +176,20 @@ class SourceScoreHost(
         return board.rank(ref.name, medium, SourceScoreEligibility.isAdult(ref.name, ref.contentType, marks))
     }
 
+    /** Capture a single consented board, clock and set of overrides for an entire display pass. */
+    fun discovery(): (SourceRef) -> SourceQuality? {
+        val current = state.value
+        val board = current.board?.takeIf { current.settings.download && it.hasCommunity } ?: return { null }
+        val marks = overrides()
+        val now = nowMillis()
+        return { ref ->
+            sourceMediumOf(ref.contentType)?.let { medium ->
+                val adult = SourceScoreEligibility.isAdult(ref.name, ref.contentType, marks)
+                board.quality(ref.name, medium, adult, now)
+            }
+        }
+    }
+
     fun <T> recommended(items: List<T>, source: (T) -> SourceRef): List<T> {
         val board = state.value.board ?: return items
         val marks = overrides()

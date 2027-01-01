@@ -46,6 +46,47 @@ class MihonJarRegistryTest {
     }
 
     @Test
+    fun `discovery IPC checks each address locally and does not leak or execute a source`() {
+        val fixtures = JarFixture(directory)
+        val counter = "fixture.discovery.constructed." + System.nanoTime()
+        val file = fixtures.sourceJar(body = "public Single() { System.setProperty(\"$counter\", " +
+            "String.valueOf(Integer.getInteger(\"$counter\", 0) + 1)); }")
+        val id = fixtures.identity(file)
+        val cache = directory.resolve("catalogs")
+        fixtures.compatibilityLoader().use { loader ->
+            MihonJarRegistry(loader, catalogDirectory = cache).use { it.load(file, id) }
+            MihonJarRegistry(loader, catalogDirectory = cache).use { registry ->
+                val descriptor = registry.load(file, id).sources.single()
+                FileSourcePreferenceStore(directory.resolve("preferences")).use { store ->
+                    val manager = SourceHostManagement(directory, SourceHostConfig(""), registry,
+                        activePluginOwners = { mapOf("PARSER" to "fixture.plugin") }, discoveryPreferences = store,
+                        installPlugins = { _, _ -> error("Reading labels cannot install a plugin") })
+                    val names = listOf(descriptor.source.name, "PARSER", "NOT_INSTALLED")
+                    val request = SourceProtocolJson.encodeToString(HostManagementRequest.serializer(),
+                        HostManagementRequest(1, "publicDiscoverySources", sourceIds = names))
+                    fun eligible(): List<String> {
+                        val response = manager.exchange(request)
+                        assertFalse("private.invalid" in response)
+                        return SourceProtocolJson.decodeFromString<HostManagementResult>(response).discoverySourceIds
+                    }
+                    assertEquals(names.take(2), eligible())
+                    val edit = org.skepsun.kototoro.core.source.SourcePreferenceValue.Text("private.invalid")
+                    fun mirror(namespace: String, key: String) = store.open(namespace).edit(
+                        org.skepsun.kototoro.core.source.SourcePreferenceEdit(changes = mapOf(key to edit)))
+                    mirror("source_${descriptor.sourceId}", "domain_override")
+                    assertEquals(listOf("PARSER"), eligible())
+                    mirror("parser_source:PARSER", "domain")
+                    assertTrue(eligible().isEmpty())
+                    assertFalse(PublicDiscoveryAddress.extension(descriptor.copy(publicCatalog = null), store))
+                    assertFalse(PublicDiscoveryAddress.extension(descriptor.copy(publicCatalog = false), store))
+                    assertEquals(1, Integer.getInteger(counter, 0))
+                }
+            }
+        }
+        System.clearProperty(counter)
+    }
+
+    @Test
     fun `replacement failure retains old sources and publication happens only after persistence`() {
         val fixtures = JarFixture(directory)
         val first = fixtures.sourceJar()

@@ -15,6 +15,19 @@ Kototoro can work with:
 
 After setup, external sources appear in `Browse -> Content Sources` and are used in the same way as built-in sources for browsing, search, favorites, reading, or playback.
 
+## Community quality in Browse and source management
+
+With public score downloads enabled in **Source scores**, Android Standard, iOS and desktop can show **Popular**
+(region-normalized interest ≥ 0.75) and **Stable** (community stability ≥ 0.90). These are observations, not user
+counts or guarantees. Both require at least 30 effective samples in the selected region and a snapshot no older
+than 14 days. A source with no label is *unknown*, not necessarily unreliable.
+
+Choose Recommended, Community popularity or Stability to order source rows explicitly. Existing pins on hosts
+that support them and the reader's saved manual order are not changed. Local library count is a separate sort.
+Only sources the host can associate with their public address are labeled. Older host metadata, unverified
+addresses, local/imported sources and adult sources without opt-in do not qualify. Upload is a separate switch;
+browsing lists does not contact a source or start an upload. Pure does not offer this feature.
+
 ## Important Naming Note
 
 In Simplified Chinese builds, the relevant settings page is labeled `Settings -> Content Sources`.

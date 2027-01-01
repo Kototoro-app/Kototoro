@@ -17,6 +17,7 @@ final class SourcesModel {
             byName = Dictionary(catalog.map { ($0.name, $0.source) }, uniquingKeysWith: { first, _ in first })
             ecosystemKeys = Set(catalog.map(\.ecosystemKey))
             revision += 1
+            refreshDiscovery()
         }
     }
     /// [sources] as Swift values in the same order, bridged once per catalog change: the source list and the source
@@ -32,6 +33,7 @@ final class SourcesModel {
     private(set) var scoreStatisticsRevision = 0
 
     private func scoresChanged() {
+        refreshDiscovery()
         scoreRevision += 1
         revision += 1
         searchSettingsRevision += 1
@@ -39,6 +41,31 @@ final class SourcesModel {
 
     private func scoresStatisticsChanged() {
         scoreStatisticsRevision += 1
+    }
+
+    private var qualities: [String: IosSourceQuality] = [:]
+    @ObservationIgnored private var discoveryTask: Task<Void, Never>?
+
+    /// Recalculate when the catalog, consent, address or board changes, not while scrolling a row.
+    func refreshDiscovery() {
+        discoveryTask?.cancel()
+        qualities = [:] // Drop stale state immediately, including when consent is withdrawn.
+        guard scores?.download == true, let runtime, !sources.isEmpty else { return }
+        let catalog = sources
+        discoveryTask = Task { @MainActor [weak self] in
+            let values = (try? await runtime.discoveryQualities(sources: catalog)) ?? [:]
+            guard !Task.isCancelled else { return }
+            self?.qualities = values
+        }
+    }
+
+    func quality(_ source: IosSource) -> IosSourceQuality? { qualities[source.name] }
+
+    func discoveryOrder<Row>(_ rows: [Row], by sort: SourceSort, source: (Row) -> IosSource) -> [Row] {
+        guard sort.isQuality, let scores, !qualities.isEmpty, rows.count > 1 else { return rows }
+        let values = rows.map(source)
+        let pins = Set(values.filter(isPinned).map(\.name))
+        return scores.discoveryOrder(sources: values, mode: sort.rawValue, pinned: pins, qualities: qualities).map { rows[$0.intValue] }
     }
 
     func recommended(_ list: [IosSource]) -> [IosSource] {
@@ -211,8 +238,8 @@ final class SourcesModel {
 
     /// One Kotlin catalog pass per settings/catalog revision, not per hero or recommendation refresh.
     /// Global availability must not depend on the selected Space or the content-source page's filters.
-    func browseInventory(showAdult: Bool) -> BrowseInventory {
-        let key = "\(revision)|\(showAdult)"
+    func browseInventory(showAdult: Bool, sort: SourceSort = .manual) -> BrowseInventory {
+        let key = "\(revision)|\(showAdult)|\(sort.rawValue)"
         if let inventoryCache, inventoryCache.key == key { return inventoryCache.inventory }
         var inventory = BrowseInventory()
         for source in sources where isEnabled(source) && (showAdult || !source.isAdult) {
@@ -229,7 +256,11 @@ final class SourcesModel {
             if lhs.1 != rhs.1 { return lhs.1 > rhs.1 }
             return lhs.2 != rhs.2 ? lhs.2 < rhs.2 : lhs.3 < rhs.3
         }.map(\.0)
-        inventory.others = scores?.recommended(sources: inventory.others) ?? inventory.others
+        if sort.isQuality {
+            inventory.others = discoveryOrder(inventory.others, by: sort) { $0 }
+        } else {
+            inventory.others = scores?.recommended(sources: inventory.others) ?? inventory.others
+        }
         inventoryCache = (key, inventory)
         return inventory
     }
@@ -254,9 +285,9 @@ final class SourcesModel {
             return (facts: facts, offset: offset, sortKey: setting?.sortKey ?? Int32.max,
                     lastUsed: setting?.lastUsedAt ?? 0, count: setting?.storedContentCount ?? 0)
         }
-        return keyed.sorted { lhs, rhs in
+        let ordered = keyed.sorted { lhs, rhs in
             switch sort {
-            case .manual:
+            case .manual, .recommended, .communityPopularity, .stability:
                 break
             case .title:
                 let comparison = lhs.facts.title.localizedStandardCompare(rhs.facts.title)
@@ -268,6 +299,7 @@ final class SourcesModel {
             }
             return lhs.sortKey != rhs.sortKey ? lhs.sortKey < rhs.sortKey : lhs.offset < rhs.offset
         }.map(\.facts)
+        return discoveryOrder(ordered, by: sort) { $0.source }
     }
 
     /// The unsaved browse order groups ecosystems before preserving each catalog's own positions.
@@ -291,10 +323,11 @@ final class SourcesModel {
     /// Ties retain manual order; sections keep pinned sources first independently of the selected sort.
     func ordered(_ list: [IosSource], by sort: SourceSort) -> [IosSource] {
         guard !list.isEmpty else { return [] }
+        if sort.isQuality { return discoveryOrder(ordered(list), by: sort) { $0 } }
         if sort == .manual { return ordered(list) }
         return list.enumerated().sorted { lhs, rhs in
             switch sort {
-            case .manual:
+            case .manual, .recommended, .communityPopularity, .stability:
                 let left = settings[lhs.element.name]?.sortKey ?? Int32.max
                 let right = settings[rhs.element.name]?.sortKey ?? Int32.max
                 return left != right ? left < right : lhs.offset < rhs.offset
@@ -580,13 +613,21 @@ enum SourceGrouping: String, CaseIterable, Identifiable {
 
 enum SourceSort: String, CaseIterable, Identifiable {
     case manual, title, lastUsed, popularity
+    case recommended = "RECOMMENDED"
+    case communityPopularity = "COMMUNITY_POPULARITY"
+    case stability = "STABILITY"
+
+    var isQuality: Bool { self == .recommended || self == .communityPopularity || self == .stability }
     var id: String { rawValue }
     var title: String {
         switch self {
         case .manual: String(localized: "手动顺序")
         case .title: String(localized: "名称")
         case .lastUsed: String(localized: "最近使用")
-        case .popularity: String(localized: "使用频率")
+        case .popularity: String(localized: "本机书库数量")
+        case .recommended: String(localized: "推荐")
+        case .communityPopularity: String(localized: "社区热度")
+        case .stability: String(localized: "稳定性")
         }
     }
 }
@@ -883,7 +924,8 @@ struct SourceCatalogContent: View {
                                   spacing: Self.tileSpacing) {
                             ForEach(section.sources, id: \.name) { facts in
                                 NavigationLink { SourceBrowseDestination(source: facts.source) } label: {
-                                    SourceTile(runtime: model.runtime, source: facts.source)
+                                    SourceTile(runtime: model.runtime, source: facts.source,
+                                               quality: model.quality(facts.source))
                                 }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("source.\(facts.name)")
@@ -1106,7 +1148,8 @@ struct SourceCatalogContent: View {
 
     private func sourceLink(_ facts: SourceFacts) -> some View {
         NavigationLink { SourceBrowseDestination(source: facts.source) } label: {
-            SourceRow(runtime: model.runtime, facts: facts, pinned: model.isPinned(facts))
+            SourceRow(runtime: model.runtime, facts: facts, pinned: model.isPinned(facts),
+                      quality: model.quality(facts.source))
         }
         .accessibilityIdentifier("source.\(facts.name)")
     }
@@ -1133,12 +1176,14 @@ private struct SourceRow: View {
     let runtime: IosSources?
     let facts: SourceFacts
     let pinned: Bool
+    let quality: IosSourceQuality?
 
     var body: some View {
         HStack(spacing: 12) {
             SourceIcon(runtime: runtime, source: facts.source)
             VStack(alignment: .leading, spacing: 2) {
                 Text(facts.title)
+                SourceQualityBadges(quality: quality)
                 Text(facts.kind == "video" ? String(localized: "影视站点")
                      : facts.kind == "local" ? String(localized: "导入的\(SourcesView.kindName(facts.mediaKind))文件")
                      : [facts.languageTitle, SourcesView.kindName(facts.mediaKind)].joined(separator: " · "))

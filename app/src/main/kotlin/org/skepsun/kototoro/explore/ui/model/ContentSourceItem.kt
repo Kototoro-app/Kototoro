@@ -7,6 +7,7 @@ import org.skepsun.kototoro.parsers.util.longHashCode
 data class ContentSourceItem(
     val source: ContentSourceInfo,
     val isGrid: Boolean,
+    val quality: org.skepsun.kototoro.sourcescore.domain.SourceQuality? = null,
 ) : ListModel {
 
     val id: Long = source.name.longHashCode()

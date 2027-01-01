@@ -1,6 +1,8 @@
 package org.skepsun.kototoro.desktop.app
 
 import org.skepsun.kototoro.core.ui.chips.CompactChoicePill
+import org.skepsun.kototoro.core.ui.source.SourceQualityBadges
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.extensions.ExtensionManagementTab
@@ -393,6 +395,8 @@ private fun InstalledExtensions(
     onOpenRepositories: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val quality = rememberSourceQuality(controller, state)
+    val byName = remember(state.sources) { state.sources.associateBy { it.source.name } }
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
     // Android's UnifiedPackageList keeps its expanded packages in the screen's own state; the same here, keyed by id.
     var expanded by remember { mutableStateOf(emptySet<String>()) }
@@ -509,12 +513,16 @@ private fun InstalledExtensions(
                         ) { Text(desktopText("extensions.uninstall")) }
                     }
                     if (entry.id in expanded) {
-                        entry.sourceNames.forEach { name ->
-                            val listing = state.sources.firstOrNull { it.source.name == name }
+                        val names = state.sourceSettings.discoveryOrder(entry.sourceNames.toList(), { it }) {
+                            byName[it]?.let(quality)
+                        }
+                        names.forEach { name ->
+                            val listing = byName[name]
                             SettingsRowDivider()
                             // Android's source row: the label opens that source's settings, the switch only enables it.
                             SettingsSplitSwitchRow(
                                 title = listing?.displayName ?: name,
+                                badge = { SourceQualityBadges(listing?.let(quality)) },
                                 summary = listing?.let {
                                     listOf(
                                         DesktopSourceLabels.contentType(it.source.contentType),
@@ -578,6 +586,7 @@ internal fun ManagedSourceSwitchRow(
     switchTag: String,
     indented: Boolean = true,
     jsonSourceId: String? = null,
+    quality: SourceQuality? = null,
     onRemoveJson: (String) -> Unit = {},
 ) {
     Row(
@@ -595,6 +604,7 @@ internal fun ManagedSourceSwitchRow(
                 modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
                 testTag = testTag,
                 switchTag = switchTag,
+                badge = { SourceQualityBadges(quality) },
             )
         }
         if (jsonSourceId != null) {
@@ -648,8 +658,10 @@ private fun ManagedSources(
     var facets by remember { mutableStateOf(DesktopSourceFacets()) }
     val facetOptions = remember(state.sources) { sourceFacetOptions(state.sources) }
     val activeFacets = remember(facets, facetOptions) { facets.retainedIn(facetOptions) }
-    val entries = remember(state.sources, state.disabledSources, query, filter, activeFacets) {
-        filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources, activeFacets)
+    val quality = rememberSourceQuality(controller, state)
+    val entries = remember(state.sources, state.disabledSources, query, filter, activeFacets, state.sourceSettings, quality) {
+        val matches = filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources, activeFacets)
+        state.sourceSettings.discoveryOrder(matches, { it.source.name }, quality)
     }
     // Android's package grouping: an installed package that ships several sources is one collapsible header. The
     // package a source belongs to comes from the installed package list, which declares the sources it provides.
@@ -866,11 +878,13 @@ private fun ManagedSources(
                                         ) { selected = toggleSourceSelection(selected, name) }
                                         .testTag("source-selected:$name"),
                                 ) {
+                                    SourceQualityBadges(quality(listing))
                                     Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
                                 }
                             } else {
                                 ManagedSourceSwitchRow(
                                     title = listing.displayName,
+                                    quality = quality(listing),
                                     summary = summary,
                                     checked = name !in state.disabledSources,
                                     enabled = enabled && name !in state.lockedSources,

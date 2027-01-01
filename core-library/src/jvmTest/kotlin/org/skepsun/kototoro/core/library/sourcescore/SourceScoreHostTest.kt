@@ -38,7 +38,7 @@ class SourceScoreHostTest {
         assertEquals("CN", request.url.parameters["region"])
         respond("""{"schema":1,"algo":1,"region":"CN","generated_at":${System.currentTimeMillis() / 1000},
             "window_days":30,"priors":{"manga":{"st":0.6}},"sources":[
-            {"id":"A2","m":"manga","st":0.95,"pop":0.5,"n":100,"nr":10,"ch":0.0,"ops":[null,0.9,null,null]},
+            {"id":"A2","m":"manga","st":0.95,"pop":0.5,"n":100,"nr":30,"ch":0.0,"ops":[null,0.9,null,null]},
             {"id":"B2","m":"manga","st":0.1,"pop":0.5,"n":100,"nr":10,"ch":0.0,"ops":[null,0.1,null,null]}]}""")
     }
     private val client = HttpClient(engine)
@@ -60,10 +60,16 @@ class SourceScoreHostTest {
         assertTrue(host.configure(true, false, "CN"))
         host.refresh()
         assertEquals(sources.reversed(), host.recommended(sources) { it })
+        val quality = host.discovery()
+        assertTrue(quality(sources.last())!!.stable)
+        assertNull(quality(sources.first()))
+        assertNull(quality(SourceRef("A2", "zh", "HENTAI_MANGA")))
+        assertNull(quality(SourceRef("A2", "zh", "NOVEL")))
         assertEquals(1, engine.requestHistory.size)
         assertFalse(host.state.value.settings.upload)
         assertNull(secret)
         assertTrue(host.configure(false, false, "CN"))
+        assertNull(host.discovery()(sources.last()))
         host.refresh()
         assertEquals(0, db.getSourceScoreDao().count())
         assertEquals(sources, host.recommended(sources) { it })

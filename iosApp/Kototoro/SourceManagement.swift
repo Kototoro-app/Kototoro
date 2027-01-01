@@ -413,6 +413,27 @@ struct FilterEmptyState<Actions: View>: View {
     }
 }
 
+struct SourceQualityBadges: View {
+    let quality: IosSourceQuality?
+
+    var body: some View {
+        if let quality, quality.popular || quality.stable {
+            HStack(spacing: 3) {
+                if quality.popular { badge("热门") }
+                if quality.stable { badge("稳定") }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+    }
+
+    private func badge(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.caption2.weight(.medium)).foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 3)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
 /// One source with its on/off switch, used by the management tab and extension details.
 struct SourceToggleRow: View {
     var provider: String? = nil
@@ -435,6 +456,7 @@ struct SourceToggleRow: View {
                 // A cut name or detail is still read in full by VoiceOver, which reads the label's text.
                 VStack(alignment: .leading, spacing: 1) {
                     Text(source.title).font(.subheadline).lineLimit(2)
+                    SourceQualityBadges(quality: sources.quality(source))
                     Text(details).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             } else {
@@ -442,6 +464,7 @@ struct SourceToggleRow: View {
                     SourceIcon(runtime: sources.runtime, source: source, size: 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(source.title).lineLimit(1)
+                        SourceQualityBadges(quality: sources.quality(source))
                         if let provider {
                             Text(provider).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
@@ -452,7 +475,10 @@ struct SourceToggleRow: View {
         }
         Group {
             if switchOnly {
-                toggle.labelsHidden().frame(minHeight: 44)
+                VStack(spacing: 2) {
+                    toggle.labelsHidden().frame(minHeight: 44)
+                    SourceQualityBadges(quality: sources.quality(source))
+                }
             } else if compact {
                 // A compact cell shares its list row: it fills its own column, keeps a full touch height, and lifts
                 // alone for its menu.
@@ -557,6 +583,7 @@ struct SourceGroupHeader: View {
 struct SourceTile: View {
     let runtime: IosSources?
     let source: IosSource
+    let quality: IosSourceQuality?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The tile's height from the fonts it lays out, so every tile and the grids sized from it agree without any
@@ -589,11 +616,16 @@ struct SourceTile: View {
                 .lineLimit(1)
                 .multilineTextAlignment(.center)
 
-            Text(verbatim: note ?? " ")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .accessibilityHidden(note == nil)
+            if let quality, quality.popular || quality.stable {
+                SourceQualityBadges(quality: quality)
+                    .accessibilityHint(Text(verbatim: note ?? ""))
+            } else {
+                Text(verbatim: note ?? " ")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityHidden(note == nil)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8).padding(.horizontal, 4)

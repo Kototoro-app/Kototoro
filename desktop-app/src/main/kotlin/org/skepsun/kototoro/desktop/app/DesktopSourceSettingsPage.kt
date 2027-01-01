@@ -148,6 +148,9 @@ private val DesktopSourceSort.title: String
         DesktopSourceSort.TITLE -> desktopText("sources.sort.title")
         DesktopSourceSort.LANGUAGE -> desktopText("sources.sort.language")
         DesktopSourceSort.CUSTOM -> desktopText("sources.sort.custom")
+        DesktopSourceSort.RECOMMENDED -> AndroidStrings["source_sort_recommended"]
+        DesktopSourceSort.COMMUNITY_POPULARITY -> AndroidStrings["source_sort_community_popularity"]
+        DesktopSourceSort.STABILITY -> AndroidStrings["source_sort_stability"]
     }
 
 private val DesktopNsfwTarget.title: String

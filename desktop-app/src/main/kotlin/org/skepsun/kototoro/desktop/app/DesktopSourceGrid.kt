@@ -27,7 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.skepsun.kototoro.core.extensions.SourceEmptyHintKind
 import org.skepsun.kototoro.core.extensions.sourceEmptyHintKind
+import org.skepsun.kototoro.core.source.SourceEcosystem
 import org.skepsun.kototoro.core.source.SourceListing
+import org.skepsun.kototoro.source.host.PublicDiscoveryAddress
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.source.TabletSourceTile
@@ -35,6 +38,36 @@ import org.skepsun.kototoro.core.ui.source.SourceListRow
 import org.skepsun.kototoro.desktop.runtime.DesktopNsfwTarget
 import org.skepsun.kototoro.desktop.runtime.isNsfwSource
 import org.skepsun.kototoro.explore.ui.compose.sourceQuickAccessMetrics
+
+@Composable
+internal fun rememberSourceQuality(controller: DesktopController, state: DesktopAppState): (SourceListing) -> SourceQuality? {
+    val host = controller.session.scores.host
+    val status by host.state.collectAsState()
+    // Withdraw immediately; reading the private address preferences of scored rows belongs off the UI thread.
+    if (!status.settings.download) return remember { { _: SourceListing -> null } }
+    val eligible by key(status, state.sources, state.sourceNsfwOverrides) {
+        produceState<Map<String, SourceQuality>>(emptyMap()) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val read = host.discovery()
+                val descriptors = controller.session.registry.installed().flatMap { it.sources }.associateBy { it.source.name }
+                val store = controller.session.storage.preferences
+                state.sources.mapNotNull { row ->
+                    val name = row.source.name
+                    val quality = read(row.source) ?: return@mapNotNull null
+                    val supported = when (row.ecosystem) {
+                        SourceEcosystem.MIHON, SourceEcosystem.ANIYOMI, SourceEcosystem.TSUNDOKU ->
+                            descriptors[name]?.let { PublicDiscoveryAddress.extension(it, store) } == true
+                        SourceEcosystem.KOTATSU, SourceEcosystem.KOTOTORO, SourceEcosystem.UMA ->
+                            PublicDiscoveryAddress.parser(name, store)
+                        else -> false
+                    }
+                    if (supported) name to quality else null
+                }.toMap()
+            }
+        }
+    }
+    return remember(eligible) { { row -> eligible[row.source.name] } }
+}
 
 /**
  * The same source tile as Android quick access, with desktop source selection and icon fallback. Android's source
@@ -45,8 +78,8 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
     var query by rememberSaveable { mutableStateOf("") }
     val settings = state.sourceSettings
     val scores = controller.session.scores.host
-    val board = scores.state.collectAsState().value.board
-    val sources = remember(board, state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
+    val quality = rememberSourceQuality(controller, state)
+    val sources = remember(quality, state.enabledSources, query, state.exploreFilter, settings, state.sourceNsfwOverrides) {
         val matches = state.enabledSources.filter {
             (it.displayName.contains(query, true) || it.source.locale.contains(query, true)) &&
                 state.exploreFilter.accepts(it) &&
@@ -54,7 +87,7 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
         }
         if (settings.sort == org.skepsun.kototoro.desktop.runtime.DesktopSourceSort.DEFAULT) {
             scores.recommended(matches) { it.source }
-        } else settings.sorted(matches)
+        } else settings.sorted(matches, quality)
     }
     val groups = remember(sources, settings) { settings.groups(sources) }
     val metrics = sourceQuickAccessMetrics(1.15f)
@@ -109,6 +142,7 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
                             modifier = Modifier.testTag("source:${source.source.name}"), enabled = enabled,
                             cardBackground = Color.Transparent,
                             supportingText = source.desktopSupportingText(),
+                            quality = quality(source),
                             iconPlate = !showsArtwork,
                             icon = { iconModifier ->
                                 DesktopSourceIcon(controller, source, iconModifier, 48.sp) { showsArtwork = it }
@@ -123,7 +157,7 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
                 groups.forEach { (language, entries) ->
                     if (language.isNotEmpty()) item(key = "header:$language") { SourceGroupHeader(language) }
                     items(entries, key = { it.source.name }) { source ->
-                        DesktopSourceRow(controller, source, enabled, selected = false)
+                        DesktopSourceRow(controller, source, enabled, selected = false, quality = quality(source))
                     }
                 }
             }
@@ -174,11 +208,12 @@ private fun SourceGridEmptyState(
 /** Android's source list row (`KototoroSourceCard`), used by the list mode here and by the browse rail. */
 @Composable
 internal fun DesktopSourceRow(controller: DesktopController, source: SourceListing, enabled: Boolean, selected: Boolean,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, quality: SourceQuality? = null) {
     var showsArtwork by remember(source.source.name) { mutableStateOf(false) }
     SourceListRow(
         title = source.displayName,
         summary = source.desktopSupportingText(),
+        quality = quality,
         iconPlate = !showsArtwork,
         icon = { iconModifier ->
             DesktopSourceIcon(controller, source, iconModifier, 18.sp) { showsArtwork = it }

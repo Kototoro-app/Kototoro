@@ -741,6 +741,7 @@ class UnifiedSourceCatalogRepository @Inject constructor(
             packageName = packageRef?.second,
             isEnabled = jsonSummary?.enabled ?: (settings.isAllSourcesEnabled || sourceEntity?.isEnabled == true),
             isPinned = jsonSummary?.isPinned ?: (sourceEntity?.isPinned == true),
+            manualPosition = sourceEntity?.sortKey ?: Int.MAX_VALUE,
             isAvailable = true,
             isInstalled = kind != UnifiedSourceKind.NATIVE,
             isNsfw = nsfw,

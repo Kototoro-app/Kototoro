@@ -272,6 +272,7 @@ private fun SourceChip(
         val shape = RoundedCornerShape(if (expressive) 20.dp else 14.dp)
         TabletSourceTile(
             title = entry.title,
+            quality = entry.source.quality,
             cardHeight = tileMetrics.cardHeight,
             iconContainerSize = tileMetrics.iconContainerSize,
             iconSize = tileMetrics.iconSize,
@@ -328,14 +329,17 @@ private fun SourceChip(
             ) {
                 SourceIcon(if (showsArtwork) Modifier.fillMaxSize() else Modifier.size(16.dp))
             }
-            Text(
-                text = entry.title,
-                style = titleStyle,
-                color = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).clearAndSetSemantics { },
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = entry.title,
+                    style = titleStyle,
+                    color = if (isSelected) colors.onSecondaryContainer else colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+                org.skepsun.kototoro.core.ui.source.SourceQualityBadges(entry.source.quality)
+            }
             if (entry.emptyMarker == EmptySourceMarker.LABEL) EmptyBadge()
             if (entry.showPin) {
                 Icon(
