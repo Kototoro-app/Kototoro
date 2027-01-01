@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.ui.compose
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -353,7 +354,19 @@ private fun ComposeTelephotoSubsamplingImage(
     ) {
         reviewPlacement(display, pageKey, uri, fullSize, imageRegion(fullSize, cropBounds, split), zoomableState)
     } else Modifier
-    Box(modifier = modifier.onSizeChanged { viewportSize = it }.then(placement)) {
+    val bubble = Modifier.bubbleLookupSurface { area ->
+        val tx = zoomableState.contentTransformation
+        if (isEnhanced || pageKey == null || fullSize == null || !isPageVisible ||
+            !imageState.isImageDisplayedInFullQuality || !tx.isSpecified) return@bubbleLookupSurface null
+        val bounds = Rect(
+            tx.offset.x, tx.offset.y, tx.offset.x + tx.contentSize.width * tx.scale.scaleX,
+            tx.offset.y + tx.contentSize.height * tx.scale.scaleY,
+        )
+        if (!bounds.contains(area.center)) return@bubbleLookupSurface null
+        visiblePageFraction(area, bounds, imageRegion(fullSize, cropBounds, split), fullSize)
+            ?.let { BubblePage(pageKey, uri, it) }
+    }
+    Box(modifier = modifier.onSizeChanged { viewportSize = it }.then(placement).then(bubble)) {
         if (!imageState.isImageDisplayedInFullQuality) {
             placeholder?.invoke()
         }

@@ -248,6 +248,7 @@ internal class ComposeReaderController(
                 ),
             ) {
                 ComposeReaderScreenRoot(
+                    activePageKey = currentPageKey,
                     viewModel = viewModel,
                     imageLoader = imagePipeline.imageLoader,
                     imagePipeline = imagePipeline,

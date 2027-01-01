@@ -490,6 +490,10 @@ class ReaderActivity :
                         composeReaderController.updateOptions { copy(doublePageFoldable = enabled) }
                         onDoubleModeChanged(settings.isReaderDoubleOnLandscape)
                     },
+                    onBubbleDictionaryChanged = { enabled ->
+                        settings.isReaderBubbleDictionaryEnabled = enabled
+                        composeReaderController.updateOptions { copy(bubbleDictionary = enabled) }
+                    },
                     onSmartZoomChanged = { enabled ->
                         settings.isReaderSmartZoomEnabled = enabled
                         composeReaderController.updateOptions { copy(smartZoom = enabled) }
@@ -1446,6 +1450,7 @@ class ReaderActivity :
                 doublePage = settings.isReaderDoubleOnLandscape,
                 doublePageFoldable = settings.isReaderDoubleOnFoldable,
                 smartZoom = settings.isReaderSmartZoomEnabled,
+                bubbleDictionary = settings.isReaderBubbleDictionaryEnabled.takeIf { !EditionProfile.isPure },
                 doublePageCover = settings.isReaderDoubleCoverPage,
                 splitPages = settings.isReaderSplitPagesEnabled,
                 fullscreen = settings.isReaderFullscreenEnabled,

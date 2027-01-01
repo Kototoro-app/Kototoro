@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.ui.compose
 
 import android.graphics.Bitmap
 import android.view.ViewConfiguration
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
@@ -1089,7 +1090,17 @@ fun ComposeSceneHorizontalReader(
                     },
                     onOverScroll = handleOverScroll,
                     onReleaseOverScroll = handleReleaseOverScroll,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().bubbleLookupSurface { area ->
+                        val frame = activeScene.resolve(ReaderViewport(FloatRect.fromLtwh(scrollState.offset, 0f, viewportWidthPx, activeScene.availableHeight.toFloat())))
+                        val dx = -scrollState.offset
+                        val dy = ((viewportHeightPx - activeScene.availableHeight) / 2f).coerceAtLeast(0f)
+                        frame.visibleNodes.mapNotNull { node ->
+                            val b = node.sceneBounds
+                            sceneBubblePage(area, Rect(b.left + dx, b.top + dy,
+                                b.right + dx, b.bottom + dy), pageMap[node.pageId.value], retainedAssets[node.pageId],
+                                isCropEnabled, imagePipeline)
+                        }.singleOrNull()
+                    },
                 ) {
                     Box(
                         modifier = Modifier

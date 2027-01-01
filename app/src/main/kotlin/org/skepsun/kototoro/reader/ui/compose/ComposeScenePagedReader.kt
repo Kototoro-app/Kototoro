@@ -1192,6 +1192,20 @@ fun ComposeScenePagedReader(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .bubbleLookupSurface { area ->
+                if (scene == null || primaryExtent <= 0f) return@bubbleLookupSurface null
+                val index = (scrollState.offset / primaryExtent).roundToInt()
+                if (kotlin.math.abs(scrollState.offset - index * primaryExtent) > 0.5f) return@bubbleLookupSurface null
+                val slot = scene.allSlots.getOrNull(index) ?: return@bubbleLookupSurface null
+                val (scale, dx, dy) = resolveSlotTransform(index)
+                fun x(value: Float) = viewportWidthPx / 2 + (value - viewportWidthPx / 2) * scale + dx
+                fun y(value: Float) = viewportHeightPx / 2 + (value - viewportHeightPx / 2) * scale + dy
+                slot.placements.mapNotNull { placement ->
+                    val b = placement.boundsInSlot
+                    sceneBubblePage(area, Rect(x(b.left), y(b.top), x(b.right), y(b.bottom)),
+                        pageMap[placement.pageId.value], retainedAssets[placement.pageId], isCropEnabled, imagePipeline)
+                }.singleOrNull()
+            }
             .tileDrawBridge(adapter.tileStore)
             .animatedDrawBridge(animatedBridge)
             .trackComposeReaderPageCurl(pageCurlState, pageAnimation == ReaderAnimation.SIMULATION)
