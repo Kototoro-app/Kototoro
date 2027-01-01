@@ -405,6 +405,18 @@ private fun ReaderPageDestinationContent(
             )
         }
 
+        if (state.smartZoom && state.bubbleDictionary != null) {
+            item {
+                ReaderOptionSwitchRow(
+                    label = org.skepsun.kototoro.core.ui.text.uiString("reader_bubble_dictionary"),
+                    subtitle = org.skepsun.kototoro.core.ui.text.uiString("reader_bubble_dictionary_hint"),
+                    checked = state.bubbleDictionary,
+                    onCheckedChange = callbacks.onBubbleDictionaryChanged,
+                    modifier = Modifier.testTag("reader-bubble-dictionary"),
+                )
+            }
+        }
+
         if (pageInfoContent != null) {
             item {
                 pageInfoContent()

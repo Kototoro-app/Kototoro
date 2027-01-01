@@ -56,13 +56,15 @@ fun Modifier.readerTapGestures(
     onSecondaryTap: ((TapGridArea, Offset, IntSize) -> Unit)? = null,
     smartZoom: Boolean = false,
     smartZoomModel: SmartZoomModel? = null,
+    onSmartZoomLookup: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    lookupPinned: Boolean = false,
 ): Modifier {
     if (!smartZoom) {
         return tapInput(onInteraction, onTap, onLongTap, doubleTapSlop, onSecondaryTap, null)
     }
     return composed {
         val lens = remember { SmartZoomLens() }
-        smartZoomLens(lens, smartZoomModel).tapInput(onInteraction, onTap, onLongTap, doubleTapSlop, onSecondaryTap, lens)
+        smartZoomLens(lens, smartZoomModel, onSmartZoomLookup, lookupPinned).tapInput(onInteraction, onTap, onLongTap, doubleTapSlop, onSecondaryTap, lens)
     }
 }
 
@@ -116,7 +118,7 @@ private fun Modifier.tapInput(
                     val hasMultiplePointers = event.changes.count { it.pressed } > 1
                     if (lens?.pressed == true) {
                         if (hasMultiplePointers || !change.pressed) {
-                            lens.release()
+                            lens.release(change.position.takeIf { !hasMultiplePointers && !change.isConsumed && change.changedToUpIgnoreConsumed() })
                         } else {
                             lens.move(change.position)
                         }

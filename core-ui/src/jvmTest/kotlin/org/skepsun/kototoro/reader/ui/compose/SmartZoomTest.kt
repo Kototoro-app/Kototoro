@@ -11,6 +11,36 @@ import org.junit.jupiter.api.Test
 
 class SmartZoomTest {
     @Test
+    fun `lookup commits only an explicit lift while pressed and uses its final position`() {
+        val lens = SmartZoomLens()
+        val lifted = mutableListOf<Offset>()
+        lens.onLift = { lifted.add(it) }
+        val start = Offset(100f, 100f)
+        val end = Offset(400f, 300f)
+        lens.move(start)
+        lens.release() // cancellation, pinch or gesture disposal
+        assertTrue(lifted.isEmpty())
+        lens.move(start)
+        lens.move(end)
+        lens.release(end)
+        lens.release(end)
+        assertEquals(listOf(end), lifted)
+        assertFalse(lens.pressed)
+    }
+
+    @Test
+    fun `lookup uses the balloon under release or just the bounded manual source area`() {
+        val first = Rect(10f, 10f, 110f, 110f)
+        val second = Rect(240f, 240f, 370f, 330f)
+        val targets = smartZoomTargets(listOf(SmartZoomBox(first,true,.95f),SmartZoomBox(second,true,.95f)), 2f)
+        val viewport = IntSize(720, 1200)
+        assertEquals(second, bubbleLookupRegion(targets, second.center, viewport, 1f))
+        val free = bubbleLookupRegion(emptyList(), Offset(710f, 1190f), viewport, 1f)
+        assertTrue(free.width < viewport.width / 2 && free.height < viewport.height / 2)
+        assertTrue(free.right <= viewport.width && free.bottom <= viewport.height)
+    }
+
+    @Test
     fun `lettering wins over its balloon and the balloon margin leads to it`() {
         fun box(left: Int, top: Int, right: Int, bottom: Int, isBalloon: Boolean = false) =
             SmartZoomBox(Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()), isBalloon, .9f)

@@ -60,14 +60,18 @@ internal class ReaderInspectRegionSession private constructor(
     private var closed = false
     private var decoding = false
 
-    suspend fun decodeNativeRegion(region: InspectSourceRegion): ImageBitmap? = decodeMutex.withLock {
+    suspend fun decodeNativeRegion(region: InspectSourceRegion): ImageBitmap? =
+        decodeRegion(IntRect(region.leftPx, region.topPx, region.rightPx, region.bottomPx))
+
+    /** Local-only decode in oriented source pixels. Inspect stays 1:1; OCR may bound the output. */
+    suspend fun decodeRegion(region: IntRect, maxDimension: Int? = null): ImageBitmap? = decodeMutex.withLock {
         currentCoroutineContext().ensureActive()
         synchronized(stateLock) {
             if (closed || decoder.isRecycled) return@withLock null
             decoding = true
         }
         try {
-            withContext(Dispatchers.IO) { decodeBlocking(region) }
+            withContext(Dispatchers.IO) { decodeBlocking(region, maxDimension) }
         } finally {
             synchronized(stateLock) {
                 decoding = false
@@ -76,27 +80,25 @@ internal class ReaderInspectRegionSession private constructor(
         }
     }
 
-    private fun decodeBlocking(region: InspectSourceRegion): ImageBitmap? {
+    private fun decodeBlocking(region: IntRect, maxDimension: Int?): ImageBitmap? {
+        require(maxDimension == null || maxDimension in 1..MAX_REGION_DIMENSION_PX)
         val encodedRect = mapOrientedRectToEncoded(
-            left = region.leftPx,
-            top = region.topPx,
-            right = region.rightPx,
-            bottom = region.bottomPx,
-            encodedWidth = decoder.width,
-            encodedHeight = decoder.height,
-            exifOrientation = exifOrientation,
+            left = region.left, top = region.top, right = region.right, bottom = region.bottom,
+            encodedWidth = decoder.width, encodedHeight = decoder.height, exifOrientation = exifOrientation,
         ) ?: return null
-        val reqW = encodedRect.width
-        val reqH = encodedRect.height
-        if (reqW <= 0 || reqH <= 0 ||
-            reqW > MAX_REGION_DIMENSION_PX ||
-            reqH > MAX_REGION_DIMENSION_PX ||
-            reqW.toLong() * reqH.toLong() > MAX_REGION_PIXELS
-        ) {
-            return null
+        val width = encodedRect.width
+        val height = encodedRect.height
+        if (width <= 0 || height <= 0) return null
+        var sample = 1
+        if (maxDimension != null) {
+            while (maxOf(width, height).toLong() > maxDimension.toLong() * sample) sample *= 2
         }
+        val outputWidth = (width.toLong() + sample - 1) / sample
+        val outputHeight = (height.toLong() + sample - 1) / sample
+        if (outputWidth > MAX_REGION_DIMENSION_PX || outputHeight > MAX_REGION_DIMENSION_PX ||
+            outputWidth * outputHeight > MAX_REGION_PIXELS) return null
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = 1
+            inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val decodeRect = Rect(encodedRect.left, encodedRect.top, encodedRect.right, encodedRect.bottom)

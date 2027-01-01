@@ -5328,4 +5328,13 @@
     <string name="offline_dictionary_none">No offline dictionaries enabled</string>
     <string name="offline_dictionary_no_match">No exact match in your enabled dictionaries</string>
     <string name="offline_dictionary_search_online">Search online</string>
+    <string name="reader_bubble_dictionary">Offline bubble lookup</string>
+    <string name="reader_bubble_dictionary_hint">After magnifying, lift your finger to recognize text from the page.</string>
+    <string name="bubble_lookup_select">Select a word or phrase, or edit the recognized text.</string>
+    <string name="bubble_lookup_empty">No text recognized. Try another area.</string>
+    <string name="bubble_lookup_unavailable">Original page region unavailable in this view.</string>
+    <string name="bubble_lookup_failed">Local text recognition unavailable.</string>
+    <string name="bubble_lookup_action">Look up</string>
+    <string name="bubble_lookup_script">OCR script</string>
+    <string name="bubble_lookup_latin">Latin</string>
 </resources>

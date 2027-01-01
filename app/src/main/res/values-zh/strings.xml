@@ -4802,4 +4802,13 @@
     <string name="offline_dictionary_none">尚未启用离线词典</string>
     <string name="offline_dictionary_no_match">已启用的词典中没有完全匹配的词条</string>
     <string name="offline_dictionary_search_online">在线查词</string>
+    <string name="reader_bubble_dictionary">气泡离线查词</string>
+    <string name="reader_bubble_dictionary_hint">长按放大后松手，即可识别该区域的原图文字。</string>
+    <string name="bubble_lookup_select">请选择词语或短语，也可以编辑识别结果。</string>
+    <string name="bubble_lookup_empty">未识别到文字，请尝试其他区域。</string>
+    <string name="bubble_lookup_unavailable">当前视图无法定位原图区域。</string>
+    <string name="bubble_lookup_failed">本地文字识别不可用。</string>
+    <string name="bubble_lookup_action">查词</string>
+    <string name="bubble_lookup_script">识别文字</string>
+    <string name="bubble_lookup_latin">拉丁字母</string>
 </resources>

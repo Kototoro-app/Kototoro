@@ -69,7 +69,13 @@ internal class SmartZoomLens {
         pressed = true
     }
 
-    fun release() {
+    var onLift: ((Offset) -> Unit)? = null
+
+    fun release(at: Offset? = null) {
+        if (pressed && at != null) onLift?.let { commit ->
+            point = at
+            commit(at)
+        }
         pressed = false
     }
 }
@@ -109,6 +115,15 @@ internal fun lensFrame(view: Size, finger: Offset, region: Rect?, dp: Float): Le
     return LensFrame(Rect(Offset(x - w / 2, y - h / 2), Size(w, h)), source, zoom)
 }
 
+/** Snapshot the target under the final finger position, not whichever crop completed most recently. */
+internal fun bubbleLookupRegion(targets: List<SmartZoomTarget>, point: Offset, viewport: IntSize, density: Float): Rect {
+    val region = targets.at(point)?.let { it.balloon?.box ?: it.focus }
+    if (region != null) return region
+    val frame = lensFrame(Size(viewport.width.toFloat(), viewport.height.toFloat()), point, null, density)
+    val half = Offset(frame.bounds.width, frame.bounds.height) / (2f * frame.zoom)
+    return Rect(frame.source - half, frame.source + half)
+}
+
 /** Null when the balloon already fills most of the screen; its lettering then goes into the plain lens. */
 internal fun balloonFrame(view: Size, finger: Offset, balloon: Rect, dp: Float): LensFrame? {
     if (balloon.isEmpty) return null
@@ -124,7 +139,12 @@ internal fun balloonFrame(view: Size, finger: Offset, balloon: Rect, dp: Float):
 }
 
 @Composable
-internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?): Modifier {
+internal fun Modifier.smartZoomLens(
+    lens: SmartZoomLens,
+    model: SmartZoomModel?,
+    onLookup: ((Rect) -> Unit)?,
+    lookupPinned: Boolean,
+): Modifier {
     val page = rememberGraphicsLayer()
     val thumbnail = rememberGraphicsLayer()
     val closeUp = rememberGraphicsLayer()
@@ -144,7 +164,18 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?)
             }
         }
     }
-    val pressed = lens.pressed
+    var frozenTargets by remember(lens.session) { mutableStateOf(emptyList<SmartZoomTarget>()) }
+    SideEffect {
+        lens.onLift = onLookup?.let { commit ->
+            { position ->
+                if (viewport.width > 0 && viewport.height > 0) {
+                    frozenTargets = targets
+                    commit(bubbleLookupRegion(frozenTargets, position, viewport, density.density))
+                }
+            }
+        }
+    }
+    val pressed = lens.pressed || lookupPinned
     var searching by remember(lens.session) { mutableStateOf(model != null) }
     LaunchedEffect(lens.session) {
         // A ready model answers within this time, and the balloon can grow without a lens flashing up first.
@@ -177,8 +208,8 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?)
         }
     }
     var ready by remember(lens.session) { mutableStateOf(false) }
-    LaunchedEffect(pressed, lens.session, viewport) {
-        if (!pressed) return@LaunchedEffect
+    LaunchedEffect(lens.pressed, lens.session, viewport) {
+        if (!lens.pressed) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         // The first pressed frame records the page. Idle scrolling needs no extra layer.
         withFrameNanos { }
@@ -189,10 +220,10 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?)
     }
     val finger = lens.point
     val view = Size(viewport.width.toFloat(), viewport.height.toFloat())
-    val candidate = if (pressed) targets.at(finger) else null
+    val candidate = if (pressed) (if (lookupPinned) frozenTargets else targets).at(finger) else null
     var searched by remember(lens.session) { mutableStateOf(false) }
-    LaunchedEffect(lens.session, ready, candidate) {
-        if (!ready || !pressed) return@LaunchedEffect
+    LaunchedEffect(lens.session, ready, candidate, lookupPinned) {
+        if (!ready || !lens.pressed) return@LaunchedEffect
         // Anything but a balloon needs the lens right away.
         if (candidate?.balloon == null) searching = false
         // A spot without lettering is searched only where the hold began: sliding over art must not keep the model busy.

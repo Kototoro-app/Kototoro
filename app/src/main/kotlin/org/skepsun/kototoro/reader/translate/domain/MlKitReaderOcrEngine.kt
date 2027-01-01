@@ -109,9 +109,12 @@ class MlKitReaderOcrEngine @Inject constructor(
         }
     }
 
-    override suspend fun recognize(bitmap: Bitmap, regions: List<TextRegion>): List<OcrTextBlock> {
+    override suspend fun recognize(bitmap: Bitmap, regions: List<TextRegion>): List<OcrTextBlock> =
+        recognize(bitmap, regions, settings.readerTranslationSourceLanguage)
+
+    suspend fun recognize(bitmap: Bitmap, regions: List<TextRegion>, sourceLanguage: String): List<OcrTextBlock> {
         if (regions.isEmpty()) return emptyList()
-        val recognizer = recognizerFor(settings.readerTranslationSourceLanguage)
+        val recognizer = recognizerFor(sourceLanguage)
         return try {
             buildList {
                 for (region in regions) {

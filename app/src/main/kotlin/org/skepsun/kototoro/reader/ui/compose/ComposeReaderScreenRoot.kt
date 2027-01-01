@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.toArgb
@@ -42,6 +43,7 @@ fun ComposeReaderScreenRoot(
     imageLoader: ImageLoader,
     imagePipeline: ComposeReaderImagePipeline,
     requestedPageKey: Long? = null,
+    activePageKey: Long? = null,
     requestedPageSmooth: Boolean = false,
     onPageRequestInterrupted: () -> Unit = {},
     onRegisterPagedPanHandler: ((Int) -> Boolean) -> (() -> Unit) = { {} },
@@ -124,7 +126,15 @@ fun ComposeReaderScreenRoot(
     val restoredState = resolveReaderRestoredState(content.state, viewModel.getCurrentState())
     val initialPosition = resolveReaderInitialPagePosition(content.pages, restoredState)
     val requestedPage = resolvePageKeyPosition(content.pages.map { it.readerKey }, requestedPageKey)
-    val readerModifier = modifier.readerTapGestures(
+    val services = if (readerSettings.smartZoom && readerSettings.bubbleDictionary) rememberBubbleServices() else null
+    val bubble = remember(services, mode, content.state?.chapterId, requestedPageKey, activePageKey, isDoublePage, layoutGeneration) {
+        services?.let { BubbleDisplay() }
+    }
+    if (bubble != null && services != null) BubbleLookupDialog(bubble, services, imagePipeline)
+    val bubbleRoot = if (bubble == null) modifier else modifier.onGloballyPositioned { bubble.root = it }
+    val readerModifier = bubbleRoot.readerTapGestures(
+        onSmartZoomLookup = bubble?.let { it::lift },
+        lookupPinned = bubble?.request != null,
         onInteraction = onReaderInteraction,
         smartZoom = readerSettings.smartZoom,
         smartZoomModel = smartZoomModel,
@@ -147,7 +157,7 @@ fun ComposeReaderScreenRoot(
         }
     }
 
-    CompositionLocalProvider(LocalChapterBreakHandler provides chapterBreakHandler) {
+    CompositionLocalProvider(LocalBubbleDisplay provides bubble, LocalChapterBreakHandler provides chapterBreakHandler) {
     key(layoutMode, isDoublePage, layoutGeneration) {
     if (isDoublePage) {
         // The two renderer switches are per family: which one owns this layout is decided in
