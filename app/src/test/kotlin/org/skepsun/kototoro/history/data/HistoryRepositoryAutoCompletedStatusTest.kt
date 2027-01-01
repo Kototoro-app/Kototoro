@@ -32,8 +32,17 @@ class HistoryRepositoryAutoCompletedStatusTest {
         sourceTrackerEvents = SourceTrackerEventBus,
     )
 
+    init {
+        coEvery { mangaRepository.findContentById(MANGA_ID, withChapters = false) } returns null
+    }
+
     private fun givenStatus(status: ScrobblingStatus?) {
         coEvery { mangaRepository.getReadingStatus(MANGA_ID) } returns status
+    }
+
+    private fun givenPublicationState(publicationState: org.skepsun.kototoro.parsers.model.ContentState) {
+        val content = mockk<org.skepsun.kototoro.parsers.model.Content> { every { state } returns publicationState }
+        coEvery { mangaRepository.findContentById(MANGA_ID, withChapters = false) } returns content
     }
 
     private fun givenSwitch(enabled: Boolean) {
@@ -54,6 +63,26 @@ class HistoryRepositoryAutoCompletedStatusTest {
         coVerify(exactly = initialStatuses.size) {
             mangaRepository.setReadingStatus(MANGA_ID, ScrobblingStatus.COMPLETED)
         }
+    }
+
+    @Test
+    fun `ongoing publication does not get completed by a full history save`() = runTest {
+        givenPublicationState(org.skepsun.kototoro.parsers.model.ContentState.ONGOING)
+        givenSwitch(true)
+        for (initial in ScrobblingStatus.entries + null) {
+            givenStatus(initial)
+            repository.applyAutoCompletedStatus(MANGA_ID, 1f)
+        }
+        coVerify(exactly = 0) { mangaRepository.setReadingStatus(any(), any()) }
+    }
+
+    @Test
+    fun `finished publication still gets completed by a full history save`() = runTest {
+        givenPublicationState(org.skepsun.kototoro.parsers.model.ContentState.FINISHED)
+        givenStatus(ScrobblingStatus.READING)
+        givenSwitch(true)
+        repository.applyAutoCompletedStatus(MANGA_ID, 1f)
+        coVerify(exactly = 1) { mangaRepository.setReadingStatus(MANGA_ID, ScrobblingStatus.COMPLETED) }
     }
 
     @Test

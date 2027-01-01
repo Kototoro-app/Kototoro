@@ -161,6 +161,7 @@ internal fun buildFavouriteCardModel(request: FavouriteCardModelRequest): Conten
             readingStatus = deriveReadingStatus(
                 row.readingStatus.toReadingStatusOrNull(),
                 progress,
+                row.publicationState,
             ),
         )
 
@@ -179,6 +180,7 @@ internal fun buildFavouriteCardModel(request: FavouriteCardModelRequest): Conten
             readingStatus = deriveReadingStatus(
                 row.readingStatus.toReadingStatusOrNull(),
                 progress,
+                row.publicationState,
             ),
         )
 
@@ -203,6 +205,7 @@ internal fun buildFavouriteCardModel(request: FavouriteCardModelRequest): Conten
             readingStatus = deriveReadingStatus(
                 row.readingStatus.toReadingStatusOrNull(),
                 progress,
+                row.publicationState,
             ),
         )
     }

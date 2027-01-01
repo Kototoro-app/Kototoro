@@ -452,7 +452,7 @@ private fun HomeListRailRowItem(
                         progress = item.progress,
                         isFavorite = false,
                         isSaved = false,
-                        readingStatus = deriveReadingStatus(null, item.progress),
+                        readingStatus = deriveReadingStatus(null, item.progress, content.state),
                     )
                 }
                 val renderModel = remember(badgeModel) { badgeModel.toContentCardRenderModel() }
@@ -506,7 +506,7 @@ private fun HomeCoverRowItem(
             progress = item.progress,
             isFavorite = false,
             isSaved = false,
-            readingStatus = deriveReadingStatus(null, item.progress),
+            readingStatus = deriveReadingStatus(null, item.progress, content.state),
         )
     }
     // The grid card registers its shared element with
