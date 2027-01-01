@@ -129,8 +129,8 @@ import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.core.ui.theme.LocalMaterialExpressiveComponentsEnabled
 import org.skepsun.kototoro.core.ui.theme.tokens
 import org.skepsun.kototoro.explore.data.SourcePreset
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
+import org.skepsun.kototoro.search.domain.searchContentKinds
+import org.skepsun.kototoro.search.domain.searchSourceTypes
 import org.skepsun.kototoro.search.domain.SEARCH_CONTENT_KIND_OPTIONS
 import org.skepsun.kototoro.search.domain.SOURCE_TYPE_OPTIONS
 import org.skepsun.kototoro.search.domain.SearchContentKind
@@ -142,7 +142,7 @@ import org.skepsun.kototoro.search.ui.compose.SearchAdvancedValues
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
+internal val SearchFiltersSaver = listSaver<SearchFilters, Any>(
     save = {
         listOf(
             it.sourceTypes.joinToString(",") { type -> type.name },
@@ -155,13 +155,13 @@ private val SearchFiltersSaver = listSaver<SearchFilters, Any>(
     },
     restore = {
         SearchFilters(
-            sourceTypes = sourceTypesFromNames((it[0] as String).split(',')) ?: ALL_SOURCE_TYPES,
-            contentKinds = searchContentKindsFromNames((it[1] as String).split(',')) ?: ALL_SEARCH_CONTENT_KINDS,
+            sourceTypes = sourceTypesFromNames((it[0] as String).split(',')) ?: searchSourceTypes,
+            contentKinds = searchContentKindsFromNames((it[1] as String).split(',')) ?: searchContentKinds,
             pinnedOnly = it[2] as Boolean,
             hideEmpty = it[3] as Boolean,
             languagePresetId = it[4] as Long,
             allTvBoxRepositories = it.getOrNull(5) == true,
-        )
+        ).normalized()
     },
 )
 
@@ -646,12 +646,12 @@ private fun SearchFilterSheetScaffold(
                         .padding(horizontal = 16.dp, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    ContentKindSection(
+                    if (SEARCH_CONTENT_KIND_OPTIONS.size > 1) ContentKindSection(
                         selected = draft.contentKinds,
                         onToggle = { kind ->
                             onDraftChange(
                                 draft.copy(
-                                    contentKinds = draft.contentKinds.toggleOrAll(kind, ALL_SEARCH_CONTENT_KINDS),
+                                    contentKinds = draft.contentKinds.toggleOrAll(kind, searchContentKinds),
                                 ),
                             )
                         },
@@ -670,10 +670,10 @@ private fun SearchFilterSheetScaffold(
                         selected = draft.sourceTypes,
                         onToggle = { type ->
                             onDraftChange(
-                                draft.copy(sourceTypes = draft.sourceTypes.toggleOrAll(type, ALL_SOURCE_TYPES)),
+                                draft.copy(sourceTypes = draft.sourceTypes.toggleOrAll(type, searchSourceTypes)),
                             )
                         },
-                        onSelectAll = { onDraftChange(draft.copy(sourceTypes = ALL_SOURCE_TYPES)) },
+                        onSelectAll = { onDraftChange(draft.copy(sourceTypes = searchSourceTypes)) },
                     )
                     OptionsSection(
                         showTvBoxScope = !temporaryScope && draft.supportsTvBoxScope,
@@ -1265,10 +1265,10 @@ private fun optionRowShape(index: Int, count: Int): Shape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-private fun SearchFilters.countActiveFilters(): Int {
+internal fun SearchFilters.countActiveFilters(): Int {
     var count = 0
-    if (sourceTypes != ALL_SOURCE_TYPES) count++
-    if (contentKinds != ALL_SEARCH_CONTENT_KINDS) count++
+    if (sourceTypes != searchSourceTypes) count++
+    if (contentKinds != searchContentKinds) count++
     if (pinnedOnly) count++
     if (searchesAllTvBoxRepositories) count++
     if (hideEmpty) count++

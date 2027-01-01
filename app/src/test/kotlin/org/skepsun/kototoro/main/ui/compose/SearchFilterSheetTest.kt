@@ -2,8 +2,31 @@ package org.skepsun.kototoro.main.ui.compose
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.jsonsource.SourceType
+import org.skepsun.kototoro.search.domain.SearchContentKind
+import org.skepsun.kototoro.search.domain.SearchFilters
 
 class SearchFilterSheetTest {
+
+    @Test
+    fun `restoring the sheet keeps applicable draft restrictions and counts only effective filters`() {
+        val restored = requireNotNull(
+            SearchFiltersSaver.restore(listOf("NATIVE,JSON_TVBOX", "VIDEO", true, false, 8L, true)),
+        )
+        assertEquals(
+            SearchFilters(
+                sourceTypes = if (EditionProfile.isPure) setOf(SourceType.NATIVE)
+                    else setOf(SourceType.NATIVE, SourceType.JSON_TVBOX),
+                contentKinds = setOf(if (EditionProfile.isPure) SearchContentKind.MANGA else SearchContentKind.VIDEO),
+                pinnedOnly = true,
+                languagePresetId = 8L,
+                allTvBoxRepositories = !EditionProfile.isPure,
+            ),
+            restored,
+        )
+        assertEquals(if (EditionProfile.isPure) 3 else 5, restored.countActiveFilters())
+    }
 
     @Test
     fun `content-hugging sheet dismisses when dragged past positional threshold`() {

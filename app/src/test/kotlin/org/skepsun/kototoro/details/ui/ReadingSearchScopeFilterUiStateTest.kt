@@ -3,8 +3,8 @@ package org.skepsun.kototoro.details.ui
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.jsonsource.SourceType
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
+import org.skepsun.kototoro.search.domain.searchContentKinds
+import org.skepsun.kototoro.search.domain.searchSourceTypes
 import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.SearchFilters
 
@@ -19,8 +19,8 @@ class ReadingSearchScopeFilterUiStateTest {
     fun `a fresh panel restricts nothing and follows the global preset`() {
         val state = ReadingSearchScopeFilterUiState()
 
-        state.sourceTypes shouldBe ALL_SOURCE_TYPES
-        state.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        state.sourceTypes shouldBe searchSourceTypes
+        state.contentKinds shouldBe searchContentKinds
         state.pinnedOnly shouldBe false
         state.hideEmpty shouldBe false
         state.languagePresetId shouldBe null
@@ -57,9 +57,9 @@ class ReadingSearchScopeFilterUiStateTest {
 
     @Test
     fun `toggling every source type off falls back to all instead of an empty scope`() {
-        ALL_SOURCE_TYPES.fold(ReadingSearchScopeFilterUiState()) { state, type ->
+        searchSourceTypes.fold(ReadingSearchScopeFilterUiState()) { state, type ->
             state.withSourceTypeToggled(type)
-        }.sourceTypes shouldBe ALL_SOURCE_TYPES
+        }.sourceTypes shouldBe searchSourceTypes
     }
 
     @Test
@@ -67,16 +67,16 @@ class ReadingSearchScopeFilterUiStateTest {
         val state = ReadingSearchScopeFilterUiState()
             .withSourceTypeToggled(SourceType.MIHON)
 
-        state.sourceTypes shouldBe (ALL_SOURCE_TYPES - SourceType.MIHON)
-        state.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        state.sourceTypes shouldBe (searchSourceTypes - SourceType.MIHON)
+        state.contentKinds shouldBe searchContentKinds
         state.languagePresetId shouldBe null
     }
 
     @Test
     fun `toggling every content kind off falls back to all`() {
-        ALL_SEARCH_CONTENT_KINDS.fold(ReadingSearchScopeFilterUiState()) { state, kind ->
+        searchContentKinds.fold(ReadingSearchScopeFilterUiState()) { state, kind ->
             state.withContentKindToggled(kind)
-        }.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        }.contentKinds shouldBe searchContentKinds
     }
 
     @Test
@@ -95,6 +95,6 @@ class ReadingSearchScopeFilterUiStateTest {
         val state = ReadingSearchScopeFilterUiState().copy(contentKinds = setOf(SearchContentKind.NOVEL))
 
         state.contentKinds shouldBe setOf(SearchContentKind.NOVEL)
-        ReadingSearchScopeFilterUiState().contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        ReadingSearchScopeFilterUiState().contentKinds shouldBe searchContentKinds
     }
 }

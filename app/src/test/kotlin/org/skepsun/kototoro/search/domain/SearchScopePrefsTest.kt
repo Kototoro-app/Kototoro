@@ -2,7 +2,10 @@ package org.skepsun.kototoro.search.domain
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.jsonsource.SourceType
+import org.skepsun.kototoro.main.ui.compose.countActiveFilters
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.core.prefs.AppSettings
 
 class SearchScopePrefsTest {
@@ -11,13 +14,43 @@ class SearchScopePrefsTest {
     private val scope = SearchScopePrefs(prefs)
 
     @Test
+    fun `old mixed preferences keep supported restrictions without changing the browsing preset`() {
+        prefs.edit()
+            .putStringSet(AppSettings.KEY_SEARCH_SCOPE_SOURCE_TYPES, setOf("MIHON", "JSON_TVBOX", "UNKNOWN"))
+            .putStringSet(AppSettings.KEY_SEARCH_SCOPE_CONTENT_KINDS, setOf("VIDEO", "NOVEL"))
+            .putBoolean(AppSettings.KEY_SEARCH_SCOPE_ALL_TVBOX_REPOS, true)
+            .putBoolean(AppSettings.KEY_SEARCH_SCOPE_PINNED_ONLY, true)
+            .putBoolean(AppSettings.KEY_SEARCH_SCOPE_HIDE_EMPTY, true)
+            .putLong(AppSettings.KEY_SEARCH_SCOPE_LANGUAGE_PRESET_ID, 7L)
+            .putLong(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID, 9L)
+            .commit()
+
+        val loaded = scope.load()
+        val expected = SearchFilters(
+            sourceTypes = if (EditionProfile.isPure) setOf(SourceType.MIHON)
+                else setOf(SourceType.MIHON, SourceType.JSON_TVBOX),
+            contentKinds = if (EditionProfile.isPure) setOf(SearchContentKind.MANGA)
+                else setOf(SearchContentKind.VIDEO, SearchContentKind.NOVEL),
+            pinnedOnly = true,
+            hideEmpty = true,
+            languagePresetId = 7L,
+            allTvBoxRepositories = !EditionProfile.isPure,
+        )
+        loaded shouldBe expected
+        loaded.countActiveFilters() shouldBe if (EditionProfile.isPure) 4 else 6
+        scope.save(loaded)
+        scope.load() shouldBe expected
+        prefs.getLong(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID, -1L) shouldBe 9L
+    }
+
+    @Test
     fun `nothing stored means defaults that follow the global preset`() {
         scope.isStored shouldBe false
         scope.loadOrNull() shouldBe null
 
         val filters = scope.load()
-        filters.sourceTypes shouldBe ALL_SOURCE_TYPES
-        filters.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        filters.sourceTypes shouldBe searchSourceTypes
+        filters.contentKinds shouldBe searchContentKinds
         filters.allTvBoxRepositories shouldBe false
         filters.pinnedOnly shouldBe false
         filters.hideEmpty shouldBe false
@@ -37,7 +70,9 @@ class SearchScopePrefsTest {
         scope.save(filters)
 
         scope.isStored shouldBe true
-        scope.load() shouldBe filters
+        scope.load() shouldBe if (EditionProfile.isPure) {
+            filters.copy(contentKinds = setOf(SearchContentKind.MANGA), allTvBoxRepositories = false)
+        } else filters
     }
 
     @Test
@@ -61,8 +96,8 @@ class SearchScopePrefsTest {
         scope.save(SearchFilters(sourceTypes = emptySet(), contentKinds = emptySet()))
 
         val stored = prefs.getStringSet(AppSettings.KEY_SEARCH_SCOPE_SOURCE_TYPES, null).orEmpty()
-        stored shouldBe ALL_SOURCE_TYPES.mapTo(mutableSetOf()) { it.name }
-        scope.load().sourceTypes shouldBe ALL_SOURCE_TYPES
+        stored shouldBe searchSourceTypes.mapTo(mutableSetOf()) { it.name }
+        scope.load().sourceTypes shouldBe searchSourceTypes
     }
 
     @Test
@@ -118,12 +153,47 @@ class SearchScopePrefsTest {
 class SearchFiltersTest {
 
     @Test
+    fun `edition defaults and a stale TvBox only draft have accurate badges`() {
+        val draft = SearchFilters(
+            sourceTypes = setOf(SourceType.JSON_TVBOX),
+            contentKinds = setOf(SearchContentKind.VIDEO),
+            allTvBoxRepositories = true,
+        )
+        SearchFilters().countActiveFilters() shouldBe 0
+        if (EditionProfile.isPure) {
+            SOURCE_TYPE_OPTIONS.map { it.type } shouldBe listOf(SourceType.NATIVE, SourceType.MIHON)
+            SEARCH_CONTENT_KIND_OPTIONS.map { it.kind } shouldBe listOf(SearchContentKind.MANGA)
+            draft.normalized() shouldBe SearchFilters()
+            draft.supportsTvBoxScope shouldBe false
+            draft.normalized().countActiveFilters() shouldBe 0
+        } else {
+            SOURCE_TYPE_OPTIONS.map { it.type }.toSet() shouldBe ALL_SOURCE_TYPES
+            SEARCH_CONTENT_KIND_OPTIONS.map { it.kind }.toSet() shouldBe ALL_SEARCH_CONTENT_KINDS
+            draft.normalized() shouldBe draft
+            draft.searchesAllTvBoxRepositories shouldBe true
+            draft.countActiveFilters() shouldBe 3
+        }
+    }
+
+    @Test
+    fun `Explore retains metadata search and local library keeps priority`() {
+        fun initial(service: ScrobblerService, library: LibrarySearchScope? = null) =
+            resolveInitialSearchOverlayScope(library, true, true, true, service)
+        initial(ScrobblerService.ANILIST) shouldBe SearchOverlayScope.Metadata(ScrobblerService.ANILIST)
+        initial(ScrobblerService.TMDB) shouldBe SearchOverlayScope.Metadata(
+            if (EditionProfile.isPure) ScrobblerService.BANGUMI else ScrobblerService.TMDB,
+        )
+        initial(ScrobblerService.TMDB, LibrarySearchScope.LOCAL) shouldBe
+            SearchOverlayScope.Library(LibrarySearchScope.LOCAL)
+    }
+
+    @Test
     fun `a fresh filter set follows the global preset and means no restriction`() {
         val filters = SearchFilters()
 
         filters.languagePresetId shouldBe SearchFilters.PRESET_FOLLOW_GLOBAL
-        filters.sourceTypes shouldBe ALL_SOURCE_TYPES
-        filters.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        filters.sourceTypes shouldBe searchSourceTypes
+        filters.contentKinds shouldBe searchContentKinds
     }
 
     @Test
@@ -156,8 +226,8 @@ class SearchFiltersTest {
     fun `normalizing fills an empty selection back to all`() {
         val normalized = SearchFilters(sourceTypes = emptySet(), contentKinds = emptySet()).normalized()
 
-        normalized.sourceTypes shouldBe ALL_SOURCE_TYPES
-        normalized.contentKinds shouldBe ALL_SEARCH_CONTENT_KINDS
+        normalized.sourceTypes shouldBe searchSourceTypes
+        normalized.contentKinds shouldBe searchContentKinds
     }
 
     @Test

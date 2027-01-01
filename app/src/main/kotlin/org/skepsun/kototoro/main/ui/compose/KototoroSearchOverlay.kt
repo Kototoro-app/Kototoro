@@ -165,8 +165,9 @@ import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.ui.scrobblerIconTint
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
+import org.skepsun.kototoro.search.domain.effectiveContentKinds
+import org.skepsun.kototoro.search.domain.effectiveSourceTypes
+import org.skepsun.kototoro.search.domain.forSearchEdition
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.LibrarySearchScope
 import org.skepsun.kototoro.search.domain.LocalEntitySuggestion
@@ -188,6 +189,7 @@ import org.skepsun.kototoro.search.ui.compose.UnifiedSearchSurfaceStyle
 import org.skepsun.kototoro.search.ui.compose.metadataEntityFilterLabel
 import org.skepsun.kototoro.search.ui.compose.rememberUnifiedSearchSurfaceStyle
 import org.skepsun.kototoro.search.ui.compose.resolveSearchRequest
+import org.skepsun.kototoro.search.ui.compose.languagePresetSummary
 import org.skepsun.kototoro.search.ui.compose.searchFilterSummaryLabels
 import org.skepsun.kototoro.search.ui.multi.MetadataEntityFilter
 import org.skepsun.kototoro.search.ui.multi.MetadataSearchUiState
@@ -265,7 +267,7 @@ private val SearchOverlayScopeSaver = listSaver<SearchOverlayScope, String>(
                 ?: SearchOverlayScope.Extensions
             "M" -> saved.getOrNull(1)
                 ?.let { runCatching { ScrobblerService.valueOf(it) }.getOrNull() }
-                ?.let(SearchOverlayScope::Metadata)
+                ?.let { SearchOverlayScope.Metadata(it.forSearchEdition()) }
                 ?: SearchOverlayScope.Extensions
             else -> SearchOverlayScope.Extensions
         }
@@ -274,12 +276,12 @@ private val SearchOverlayScopeSaver = listSaver<SearchOverlayScope, String>(
 
 private val SourceTypesSetSaver = listSaver<Set<SourceType>, String>(
     save = { types -> types.map(SourceType::name) },
-    restore = { names -> sourceTypesFromNames(names) ?: ALL_SOURCE_TYPES },
+    restore = { names -> effectiveSourceTypes(sourceTypesFromNames(names).orEmpty()) },
 )
 
 private val ContentKindsSetSaver = listSaver<Set<SearchContentKind>, String>(
     save = { kinds -> kinds.map(SearchContentKind::name) },
-    restore = { names -> searchContentKindsFromNames(names) ?: ALL_SEARCH_CONTENT_KINDS },
+    restore = { names -> effectiveContentKinds(searchContentKindsFromNames(names).orEmpty()) },
 )
 
 @Composable
@@ -473,16 +475,18 @@ fun KototoroSearchOverlay(
     var selectedSourceTypes by rememberSaveable(stateSaver = SourceTypesSetSaver) {
         mutableStateOf(
             storedSearchScope?.sourceTypes?.ifEmpty { null }
-                ?: initialSourceTypes.ifEmpty { ALL_SOURCE_TYPES },
+                ?: effectiveSourceTypes(initialSourceTypes),
         )
     }
     var selectedContentKinds by rememberSaveable(stateSaver = ContentKindsSetSaver) {
         mutableStateOf(
             storedSearchScope?.contentKinds?.ifEmpty { null }
-                ?: initialContentKinds.ifEmpty { ALL_SEARCH_CONTENT_KINDS },
+                ?: effectiveContentKinds(initialContentKinds),
         )
     }
-    var allTvBoxRepositories by rememberSaveable { mutableStateOf(storedSearchScope?.allTvBoxRepositories == true) }
+    var allTvBoxRepositories by rememberSaveable {
+        mutableStateOf(storedSearchScope?.allTvBoxRepositories == true)
+    }
     var pinnedOnly by rememberSaveable { mutableStateOf(storedSearchScope?.pinnedOnly == true) }
     var hideEmpty by rememberSaveable { mutableStateOf(storedSearchScope?.hideEmpty == true) }
     var languagePresetId by rememberSaveable {
@@ -576,29 +580,26 @@ fun KototoroSearchOverlay(
         }
     }
 
+    fun currentExtensionFilters(): SearchFilters = SearchFilters(
+        sourceTypes = selectedSourceTypes,
+        contentKinds = selectedContentKinds,
+        pinnedOnly = pinnedOnly,
+        hideEmpty = hideEmpty,
+        allTvBoxRepositories = allTvBoxRepositories,
+        languagePresetId = languagePresetId,
+    ).normalized()
+
     // Handle programmatic launch from Home recent search chips directly into Extensions results.
     LaunchedEffect(initialExtensionRequest?.requestId) {
         val req = initialExtensionRequest ?: return@LaunchedEffect
         activeOverlayScope = SearchOverlayScope.Extensions
-        val filters = if (req.useSavedDefaults) {
-            SearchFilters(
-                sourceTypes = selectedSourceTypes,
-                contentKinds = selectedContentKinds,
-                pinnedOnly = pinnedOnly,
-                hideEmpty = hideEmpty,
-                allTvBoxRepositories = allTvBoxRepositories,
-                languagePresetId = languagePresetId,
-            )
-        } else {
-            SearchFilters(
-                sourceTypes = req.sourceTypes.ifEmpty { selectedSourceTypes },
-                contentKinds = req.contentKinds.ifEmpty { selectedContentKinds },
-                pinnedOnly = req.pinnedOnly,
-                hideEmpty = req.hideEmpty,
-                allTvBoxRepositories = allTvBoxRepositories,
-                languagePresetId = languagePresetId,
-            )
-        }
+        val defaults = currentExtensionFilters()
+        val filters = if (req.useSavedDefaults) defaults else defaults.copy(
+            sourceTypes = req.sourceTypes.ifEmpty { defaults.sourceTypes },
+            contentKinds = req.contentKinds.ifEmpty { defaults.contentKinds },
+            pinnedOnly = req.pinnedOnly,
+            hideEmpty = req.hideEmpty,
+        ).normalized()
         selectedSourceTypes = filters.sourceTypes
         selectedContentKinds = filters.contentKinds
         allTvBoxRepositories = filters.allTvBoxRepositories
@@ -744,15 +745,6 @@ fun KototoroSearchOverlay(
             },
         )
     }
-
-    fun currentExtensionFilters(): SearchFilters = SearchFilters(
-        sourceTypes = selectedSourceTypes,
-        contentKinds = selectedContentKinds,
-        pinnedOnly = pinnedOnly,
-        hideEmpty = hideEmpty,
-        allTvBoxRepositories = allTvBoxRepositories,
-        languagePresetId = languagePresetId,
-    )
 
     fun openIfDirectLink(searchQuery: String): Boolean {
         if (!onOpenDirectLink(searchQuery)) return false
@@ -966,10 +958,7 @@ fun KototoroSearchOverlay(
         contentKinds = selectedContentKinds,
         pinnedOnly = pinnedOnly,
         hideEmpty = hideEmpty,
-        languagePresetTitle = languagePresets.firstOrNull {
-            it.id == SearchFilters(languagePresetId = languagePresetId)
-                .resolveLanguagePresetId(activeLanguagePresetId)
-        }?.title,
+        languagePresetTitle = currentExtensionFilters().languagePresetSummary(languagePresets, activeLanguagePresetId),
     )
     val edgeBlurRadius = immersiveEdgeBlurRadius()
     val isTopImmersiveEdge = prefs.isTopImmersiveEdgeEnabled

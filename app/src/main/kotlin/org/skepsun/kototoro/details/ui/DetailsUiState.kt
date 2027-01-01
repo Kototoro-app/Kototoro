@@ -25,8 +25,10 @@ import org.skepsun.kototoro.details.ui.model.EntityRelationSection
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.details.ui.model.DetailsSupplementAction
 import org.skepsun.kototoro.filter.ui.model.UiTagGroup
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
+import org.skepsun.kototoro.search.domain.effectiveContentKinds
+import org.skepsun.kototoro.search.domain.effectiveSourceTypes
+import org.skepsun.kototoro.search.domain.searchContentKinds
+import org.skepsun.kototoro.search.domain.searchSourceTypes
 import org.skepsun.kototoro.search.domain.SearchContentKind
 import java.util.Locale
 
@@ -100,8 +102,8 @@ data class ReadingSearchFilterUiState(
 )
 
 data class ReadingSearchScopeFilterUiState(
-    val sourceTypes: Set<SourceType> = ALL_SOURCE_TYPES,
-    val contentKinds: Set<SearchContentKind> = ALL_SEARCH_CONTENT_KINDS,
+    val sourceTypes: Set<SourceType> = searchSourceTypes,
+    val contentKinds: Set<SearchContentKind> = searchContentKinds,
     val pinnedOnly: Boolean = false,
     val hideEmpty: Boolean = false,
     /**
@@ -114,8 +116,8 @@ data class ReadingSearchScopeFilterUiState(
     val appliedFilterCount: Int
         get() {
             var count = 0
-            if (sourceTypes != ALL_SOURCE_TYPES) count++
-            if (contentKinds != ALL_SEARCH_CONTENT_KINDS) count++
+            if (sourceTypes != searchSourceTypes) count++
+            if (contentKinds != searchContentKinds) count++
             if (pinnedOnly) count++
             if (hideEmpty) count++
             if (languagePresetId != null) count++
@@ -133,15 +135,15 @@ data class ReadingSearchScopeFilterUiState(
     fun withSourceTypeToggled(type: SourceType): ReadingSearchScopeFilterUiState {
         val updated = sourceTypes.toMutableSet().apply {
             if (!add(type)) remove(type)
-        }.ifEmpty { ALL_SOURCE_TYPES }
-        return copy(sourceTypes = updated)
+        }
+        return copy(sourceTypes = effectiveSourceTypes(updated))
     }
 
     fun withContentKindToggled(kind: SearchContentKind): ReadingSearchScopeFilterUiState {
         val updated = contentKinds.toMutableSet().apply {
             if (!add(kind)) remove(kind)
-        }.ifEmpty { ALL_SEARCH_CONTENT_KINDS }
-        return copy(contentKinds = updated)
+        }
+        return copy(contentKinds = effectiveContentKinds(updated))
     }
 
     fun withPinnedOnly(enabled: Boolean): ReadingSearchScopeFilterUiState = copy(pinnedOnly = enabled)

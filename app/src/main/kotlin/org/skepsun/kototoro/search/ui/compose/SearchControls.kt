@@ -80,8 +80,11 @@ import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.explore.data.SourcePreset
+import org.skepsun.kototoro.search.domain.SearchFilters
+import org.skepsun.kototoro.search.domain.searchContentKinds
+import org.skepsun.kototoro.search.domain.searchSourceTypes
 import org.skepsun.kototoro.search.domain.SEARCH_CONTENT_KIND_OPTIONS
 import org.skepsun.kototoro.search.domain.SOURCE_TYPE_OPTIONS
 import org.skepsun.kototoro.search.domain.SearchContentKind
@@ -353,6 +356,16 @@ private fun ChipIcon(icon: ImageVector) {
 
 /** What the active filters narrow the search to, for the tools row; empty when nothing is narrowed. */
 @Composable
+internal fun SearchFilters.languagePresetSummary(presets: List<SourcePreset>, globalPresetId: Long): String? {
+    if (EditionProfile.isPure) {
+        if (languagePresetId == SearchFilters.PRESET_FOLLOW_GLOBAL) return null
+        if (languagePresetId == SearchFilters.PRESET_ALL) return stringResource(R.string.all)
+    }
+    val resolved = resolveLanguagePresetId(globalPresetId)
+    return presets.firstOrNull { it.id == resolved }?.title
+}
+
+@Composable
 fun searchFilterSummaryLabels(
     sourceTypes: Set<SourceType>,
     contentKinds: Set<SearchContentKind>,
@@ -361,17 +374,18 @@ fun searchFilterSummaryLabels(
     languagePresetTitle: String?,
     allTvBoxRepositories: Boolean = false,
 ): List<String> = buildList {
-    if (contentKinds.size < ALL_SEARCH_CONTENT_KINDS.size) {
-        add(SEARCH_CONTENT_KIND_OPTIONS.filter { it.kind in contentKinds }
+    val filters = SearchFilters(sourceTypes, contentKinds, allTvBoxRepositories = allTvBoxRepositories).normalized()
+    if (filters.contentKinds != searchContentKinds) {
+        add(SEARCH_CONTENT_KIND_OPTIONS.filter { it.kind in filters.contentKinds }
             .map { stringResource(it.titleRes) }.joinToString(" · "))
     }
-    if (sourceTypes.size < ALL_SOURCE_TYPES.size) {
-        val single = SOURCE_TYPE_OPTIONS.singleOrNull { it.type in sourceTypes }
+    if (filters.sourceTypes != searchSourceTypes) {
+        val single = SOURCE_TYPE_OPTIONS.singleOrNull { it.type in filters.sourceTypes }
         add(if (single != null) stringResource(single.titleRes) else
-            stringResource(R.string.search_source_type_count, sourceTypes.size))
+            stringResource(R.string.search_source_type_count, filters.sourceTypes.size))
     }
     languagePresetTitle?.let { add(it) }
-    if (allTvBoxRepositories && SourceType.JSON_TVBOX in sourceTypes && SearchContentKind.VIDEO in contentKinds) add(stringResource(R.string.search_all_tvbox_repositories))
+    if (filters.searchesAllTvBoxRepositories) add(stringResource(R.string.search_all_tvbox_repositories))
     if (pinnedOnly) add(stringResource(R.string.pinned_sources_only))
     if (hideEmpty) add(stringResource(R.string.hide_empty_sources))
 }

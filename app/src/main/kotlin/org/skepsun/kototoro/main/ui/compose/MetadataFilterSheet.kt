@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlin.math.roundToInt
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
 import org.skepsun.kototoro.core.ui.adaptive.tvTextInputFocusEscape
@@ -97,7 +99,7 @@ private enum class TriStateSelection {
     EXCLUDED,
 }
 
-private val MetadataSearchFilterSaver = listSaver<MetadataSearchFilter, Any?>(
+private fun metadataSearchFilterSaver(capabilities: MetadataFilterCapabilities) = listSaver<MetadataSearchFilter, Any?>(
     save = { f ->
         listOf(
             f.sort.name,
@@ -169,7 +171,9 @@ private val MetadataSearchFilterSaver = listSaver<MetadataSearchFilter, Any?>(
             myListFilter = (list.getOrNull(21) as? String)?.let { name ->
                 MetadataMyListFilter.entries.firstOrNull { it.name == name }
             } ?: MetadataMyListFilter.ALL,
-        )
+        ).let { restored ->
+            if (EditionProfile.uiPolicy.mangaOnly) restored.coerceFor(capabilities, ContentType.MANGA) else restored
+        }
     },
 )
 
@@ -199,7 +203,8 @@ fun MetadataFilterSheet(
         }
     }
 
-    var draft by rememberSaveable(filter, stateSaver = MetadataSearchFilterSaver) { mutableStateOf(filter) }
+    val saver = remember(capabilities) { metadataSearchFilterSaver(capabilities) }
+    var draft by rememberSaveable(filter, stateSaver = saver) { mutableStateOf(filter) }
     val today = remember { LocalDate.now() }
     val currentYear = today.year
     val currentSeason = remember(today) {

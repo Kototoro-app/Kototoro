@@ -3720,6 +3720,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun defaultReadingSearchContentKinds(): Set<SearchContentKind> {
+        if (EditionProfile.uiPolicy.mangaOnly) return setOf(SearchContentKind.MANGA)
         return when (currentDetailsContentType()) {
             ContentType.VIDEO, ContentType.HENTAI_VIDEO -> setOf(SearchContentKind.VIDEO)
             ContentType.NOVEL, ContentType.HENTAI_NOVEL -> setOf(SearchContentKind.NOVEL)

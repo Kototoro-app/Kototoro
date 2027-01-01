@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.ui.edition.UiEditionPolicy
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -76,6 +78,7 @@ class MetadataSearchViewModelTest {
         initialContentType: ContentType?,
         service: TrackingSiteDiscoveryService,
         cache: TrackingSiteCacheRepository = cacheRepository,
+        edition: UiEditionPolicy = UiEditionPolicy.Standard,
     ): MetadataSearchViewModel = MetadataSearchViewModel(
         initialQuery = initialQuery,
         initialService = initialService,
@@ -83,8 +86,29 @@ class MetadataSearchViewModelTest {
         trackingSiteDiscoveryService = service,
         cacheRepository = cache,
         appSettings = appSettings,
+        edition = edition,
     ).apply {
         ioDispatcher = mainDispatcher
+    }
+
+    @Test
+    fun `edition constrains restored tracker and subsequent content changes`() {
+        val vm = createVm("", ScrobblerService.TMDB, ContentType.VIDEO, fakeDiscoveryService(), edition = EditionProfile.uiPolicy)
+        if (EditionProfile.isPure) {
+            assertFalse(ScrobblerService.TMDB in vm.uiState.value.availableServices)
+            assertTrue(ScrobblerService.ANILIST in vm.uiState.value.availableServices)
+            vm.syncContext(ScrobblerService.ANILIST, ContentType.NOVEL)
+            vm.selectService(ScrobblerService.TMDB)
+            vm.selectContentType(ContentType.VIDEO)
+            assertEquals(ScrobblerService.ANILIST, vm.uiState.value.service)
+            assertEquals(listOf(ContentType.MANGA), vm.uiState.value.supportedContentTypes)
+            assertEquals(ContentType.MANGA, vm.uiState.value.contentType)
+        } else {
+            assertEquals(ScrobblerService.TMDB, vm.uiState.value.service)
+            assertEquals(ContentType.VIDEO, vm.uiState.value.contentType)
+            vm.syncContext(ScrobblerService.ANILIST, ContentType.NOVEL)
+            assertEquals(ContentType.NOVEL, vm.uiState.value.contentType)
+        }
     }
 
     private fun fakeDiscoveryService(
