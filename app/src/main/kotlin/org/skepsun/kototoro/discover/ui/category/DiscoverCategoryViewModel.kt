@@ -32,6 +32,8 @@ import org.skepsun.kototoro.list.ui.model.toErrorState
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingDiscoveryScopeResolver
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.tracking.discovery.domain.nextTrendingPage
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService
@@ -258,7 +260,6 @@ class DiscoverCategoryViewModel @Inject constructor(
         service: ScrobblerService,
         category: String,
         pageRequested: Int,
-        skippedPages: Int = 0,
     ) {
         val isFirstPage = pageRequested == 0
         if (isFirstPage) {
@@ -268,12 +269,14 @@ class DiscoverCategoryViewModel @Inject constructor(
         val filterSnapshot = filterCoordinator.snapshot()
         // Captured with the request so a setting flipped mid-load can't file the page under the other cache key.
         val nsfwRestricted = appSettings.isNsfwContentDisabled
-        val result = runCatching {
+        val currentItems = if (isFirstPage) emptyList() else _items.value
+        val tab = effectiveGroupTab()
+        val result = runCatchingCancellable {
             withContext(Dispatchers.IO) {
-                discoveryService.getTrending(
+                discoveryService.nextTrendingPage(
                     TrackingSiteCatalog(
                         service = service,
-                        contentType = effectiveGroupTab()?.toPrimaryContentType(),
+                        contentType = tab?.toPrimaryContentType(),
                         category = category,
                         page = pageRequested,
                         sortOrder = filterSnapshot.sortOrder,
@@ -282,40 +285,29 @@ class DiscoverCategoryViewModel @Inject constructor(
                         calendarDateMillis = _selectedCalendarDateMillis.value.takeIf {
                             isTrackingDateDrivenCategory(category)
                         },
-                    )
-                )
+                    ),
+                    existing = currentItems,
+                ) { items ->
+                    val visible = TrackingDiscoveryScopeResolver.visibleRecommendations(items, tab)
+                    if (EditionProfile.isPure) visible.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else visible
+                }
             }
         }
 
-        result.onSuccess { newItems ->
-            if (newItems.isEmpty() && isFirstPage) {
-                _contentState.value = listOf(createEmptyState(service, category))
-                return@onSuccess
-            }
-            val currentItems = if (isFirstPage) emptyList() else _items.value
-            val seenRemoteIds = currentItems.mapTo(HashSet()) { it.remoteId }
-            val appendedItems = TrackingDiscoveryScopeResolver.visibleRecommendations(newItems, effectiveGroupTab())
-                .let { if (EditionProfile.isPure) it.filter(PureBrowseHomePolicy::isAllowedTrackingItem) else it }
-                .filter { seenRemoteIds.add(it.remoteId) }
-            // A raw page containing only out-of-scope titles or restored duplicates isn't the end of the chart.
-            if (appendedItems.isEmpty() && newItems.isNotEmpty() && skippedPages < MAX_SKIPPED_PAGES) {
-                _page.value = pageRequested
-                loadData(service, category, pageRequested + 1, skippedPages + 1)
-                return@onSuccess
-            }
-            val updatedItems = currentItems + appendedItems
+        result.onSuccess { page ->
+            val updatedItems = currentItems + page.items
             if (updatedItems.isEmpty()) {
                 _contentState.value = listOf(createEmptyState(service, category))
                 canLoadMore = false
                 return@onSuccess
             }
-            val hasMore = appendedItems.isNotEmpty()
+            val hasMore = page.hasMore && page.items.isNotEmpty()
 
             _items.value = updatedItems
             val models = _items.value.toDiscoverModels()
             _contentState.value = if (hasMore) models + listOf(LoadingState) else models
             canLoadMore = hasMore
-            _page.value = pageRequested
+            _page.value = page.page
             // Save to cache
             cacheRepository.saveCategoryCache(
                 service,
@@ -509,8 +501,4 @@ class DiscoverCategoryViewModel @Inject constructor(
         )
     }
 
-    private companion object {
-        /** Cached pages to step over before a run of repeated titles counts as the end of the list. */
-        const val MAX_SKIPPED_PAGES = 5
-    }
 }

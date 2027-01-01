@@ -4,6 +4,29 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.EntityType
 
+data class TrackingSitePage(val items: List<TrackingSiteItem>, val hasMore: Boolean, val page: Int)
+
+private const val MAX_SKIPPED_PAGES = 5
+
+// Bound automatic requests across filtered pages and duplicates restored from cache.
+internal suspend fun TrackingSiteDiscoveryService.nextTrendingPage(
+    catalog: TrackingSiteCatalog,
+    existing: List<TrackingSiteItem> = emptyList(),
+    visible: (List<TrackingSiteItem>) -> List<TrackingSiteItem> = { it },
+): TrackingSitePage {
+    val seen = existing.mapTo(HashSet()) { it.remoteId }
+    val lastPage = catalog.page + MAX_SKIPPED_PAGES
+    var request = catalog
+    while (true) {
+        val raw = getTrendingPage(request)
+        val items = visible(raw.items).filter { seen.add(it.remoteId) }
+        if (items.isNotEmpty() || !raw.hasMore || request.page >= lastPage) {
+            return raw.copy(items = items)
+        }
+        request = request.copy(page = request.page + 1)
+    }
+}
+
 interface TrackingSiteDiscoveryService {
 
     fun getCapabilities(service: ScrobblerService): TrackingSiteCapabilities
@@ -17,6 +40,11 @@ interface TrackingSiteDiscoveryService {
     suspend fun getFilterCatalog(service: ScrobblerService): MetadataFilterCatalog = MetadataFilterCatalog()
 
     suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem>
+
+    suspend fun getTrendingPage(catalog: TrackingSiteCatalog): TrackingSitePage {
+        val items = getTrending(catalog)
+        return TrackingSitePage(items, hasMore = items.isNotEmpty(), page = catalog.page)
+    }
 
     suspend fun search(catalog: TrackingSiteCatalog): List<TrackingSiteItem>
 
