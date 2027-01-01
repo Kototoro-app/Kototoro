@@ -129,6 +129,8 @@ int main(int argc, char **argv) {
         52.f/w,48.f/h,89.f/w,31.f/h,alpha.data());
     assert(ok==1);
     assert(alpha[64*w+96]==255 && alpha[55*w+54]==255 && alpha[0]==0 && alpha[w*h-1]==0);
+    for (int y=48; y<79; ++y) for (int x=52; x<141; ++x) assert(alpha[y*w+x]==255);
+
     std::fill(crop.begin(),crop.end(),255);
     assert(kototoro_smart_zoom_outline(crop.data(),w,h,21.f/w,17.f/h,150.f/w,94.f/h,
         52.f/w,48.f/h,89.f/w,31.f/h,alpha.data())==0);

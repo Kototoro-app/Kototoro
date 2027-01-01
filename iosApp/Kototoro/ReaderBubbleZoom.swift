@@ -141,7 +141,22 @@ private actor ReaderBubbleDetector {
                                    bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                    provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
-        return BubbleMask(area: area, image: bitmap)
+        // The extra border was only for flood fill. Measuring zoom with that transparent padding
+        // would reject a balloon that comfortably fits (or make it appear smaller than it is).
+        var left = w, top = h, right = -1, bottom = -1
+        for y in 0..<h {
+            for x in 0..<w where alpha[y * w + x] != 0 {
+                left = min(left, x); right = max(right, x)
+                top = min(top, y); bottom = max(bottom, y)
+            }
+        }
+        guard right >= left, bottom >= top else { return nil }
+        let pixels = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+        guard let silhouette = bitmap.cropping(to: pixels) else { return nil }
+        let dx = area.width / CGFloat(w), dy = area.height / CGFloat(h)
+        let actual = CGRect(x: area.minX + pixels.minX * dx, y: area.minY + pixels.minY * dy,
+                            width: pixels.width * dx, height: pixels.height * dy)
+        return BubbleMask(area: actual, image: silhouette)
     }
 }
 

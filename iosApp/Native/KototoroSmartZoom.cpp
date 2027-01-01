@@ -400,8 +400,13 @@ bool trace(const Mask &paper, int w, int h, Rect balloon, Rect text, const Mask 
     }
     int total = 0, covered = 0;
     eachPixel(text, w, h, [&](int i) { ++total; if (output[i]) ++covered; });
-    return total > 0 && covered >= total * .97f &&
-        iou(bounds, balloon, overlap(bounds, balloon)) >= .7f;
+    if (total == 0 || covered < total * .97f ||
+        iou(bounds, balloon, overlap(bounds, balloon)) < .7f) return false;
+    // The contour's acceptance threshold allows small flood-fill leaks. A transparent
+    // pinhole over a letter shows the background through its ink in the floating lens.
+    // Keep the actual source pixels across the accepted lettering rectangle.
+    eachPixel(text, w, h, [&](int i) { output[i] = 255; });
+    return true;
 }
 
 bool validNormalized(float x, float y, float w, float h) {
