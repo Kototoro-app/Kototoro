@@ -55,6 +55,15 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var challenge: IosChallenge?
     @Published private(set) var isLoading = false
     let clock = VideoPlaybackClock()
+    private let seekSession = VideoSeekSession()
+    private let markerKey: String
+    @Published private(set) var markers: VideoSkipMarkers
+    private var skipSession = VideoSkipSession()
+    private var advancing = false
+    private static let autoNextKey = "player.autoNext.v1"
+    @Published var autoNext: Bool {
+        didSet { UserDefaults.standard.set(autoNext, forKey: Self.autoNextKey) }
+    }
     /// Read-only forwarding accessors for callers that only need the current value. SwiftUI views observe `clock`
     /// instead, so periodic playhead updates do not invalidate the player hierarchy.
     var position: Double { clock.position }
@@ -138,6 +147,10 @@ final class VideoPlayerModel: ObservableObject {
     init(runtime: IosSources, content: IosSourceContent, chapter: IosSourceChapter) {
         self.runtime = runtime
         self.content = content
+        let key = VideoSkipMarkers.key(source: content.sourceName, work: content.id)
+        markerKey = key
+        markers = VideoSkipMarkers.read(key: key)
+        autoNext = UserDefaults.standard.object(forKey: Self.autoNextKey) as? Bool ?? true
         self.chapter = chapter
         let episodes = content.chapters
         chapters = episodes
@@ -263,6 +276,8 @@ final class VideoPlayerModel: ObservableObject {
         // The mark belongs to the old episode until the new one has been read.
         if target.id != chapter.id { isDownloaded = false }
         chapter = target
+        skipSession = VideoSkipSession()
+        advancing = false
         await load()
     }
 
@@ -274,6 +289,7 @@ final class VideoPlayerModel: ObservableObject {
         if !keepStreams { request = nil; isLoading = false }
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        seekSession.reset()
         clearExternalSubtitle()
         if let directory = onlineSubtitleDirectory {
             try? FileManager.default.removeItem(at: directory)
@@ -306,11 +322,30 @@ final class VideoPlayerModel: ObservableObject {
         if player.timeControlStatus == .paused { player.playImmediately(atRate: rate) } else { player.pause() }
     }
 
+    func toggleMarker(_ kind: VideoSkipMarkers.Kind) {
+        guard !incognito else { return }
+        let position = currentPlaybackSeconds(), total = currentDuration()
+        guard markers.canToggle(kind, position: position, duration: total) else { return }
+        markers.toggle(kind, position: position, duration: total)
+        markers.write(key: markerKey)
+        // Marking is an editing action, never immediately jump away from this episode.
+        if kind == .intro { skipSession.evaluatedOpening = true }
+        else { skipSession.evaluatedEnding = true }
+    }
+
     func seek(to seconds: Double) {
-        guard let player else { return }
+        skipSession.evaluatedOpening = true // A deliberate seek beats automatic opening/resume.
+        performSeek(to: seconds)
+    }
+
+    private func performSeek(to seconds: Double) {
+        guard let player, seconds.isFinite else { return }
         let target = max(0, duration > 0 ? min(seconds, duration - 0.5) : seconds)
         clock.setPosition(target)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        seekSession.seek(player: player, to: target) { [weak self] actual in
+            self?.clock.setPosition(actual)
+            self?.publishNowPlaying()
+        }
         publishNowPlaying()
     }
 
@@ -694,6 +729,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     private func currentPlaybackSeconds() -> Double {
+        if let pending = seekSession.pending { return pending }
         let current = player?.currentTime().seconds ?? .nan
         return current.isFinite && current > 0 ? current : position
     }
@@ -753,15 +789,36 @@ final class VideoPlayerModel: ObservableObject {
         let player = AVPlayer(playerItem: item)
         isClosing = false
         playbackGeneration += 1
+        advancing = false
         let generation = playbackGeneration
         self.player = player
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
-                                                      queue: .main) { [weak self] time in
+                                                      queue: .main) { [weak self, weak player] _ in
             MainActor.assumeIsolated {
-                guard let self, self.playbackGeneration == generation, !self.isClosing,
-                      time.seconds.isFinite else { return }
-                self.clock.update(position: time.seconds,
-                                  duration: self.player?.currentItem?.duration.seconds)
+                guard let self, let player, self.player === player, self.playbackGeneration == generation, !self.isClosing else { return }
+                if let total = player.currentItem?.duration.seconds { self.clock.setDuration(total) }
+                guard self.seekSession.pending == nil else { return }
+                // Read now, not the timestamp captured by an already-queued pre-seek tick.
+                let sample = player.currentTime().seconds
+                guard sample.isFinite else { return }
+                if item.status == .readyToPlay, self.clock.duration > 0 {
+                    // The decoder can report zero while its initial resume seek is settling.
+                    if let end = self.skipSession.opening(markers: self.markers, start: max(start, sample),
+                                                         duration: self.clock.duration) {
+                        self.performSeek(to: end)
+                        return
+                    }
+                    if player.rate > 0, self.skipSession.reachedEnding(markers: self.markers, position: sample,
+                                                                      duration: self.clock.duration) {
+                        if self.autoNext, let next = self.next {
+                            self.advance(to: next, from: player, generation: generation)
+                        } else if sample < self.clock.duration - 0.5 {
+                            self.performSeek(to: self.clock.duration - 0.5)
+                        }
+                        return
+                    }
+                }
+                self.clock.setPosition(sample)
                 let current = self.clock.position
                 if abs(current - self.lastSavedAt) >= 5 {
                     self.lastSavedAt = current
@@ -773,12 +830,8 @@ final class VideoPlayerModel: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self, self.player === player, self.playbackGeneration == generation,
-                      !self.isClosing, let next = self.next else { return }
-                Task { @MainActor [weak self] in
-                    guard let self, self.player === player, self.playbackGeneration == generation,
-                          !self.isClosing else { return }
-                    await self.move(to: next)
-                }
+                      !self.isClosing, self.autoNext, let next = self.next else { return }
+                self.advance(to: next, from: player, generation: generation)
             }
             .store(in: &observers)
         player.publisher(for: \.timeControlStatus)
@@ -811,6 +864,16 @@ final class VideoPlayerModel: ObservableObject {
         registerRemoteCommands()
         if start > 1 { player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
         player.playImmediately(atRate: rate)
+    }
+
+    /// End notification and an outro boundary can arrive in the same run-loop cycle.
+    private func advance(to next: IosSourceChapter, from player: AVPlayer, generation: Int) {
+        guard !advancing else { return }
+        advancing = true
+        Task { @MainActor [weak self] in
+            guard let self, self.player === player, self.playbackGeneration == generation, !self.isClosing else { return }
+            await self.move(to: next)
+        }
     }
 
     // MARK: Now Playing
@@ -910,25 +973,6 @@ enum VideoPlayerLayout {
     }
 }
 
-/// Slider state. A touch drag previews and commits on release; VoiceOver and keyboard steps have no editing session,
-/// so they seek at once. `change` and `editingChanged` return the position to seek to, if any.
-struct VideoScrub {
-    private(set) var target: Double?
-    private var editing = false
-
-    mutating func change(_ value: Double) -> Double? {
-        target = editing ? value : nil
-        return editing ? nil : value
-    }
-
-    mutating func editingChanged(_ active: Bool) -> Double? {
-        editing = active
-        guard !active else { return nil }
-        defer { target = nil }
-        return target
-    }
-}
-
 enum PlayerControlFocus: Hashable {
     /// The video itself, outside the control layer.
     case surface
@@ -957,7 +1001,7 @@ struct VideoPlayerView: View {
     @Namespace private var chrome
     @State private var controlsVisible = true
     @State private var hideTask: Task<Void, Never>?
-    @State private var scrub = VideoScrub()
+    @State private var scrubPreview: Double?
     @State private var bottomBarHeight: CGFloat = VideoPlayerLayout.bottomBarHeight
     @State private var topBarWidth: CGFloat = 0
     @State private var fill = false
@@ -1076,7 +1120,7 @@ struct VideoPlayerView: View {
             }
         }
         .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
-        .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; scrub = VideoScrub() }
+        .onChange(of: model.chapter.id) { _, _ in streamPicker = nil; scrubPreview = nil }
         .alert("无法下载", isPresented: Binding(get: { downloadError != nil },
                                             set: { if !$0 { downloadError = nil } })) {
             Button("好") { downloadError = nil }
@@ -1162,7 +1206,7 @@ struct VideoPlayerView: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 // A narrow bar keeps episodes, AirPlay and lines direct; notes and PiP share one menu.
-                let collapsed = pip.isPossible && VideoPlayerLayout.usesCompactTopBar(width: topBarWidth)
+                let collapsed = VideoPlayerLayout.usesCompactTopBar(width: topBarWidth)
                 if !collapsed {
                     noteButton.labelStyle(.iconOnly).font(.title3)
                         .frame(width: controlDiameter, height: controlDiameter)
@@ -1201,10 +1245,16 @@ struct VideoPlayerView: View {
                     .accessibilityIdentifier("player.streams")
                     .accessibilityFocused($focusedControl, equals: .streams)
                 }
-                if collapsed {
+                if collapsed || model.player != nil {
                     Menu {
-                        noteButton
-                        pipButton
+                        if collapsed {
+                            noteButton
+                            if pip.isPossible { pipButton }
+                        }
+                        Toggle("自动播放下一集", isOn: $model.autoNext)
+                            .accessibilityIdentifier("player.autoNext")
+                        VideoMarkerMenu(markers: model.markers, clock: model.clock, readOnly: model.incognito,
+                                        toggle: model.toggleMarker)
                     } label: {
                         Image(systemName: "ellipsis").font(.title3)
                             .frame(width: controlDiameter, height: controlDiameter)
@@ -1296,15 +1346,12 @@ struct VideoPlayerView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            VideoProgressRow(clock: model.clock, preview: scrub.target, focus: $focusedControl) { value in
-                commitSeek(scrub.change(value))
-            } onEditingChanged: { editing in
-                if editing { hideTask?.cancel() }
-                commitSeek(scrub.editingChanged(editing))
-                if !editing { scheduleHide() }
-            }
-            // A drag interrupted by the controls leaving must not turn later steps into previews.
-            .onDisappear { scrub = VideoScrub() }
+            VideoProgressRow(clock: model.clock, preview: scrubPreview, focus: $focusedControl) { preview in
+                scrubPreview = preview
+                if preview != nil { hideTask?.cancel() } else { scheduleHide() }
+            } onCommit: { model.seek(to: $0) }
+            .id(model.subtitleContextID)
+            .onDisappear { scrubPreview = nil }
             .padding(.horizontal, 14)
             .frame(height: controlDiameter)
             .playerGlass(in: .capsule, interactive: false)
@@ -1547,12 +1594,6 @@ struct VideoPlayerView: View {
         if visible { scheduleHide() } else { hideTask?.cancel() }
     }
 
-    private func commitSeek(_ target: Double?) {
-        guard let target else { return }
-        model.seek(to: target)
-        scheduleHide()
-    }
-
     private func refreshAutoHide() {
         if showingTracks || !PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver) {
             hideTask?.cancel()
@@ -1570,7 +1611,7 @@ struct VideoPlayerView: View {
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3.5))
             guard !Task.isCancelled, PlayerControlFocus.allowsAutoHide(focusedControl, voiceOver: voiceOver),
-                  model.isPlaying, scrub.target == nil,
+                  model.isPlaying, scrubPreview == nil,
                   streamPicker == nil, !showingEpisodes, subtitleSearch == nil, subtitleTiming == nil,
                   !showingTracks else { return }
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { controlsVisible = false }
@@ -1766,18 +1807,16 @@ private struct VideoProgressRow: View {
     let clock: VideoPlaybackClock
     let preview: Double?
     let focus: AccessibilityFocusState<PlayerControlFocus?>.Binding
-    let onChange: (Double) -> Void
-    let onEditingChanged: (Bool) -> Void
+    let onPreview: (Double?) -> Void
+    let onCommit: (Double) -> Void
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         let current = preview ?? clock.position
         HStack(spacing: 10) {
             Text(VideoPlayerView.time(current)).font(.caption.monospacedDigit()).fixedSize()
-            Slider(value: Binding(get: { preview ?? clock.position }, set: onChange),
-                   in: 0...max(clock.duration, 1), onEditingChanged: onEditingChanged)
-                .tint(.white)
-                .disabled(clock.duration <= 0)
+            VideoTimelineSlider(position: current, duration: clock.duration, onPreview: onPreview, onCommit: onCommit)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 // Seconds for VoiceOver only: UI tests adjust the slider through its default percentage value.
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
                 .accessibilityIdentifier("player.scrubber")
@@ -2067,4 +2106,32 @@ private struct AirPlayButton: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+/// Menu reads the clock locally; elapsed seconds must not rebuild the player's control hierarchy.
+private struct VideoMarkerMenu: View {
+    let markers: VideoSkipMarkers
+    let clock: VideoPlaybackClock
+    let readOnly: Bool
+    let toggle: (VideoSkipMarkers.Kind) -> Void
+    var body: some View {
+        Section("跳过片头片尾 · 此作品") {
+            markerButton(.intro)
+            markerButton(.outro)
+        }
+    }
+    private func markerButton(_ kind: VideoSkipMarkers.Kind) -> some View {
+        let saved = markers.value(for: kind)
+        let title: String = switch (kind, saved) {
+        case (.intro, .none): String(localized: "标记片头结束")
+        case (.outro, .none): String(localized: "标记片尾开始")
+        case let (.intro, .some(time)): String(localized: "清除片头标记（\(VideoPlayerView.time(time))）")
+        case let (.outro, .some(time)): String(localized: "清除片尾标记（\(VideoPlayerView.time(time))）")
+        }
+        return Button { toggle(kind) } label: {
+            Label { Text(verbatim: title) } icon: { Image(kind == .intro ? "MarkIntro" : "MarkOutro") }
+        }
+        .disabled(readOnly || !markers.canToggle(kind, position: clock.position, duration: clock.duration))
+        .accessibilityIdentifier(kind == .intro ? "player.markIntro" : "player.markOutro")
+    }
 }
