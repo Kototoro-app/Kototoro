@@ -894,7 +894,7 @@ final class VideoPlayerModel: ObservableObject {
                     self.select(stream: self.streamIndex + 1)
                 } else {
                     self.endFastHold()
-                self.error = item.error?.localizedDescription ?? String(localized: "无法播放此剧集")
+                    self.error = item.error?.localizedDescription ?? String(localized: "无法播放此剧集")
                 }
             }
             .store(in: &observers)
