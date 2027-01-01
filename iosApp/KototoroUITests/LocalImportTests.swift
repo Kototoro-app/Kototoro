@@ -3660,6 +3660,53 @@ final class LocalImportTests: XCTestCase {
         closePlayer()
     }
 
+    /// Use the same document-picker import and player as a user. The silent fixture transitions red to blue at
+    /// 12s. Hold over each target so an external simulator capture can inspect the live thumbnail before release.
+    @MainActor
+    func testVideoScrubPreviewKeepsSingleReleaseSeekingInBothOrientations() throws {
+        importFile(source: "LOCAL_VIDEO", file: "fixture_scrub_preview")
+        openFirstChapter(title: "fixture_scrub_preview")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 1 }, object: nil)
+        wait(for: [ready], timeout: 25)
+        showVideoControls()
+        let toggle = app.buttons["player.playPause"]
+        if toggle.label != "播放" { toggle.tap() }
+        let slider = app.sliders["player.scrubber"]
+        func heldDrag(from start: CGFloat, to target: CGFloat, landing: ClosedRange<Int>) {
+            XCTAssertTrue(slider.waitForExistence(timeout: 5))
+            slider.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: slider.coordinate(
+                    withNormalizedOffset: CGVector(dx: target, dy: 0.5)),
+                    withVelocity: .fast, thenHoldForDuration: 1.5)
+            let landed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                landing.contains(self.playedSeconds)
+            }, object: nil)
+            wait(for: [landed], timeout: 5)
+            Thread.sleep(forTimeInterval: 0.8)
+            XCTAssertTrue(landing.contains(playedSeconds))
+        }
+        heldDrag(from: 0.1, to: 0.75, landing: 16...20)
+        heldDrag(from: 0.83, to: 0.2, landing: 3...7)
+        app.buttons["player.rotate"].tap()
+        XCTAssertTrue(app.buttons["player.lock.inline"].waitForExistence(timeout: 10))
+        heldDrag(from: 0.2, to: 0.8, landing: 17...21)
+        app.buttons["player.lock.inline"].tap()
+        let unlock = app.buttons["player.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertFalse(slider.exists)
+        let locked = playedSeconds
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.75)).press(forDuration: 1)
+        XCTAssertEqual(playedSeconds, locked)
+        unlock.tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        app.buttons["player.tracks"].tap()
+        let done = app.buttons["完成"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        heldDrag(from: 0.8, to: 0.25, landing: 4...8)
+        closePlayer()
+    }
+
     @MainActor
     func testBrokenVideoIsRejectedBeforeItEntersTheLocalLibrary() throws {
         importFile(source: "LOCAL_VIDEO", file: "fixture_broken_video", expectImport: false)

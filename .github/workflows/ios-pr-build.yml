@@ -171,6 +171,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      # A real native image-generator contract, independent of the app's other model/framework dependencies.
+      - name: Test video scrub thumbnail generation
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = pull_request ] &&
+             git diff --quiet HEAD^1 HEAD -- iosApp/Kototoro/VideoScrubPreview.swift iosApp/Scripts/tests/VideoScrubPreview .github/workflows/ios-pr-build.yml; then
+            echo "Scrub preview decoder contract unchanged"
+            exit 0
+          fi
+          xcrun swiftc -O -swift-version 5 -parse-as-library \
+            iosApp/Kototoro/VideoScrubPreview.swift \
+            iosApp/Scripts/tests/VideoScrubPreview/main.swift \
+            -o "$RUNNER_TEMP/kototoro-scrub-preview-test"
+          "$RUNNER_TEMP/kototoro-scrub-preview-test" "$RUNNER_TEMP/fixture_scrub_preview.mp4"
+
       - name: Verify the language fallback of the product
         run: python3 iosApp/Scripts/verify-bundle-localizations.py "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Kototoro.app"
 
