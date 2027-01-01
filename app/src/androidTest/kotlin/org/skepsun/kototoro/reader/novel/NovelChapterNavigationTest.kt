@@ -39,6 +39,7 @@ import org.skepsun.kototoro.core.model.LocalNovelSource
 import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.core.nav.ReaderIntent
+import org.skepsun.kototoro.dictionary.importDictionaryDocuments
 import org.skepsun.kototoro.dictionary.DictionaryRulesActivity
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.local.data.input.LocalContentParser
@@ -143,6 +144,43 @@ class NovelChapterNavigationTest {
             runBlocking { offline.dictionaries().filter { it.name == title }.forEach { offline.remove(it.id) } }
             documents.forEach { resolver.delete(it, null, null) }
             book.delete()
+        }
+    }
+
+    /** Optional real-pack check; push only the four public files to this QA app's own external files directory. */
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun importReferenceJMdictThroughAndroidDocuments() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("verifyJMdict") == "true")
+        val source = File(requireNotNull(context.getExternalFilesDir(null)), "stardict-verify")
+        val privateDir = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "jmdict-check").toFile()
+        val library = StarDictLibrary(privateDir)
+        val documents = mutableListOf<Uri>()
+        val resolver = context.contentResolver
+        val stem = java.util.UUID.randomUUID().toString()
+        try {
+            for (ext in listOf("ifo", "idx", "dict.dz", "syn")) {
+                val fixture = File(source, "JMdict-ja-en.$ext")
+                require(fixture.isFile)
+                val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, "$stem.$ext")
+                        put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    }))
+                documents.add(uri)
+                requireNotNull(resolver.openOutputStream(uri)).use { out -> fixture.inputStream().use { it.copyTo(out) } }
+            }
+            runBlocking {
+                importDictionaryDocuments(context, library, documents)
+                assertEquals("JMdict-ja-en", library.dictionaries().single().name)
+                val text = requireNotNull(library.lookup("〆")?.definition).text
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray())
+                assertEquals("6db038b08748a367664d99bc187b892de1fc33d0c3d5de5c84d610375e948f0d",
+                    digest.joinToString("") { "%02x".format(it) })
+            }
+        } finally {
+            documents.forEach { resolver.delete(it, null, null) }
+            privateDir.deleteRecursively()
         }
     }
 

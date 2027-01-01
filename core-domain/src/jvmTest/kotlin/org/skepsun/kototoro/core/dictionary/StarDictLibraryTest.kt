@@ -184,8 +184,9 @@ class StarDictLibraryTest {
     fun malformedAliasesDoNotPublish() = runBlocking {
         val plain = book(listOf("a" to "ok"))
         val good = plain.withSyn(listOf("b" to 0))
+        assertThrows(MissingStarDictSynonymsException::class.java) { runBlocking { library.import((good - "syn").documents()) } }
         for (bad in listOf(
-            good - "syn", plain + ("syn" to good.getValue("syn")), good + ("syn" to byteArrayOf(97, 0, 0)),
+            plain + ("syn" to good.getValue("syn")), good + ("syn" to byteArrayOf(97, 0, 0)),
             good + ("syn" to aliases(listOf("b" to -1))), good + ("syn" to aliases(listOf("b" to 1))),
             good + ("syn" to good.getValue("syn").clone().also { it[0] = -1 }),
             good + ("syn" to aliases(listOf("b" to 0, "c" to 0))),
@@ -219,6 +220,19 @@ class StarDictLibraryTest {
         // Previous versions ignored a .ifo synonym count when importing only the three core files.
         File(dir, "ifo").appendText("synwordcount=1\n")
         assertTrue(StarDictLibrary(root).lookup("x")!!.definition!!.text.startsWith("1\n\n2"))
+    }
+
+    @Test
+    fun aliasScansAndCombinedDefinitionTextAreBounded() = runBlocking {
+        val pack = book(listOf("x" to "first")).withSyn(List(257) { "alias" to 0 })
+        library.import(pack.documents())
+        assertEquals("first\n\n…", library.lookup("alias")!!.definition!!.text)
+        library.remove(library.dictionaries().single().id)
+        val long = "a".repeat(60 * 1024)
+        library.import(book(listOf("other" to long + "1", "other" to long + "2", "other" to long + "3")).documents())
+        val text = library.lookup("other")!!.definition!!.text
+        assertEquals(listOf(long + "1", long + "2", "…"), text.split("\n\n"))
+        assertTrue(text.length <= 128 * 1024)
     }
 
     @Test

@@ -37,8 +37,8 @@ internal fun dictionaryGzip(input: InputStream, outputLimit: Long, checkActive: 
             val extraSize = next() or (next() shl 8)
             repeat(extraSize) { next() }
         }
-        if (flags and 8 != 0) while (next() != 0) Unit
-        if (flags and 16 != 0) while (next() != 0) Unit
+        if (flags and 8 != 0) while (next() != 0) { /* skip bounded, NUL-terminated header field */ }
+        if (flags and 16 != 0) while (next() != 0) { /* skip bounded, NUL-terminated header field */ }
         if (flags and 2 != 0) repeat(2) { next() }
     }
     // GzipSource verifies trailer CRC32, ISIZE and EOF, rejecting trailing bytes and concatenated members.

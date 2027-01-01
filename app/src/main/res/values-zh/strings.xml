@@ -4798,6 +4798,7 @@
     <string name="dictionary_select_shorter_text">请选择较短的文本查词</string>
     <string name="offline_dictionaries">离线词典</string>
     <string name="offline_dictionary_format">选择同名的 .ifo、.idx 和 .dict（或 .dict.dz）文件。如有 .syn 别名文件，请一并选择。按启用顺序查找，显示首本匹配词典中词头和别名的释义。</string>
+    <string name="offline_dictionary_missing_synonyms">这本词典需要同名的 .syn 别名文件。请将它和另外三个文件一并选中，再导入。</string>
     <string name="offline_dictionary_failed">无法更新词典。请检查是否重复、格式是否受支持、文件大小和可用空间。</string>
     <string name="offline_dictionary_none">尚未启用离线词典</string>
     <string name="offline_dictionary_no_match">已启用的词典中没有完全匹配的词条</string>

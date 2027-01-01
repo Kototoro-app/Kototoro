@@ -43,13 +43,19 @@ class DesktopOfflineDictionaryTest {
         try {
             runDesktopComposeUiTest(width = 720, height = 640) {
                 var manage by mutableStateOf(true)
+                var omitAlias = true
                 setContent {
                     DesktopTheme {
                         if (manage) OfflineDictionaryManager(controller.offlineDictionaries,
-                            { controller.offlineDictionaries.import(documents) }, { manage = false })
+                            { controller.offlineDictionaries.import(if (omitAlias) documents.dropLast(1) else documents) },
+                            { manage = false })
                         else DesktopNovelReader(controller, state, closing = false)
                     }
                 }
+                onNodeWithTag("offline-import").performClick()
+                val missingSyn = AndroidStrings["offline_dictionary_missing_synonyms"]
+                waitUntil(timeoutMillis = 5000) { onAllNodesWithText(missingSyn).fetchSemanticsNodes().isNotEmpty() }
+                runOnIdle { omitAlias = false }
                 onNodeWithTag("offline-import").performClick()
                 waitUntil(timeoutMillis = 5000) { onAllNodesWithText("Test dictionary").fetchSemanticsNodes().isNotEmpty() }
                 onNodeWithText(AndroidStrings["close"]).performClick()

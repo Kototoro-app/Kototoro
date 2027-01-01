@@ -84,7 +84,7 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
             }
             copy("ifo", StarDict.MAX_INFO)
             val info = metadata(stage)
-            require(info.aliases == 0 || "syn" in parts) { "Select the matching .syn file" }
+            if (info.aliases > 0 && "syn" !in parts) throw MissingStarDictSynonymsException()
             available -= 4L * (info.words + info.aliases)
             require(available > 0)
             require(copy("idx", info.indexSize) == info.indexSize.toLong())

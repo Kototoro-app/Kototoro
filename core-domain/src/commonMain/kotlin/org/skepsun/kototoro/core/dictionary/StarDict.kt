@@ -8,6 +8,9 @@ interface DictionaryFile {
 
 data class StarDictInfo(val name: String, val words: Int, val indexSize: Int, val types: String?, val aliases: Int = 0)
 
+/** The chosen metadata declares synonyms but their matching file was not selected. */
+class MissingStarDictSynonymsException : IllegalArgumentException("Select the matching .syn file")
+
 /** StarDict 2.4.2/3.0.0, 32-bit offsets, UTF-8 text, phonetics and HTML. All offsets are big endian. */
 object StarDict {
     const val MAX_INFO = 64 * 1024
