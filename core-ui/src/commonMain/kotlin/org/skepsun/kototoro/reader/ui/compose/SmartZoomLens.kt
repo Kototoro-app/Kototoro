@@ -72,9 +72,9 @@ internal class SmartZoomLens {
     var onLift: ((Offset) -> Unit)? = null
 
     fun release(at: Offset? = null) {
-        if (pressed && at != null) {
+        if (pressed && at != null) onLift?.let { commit ->
             point = at
-            onLift?.invoke(at)
+            commit(at)
         }
         pressed = false
     }
@@ -139,8 +139,11 @@ internal fun balloonFrame(view: Size, finger: Offset, balloon: Rect, dp: Float):
 }
 
 @Composable
-internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?,
-    onLookup: ((Rect) -> Unit)?, lookupPinned: Boolean,
+internal fun Modifier.smartZoomLens(
+    lens: SmartZoomLens,
+    model: SmartZoomModel?,
+    onLookup: ((Rect) -> Unit)?,
+    lookupPinned: Boolean,
 ): Modifier {
     val page = rememberGraphicsLayer()
     val thumbnail = rememberGraphicsLayer()
@@ -161,12 +164,13 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?,
             }
         }
     }
+    var frozenTargets by remember(lens.session) { mutableStateOf(emptyList<SmartZoomTarget>()) }
     SideEffect {
         lens.onLift = onLookup?.let { commit ->
             { position ->
                 if (viewport.width > 0 && viewport.height > 0) {
-                    val area = bubbleLookupRegion(targets, position, viewport, density.density)
-                    commit(area)
+                    frozenTargets = targets
+                    commit(bubbleLookupRegion(frozenTargets, position, viewport, density.density))
                 }
             }
         }
@@ -204,8 +208,8 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?,
         }
     }
     var ready by remember(lens.session) { mutableStateOf(false) }
-    LaunchedEffect(pressed, lens.session, viewport) {
-        if (!pressed) return@LaunchedEffect
+    LaunchedEffect(lens.pressed, lens.session, viewport) {
+        if (!lens.pressed) return@LaunchedEffect
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         // The first pressed frame records the page. Idle scrolling needs no extra layer.
         withFrameNanos { }
@@ -216,10 +220,10 @@ internal fun Modifier.smartZoomLens(lens: SmartZoomLens, model: SmartZoomModel?,
     }
     val finger = lens.point
     val view = Size(viewport.width.toFloat(), viewport.height.toFloat())
-    val candidate = if (pressed) targets.at(finger) else null
+    val candidate = if (pressed) (if (lookupPinned) frozenTargets else targets).at(finger) else null
     var searched by remember(lens.session) { mutableStateOf(false) }
-    LaunchedEffect(lens.session, ready, candidate) {
-        if (!ready || !pressed) return@LaunchedEffect
+    LaunchedEffect(lens.session, ready, candidate, lookupPinned) {
+        if (!ready || !lens.pressed) return@LaunchedEffect
         // Anything but a balloon needs the lens right away.
         if (candidate?.balloon == null) searching = false
         // A spot without lettering is searched only where the hold began: sliding over art must not keep the model busy.

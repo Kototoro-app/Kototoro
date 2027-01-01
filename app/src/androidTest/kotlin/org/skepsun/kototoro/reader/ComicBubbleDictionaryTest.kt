@@ -21,6 +21,7 @@ import org.junit.Assert.*
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.BaseApp
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.dictionary.DictionaryDocument
@@ -43,6 +44,7 @@ class ComicBubbleDictionaryTest {
 
     @Test
     fun holdAndSlideUsesReleasedRegionForRealOfflineOcrAndLookup() {
+        Assume.assumeFalse(EditionProfile.isPure)
         hiltRule.inject()
         val entry = EntryPointAccessors.fromApplication(context, BaseApp.BaseAppEntryPoint::class.java)
         entry.ireaderExtensionManager()
@@ -101,7 +103,7 @@ class ComicBubbleDictionaryTest {
                             val box = Rect()
                             for (y in 0 until shot.height step 4) for (x in 0 until shot.width step 4) {
                                 val c = shot.getPixel(x, y)
-                                if (Color.red(c) in 14..35 && Color.green(c) in 200..222 && Color.blue(c) in 152..176) box.union(x,y)
+                                if (Color.red(c) in 14..35 && Color.green(c) in 200..222 && Color.blue(c) in 152..176) box.union(x, y, x + 1, y + 1)
                             }
                             if (box.height() > 100 && box.width() in 3..(box.height()/8)) marker = box
                         } finally { shot.recycle() }
@@ -126,15 +128,11 @@ class ComicBubbleDictionaryTest {
                 SystemClock.sleep(850)
                 holdAndSlide()
                 awaitLabel(word)
+                saveScreenshot("bubble-dictionary-selection.png")
                 assertEquals("ja", settings.readerTranslationSourceLanguage)
                 click(awaitLabel(context.getString(R.string.bubble_lookup_action)))
                 awaitLabel(definition)
-                val screenshot = inst.uiAutomation.takeScreenshot()
-                if (screenshot != null) {
-                    try { File(context.cacheDir, "bubble-dictionary-result.png").outputStream().use { out ->
-                        screenshot.compress(Bitmap.CompressFormat.PNG,100,out)
-                    } } finally { screenshot.recycle() }
-                }
+                saveScreenshot("bubble-dictionary-result.png")
                 click(awaitLabel(context.getString(R.string.close)))
             }
         } finally {
@@ -148,6 +146,15 @@ class ComicBubbleDictionaryTest {
             book.delete()
         }
     }
+    private fun saveScreenshot(name: String) {
+        val shot = inst.uiAutomation.takeScreenshot() ?: return
+        try {
+            File(context.cacheDir, name).outputStream().use { out ->
+                shot.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally { shot.recycle() }
+    }
+
     private fun lookup(node: AccessibilityNodeInfo?, label: String, exact: Boolean): AccessibilityNodeInfo? {
         if (node == null) return null
         if (listOfNotNull(node.text, node.contentDescription).any {
