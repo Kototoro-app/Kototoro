@@ -56,6 +56,8 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var isLoading = false
     let clock = VideoPlaybackClock()
     private let seekSession = VideoSeekSession()
+    @Published private(set) var pausedLayerRefresh = 0
+    @Published private(set) var pausedSeekFailed = false
     private let markerKey: String
     @Published private(set) var markers: VideoSkipMarkers
     private var skipSession = VideoSkipSession()
@@ -322,6 +324,7 @@ final class VideoPlayerModel: ObservableObject {
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         seekSession.reset()
+        pausedSeekFailed = false
         clearExternalSubtitle()
         if let directory = onlineSubtitleDirectory {
             try? FileManager.default.removeItem(at: directory)
@@ -352,7 +355,15 @@ final class VideoPlayerModel: ObservableObject {
     func togglePlay() {
         guard let player else { return }
         endFastHold()
-        if player.timeControlStatus == .paused { player.playImmediately(atRate: rate) } else { player.pause() }
+        if player.timeControlStatus == .paused {
+            cancelPausedSeekRecovery()
+            pausedSeekFailed = false
+            player.playImmediately(atRate: rate)
+        } else { player.pause() }
+    }
+
+    func cancelPausedSeekRecovery() {
+        seekSession.cancelPausedRecovery()
     }
 
     func toggleMarker(_ kind: VideoSkipMarkers.Kind) {
@@ -374,8 +385,19 @@ final class VideoPlayerModel: ObservableObject {
     private func performSeek(to seconds: Double) {
         guard let player, seconds.isFinite else { return }
         let target = max(0, duration > 0 ? min(seconds, duration - 0.5) : seconds)
+        pausedSeekFailed = false
         clock.setPosition(target)
-        seekSession.seek(player: player, to: target) { [weak self] actual in
+        seekSession.seek(player: player, to: target, refreshPausedLayer: { [weak self, weak player] in
+            guard let self, let player, self.player === player, !self.isClosing,
+                  player.timeControlStatus == .paused, player.rate == 0 else { return }
+            self.pausedLayerRefresh &+= 1
+        }, recoveryFailed: { [weak self, weak player] confirmed in
+            guard let self, let player, self.player === player, !self.isClosing,
+                  player.timeControlStatus == .paused else { return }
+            if let confirmed { self.clock.setPosition(confirmed) }
+            self.pausedSeekFailed = true
+            self.publishNowPlaying()
+        }) { [weak self] actual in
             self?.clock.setPosition(actual)
             self?.publishNowPlaying()
         }
@@ -716,7 +738,9 @@ final class VideoPlayerModel: ObservableObject {
 
     func persist() async {
         guard !incognito, !isClosing, let library,
-              let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
+              let snapshot = makeSnapshot(chapter: chapter,
+                                          seconds: seekSession.unconfirmedHistoryPosition ?? position,
+                                          duration: currentDuration()) else { return }
         await enqueuePersist(snapshot, library: library).value
     }
 
@@ -732,6 +756,7 @@ final class VideoPlayerModel: ObservableObject {
         playbackGeneration += 1
         player?.pause()
         let seconds = currentPlaybackSeconds()
+        seekSession.reset()
         if seconds.isFinite, seconds > 0 { clock.setPosition(seconds) }
         let snapshot = incognito ? nil
             : makeSnapshot(chapter: chapter, seconds: seconds, duration: currentDuration())
@@ -764,6 +789,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     private func currentPlaybackSeconds() -> Double {
+        if let previous = seekSession.unconfirmedHistoryPosition { return previous }
         if let pending = seekSession.pending { return pending }
         let current = player?.currentTime().seconds ?? .nan
         return current.isFinite && current > 0 ? current : position
@@ -783,7 +809,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     private func schedulePersist() {
-        guard !incognito, !isClosing, let library,
+        guard !incognito, !isClosing, seekSession.unconfirmedHistoryPosition == nil, let library,
               let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
         enqueuePersist(snapshot, library: library)
     }
@@ -833,6 +859,10 @@ final class VideoPlayerModel: ObservableObject {
                 guard let self, let player, self.player === player, self.playbackGeneration == generation, !self.isClosing else { return }
                 if let total = player.currentItem?.duration.seconds { self.clock.setDuration(total) }
                 guard self.seekSession.pending == nil else { return }
+                if self.seekSession.unconfirmedHistoryPosition != nil {
+                    guard player.timeControlStatus == .playing else { return }
+                    self.seekSession.playbackStarted()
+                }
                 // Read now, not the timestamp captured by an already-queued pre-seek tick.
                 let sample = player.currentTime().seconds
                 guard sample.isFinite else { return }
@@ -874,7 +904,13 @@ final class VideoPlayerModel: ObservableObject {
             .sink { [weak self] status in
                 guard let self, self.player === player, self.playbackGeneration == generation,
                       !self.isClosing else { return }
-                if status == .paused { self.endFastHold() }
+                if status == .paused {
+                    self.endFastHold()
+                } else {
+                    self.cancelPausedSeekRecovery()
+                    self.pausedSeekFailed = false
+                    if status == .playing { self.seekSession.playbackStarted() }
+                }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
                 self.publishNowPlaying()
@@ -925,6 +961,8 @@ final class VideoPlayerModel: ObservableObject {
         on(center.playCommand) { [weak self] _ in
             guard let player = self?.player else { return .commandFailed }
             self?.endFastHold()
+            self?.cancelPausedSeekRecovery()
+            self?.pausedSeekFailed = false
             player.playImmediately(atRate: self?.rate ?? 1); return .success
         }
         on(center.pauseCommand) { [weak self] _ in
@@ -1089,7 +1127,8 @@ struct VideoPlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let player = model.player {
-                PlayerLayerView(player: player, fill: fill, pip: pip)
+                PlayerLayerView(player: player, fill: fill, pip: pip,
+                                pausedLayerRefresh: model.pausedLayerRefresh)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
             }
@@ -1123,6 +1162,18 @@ struct VideoPlayerView: View {
                 controls.transition(.opacity)
             }
             gestureIndicator
+            if model.pausedSeekFailed {
+                Text("暂停时未能完成跳转，请重试或继续播放")
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.75), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 66)
+                    .allowsHitTesting(false)
+            }
             // Above the controls' gradient, which would otherwise dim it; it never takes touches.
             if let text = model.subtitleText {
                 SubtitleOverlay(text: text, bottomInset: VideoPlayerLayout.subtitleBottomInset(
@@ -1143,7 +1194,10 @@ struct VideoPlayerView: View {
             refreshAutoHide()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.endFastHold() }
+            if phase != .active {
+                model.endFastHold()
+                model.cancelPausedSeekRecovery()
+            }
         }
         .onChange(of: canUseSurfaceGestures) { _, allowed in
             if !allowed { model.endFastHold() }
@@ -1387,7 +1441,11 @@ struct VideoPlayerView: View {
     }
 
     private var pipButton: some View {
-        Button("画中画", systemImage: "pip.enter") { model.endFastHold(); pip.start() }
+        Button("画中画", systemImage: "pip.enter") {
+            model.endFastHold()
+            model.cancelPausedSeekRecovery()
+            pip.start()
+        }
             .accessibilityIdentifier("player.pip")
     }
 
@@ -2214,6 +2272,10 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         self.controller = controller
     }
 
+    var isPresenting: Bool {
+        controller?.isPictureInPictureActive == true || controller?.isPictureInPictureSuspended == true
+    }
+
     func start() { controller?.startPictureInPicture() }
 }
 
@@ -2289,8 +2351,10 @@ private struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     let fill: Bool
     let pip: PictureInPicture
+    let pausedLayerRefresh: Int
 
     final class LayerView: UIView {
+        var lastPausedLayerRefresh = 0
         override static var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
@@ -2299,12 +2363,25 @@ private struct PlayerLayerView: UIViewRepresentable {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.player = player
+        view.lastPausedLayerRefresh = pausedLayerRefresh
         pip.attach(view.playerLayer)
         return view
     }
 
     func updateUIView(_ view: LayerView, context: Context) {
-        if view.playerLayer.player !== player { view.playerLayer.player = player }
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+            view.lastPausedLayerRefresh = pausedLayerRefresh
+        } else if view.lastPausedLayerRefresh != pausedLayerRefresh {
+            view.lastPausedLayerRefresh = pausedLayerRefresh
+            // Preroll has completed the actual seek. iOS may still retain its old paused surface.
+            // Refresh the attachment, not the AVPlayer, item, layer, UI hierarchy or PiP controller.
+            if player.timeControlStatus == .paused, player.rate == 0, !player.isExternalPlaybackActive,
+               !pip.isPresenting, view.window?.windowScene?.activationState == .foregroundActive {
+                view.playerLayer.player = nil
+                view.playerLayer.player = player
+            }
+        }
         view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         pip.attach(view.playerLayer)
     }
