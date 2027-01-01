@@ -43600,7 +43600,14 @@
           }
         }
       }
-    }
+    },
+    "标记片头结束": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mark end of intro"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "標記片頭結束"}}}},
+    "标记片尾开始": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Mark start of outro"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "標記片尾開始"}}}},
+    "跳过片头片尾 · 此作品": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Skip intro and outro · This title"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "跳過片頭片尾 · 此作品"}}}},
+    "清除片头标记（%@）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear intro marker (%@)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "清除片頭標記（%@）"}}}},
+    "清除片尾标记（%@）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear outro marker (%@)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "清除片尾標記（%@）"}}}},
+    "播放进度": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Playback position"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "播放進度"}}}},
+    "自动播放下一集": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Play next episode automatically"}},"zh-Hant":{"stringUnit":{"state":"translated","value":"自動播放下一集"}}}}
   },
   "version": "1.0"
 }

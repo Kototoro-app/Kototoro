@@ -3537,6 +3537,88 @@ final class LocalImportTests: XCTestCase {
         app.buttons["player.close"].tap()
     }
 
+    /// Real touches, not XCUI's accessibility adjustment. Pausing makes an old position impossible to
+    /// mistake for the requested landing; the fixture is a locally imported, 30-second movie.
+    @MainActor
+    func testVideoSingleReleaseSeeksAndMarkersCanBeCleared() throws {
+        importFile(source: "LOCAL_VIDEO", file: "fixture_video")
+        openFirstChapter(title: "fixture_video")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 1 }, object: nil)
+        wait(for: [ready], timeout: 25)
+        showVideoControls()
+        let toggle = app.buttons["player.playPause"]
+        if toggle.label != "播放" { toggle.tap() }
+        let slider = app.sliders["player.scrubber"]
+        func drag(to fraction: CGFloat, expected: ClosedRange<Int>) {
+            XCTAssertTrue(slider.isHittable)
+            let start = min(0.96, max(0.04, CGFloat(playedSeconds) / 30))
+            slider.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: slider.coordinate(withNormalizedOffset:
+                    CGVector(dx: fraction, dy: 0.5)))
+            let landed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                expected.contains(self.playedSeconds)
+            }, object: nil)
+            wait(for: [landed], timeout: 5)
+            Thread.sleep(forTimeInterval: 0.8)
+            XCTAssertTrue(expected.contains(playedSeconds), "An old periodic sample must not undo the seek")
+        }
+        drag(to: 0.30, expected: 7...11)
+        app.buttons["player.more"].tap()
+        let intro = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "标记片头", "清除片头")).firstMatch
+        XCTAssertTrue(intro.waitForExistence(timeout: 5))
+        intro.tap()
+        drag(to: 0.78, expected: 21...26)
+        app.buttons["player.more"].tap()
+        let outro = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "标记片尾", "清除片尾")).firstMatch
+        XCTAssertTrue(outro.waitForExistence(timeout: 5))
+        outro.tap()
+        // Same work after a fresh presentation still has both markers; a second tap clears each.
+        closePlayer()
+        let resume = app.detailsReadButton()
+        XCTAssertTrue(resume.waitForExistence(timeout: 12))
+        resume.tap()
+        let position = app.staticTexts["player.position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 15))
+        showVideoControls()
+        let more = app.buttons["player.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        XCTAssertTrue(intro.label.contains("清除片头"))
+        XCTAssertTrue(outro.label.contains("清除片尾"))
+        intro.tap()
+        app.buttons["player.more"].tap()
+        XCTAssertFalse(intro.label.contains("清除片头"))
+        outro.tap()
+    }
+
+    /// The wide player exposes the marker controls without opening a menu, with the same time/clear semantics.
+    @MainActor
+    func testWideVideoMarkerButtonsUseSeparateTouchTargets() throws {
+        importFile(source: "LOCAL_VIDEO", file: "fixture_video")
+        openFirstChapter(title: "fixture_video")
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 2 }, object: nil)
+        wait(for: [playing], timeout: 20)
+        showVideoControls()
+        let play = app.buttons["player.playPause"]
+        if play.label != "播放" { play.tap() }
+        app.buttons["player.rotate"].tap()
+        let intro = app.buttons["player.markIntro.inline"]
+        let outro = app.buttons["player.markOutro.inline"]
+        XCTAssertTrue(intro.waitForExistence(timeout: 10))
+        XCTAssertTrue(outro.exists)
+        XCTAssertGreaterThanOrEqual(intro.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(outro.frame.height, 44)
+        XCTAssertLessThanOrEqual(intro.frame.maxX, outro.frame.minX + 0.5)
+        if intro.label.contains("清除") { intro.tap() }
+        if outro.label.contains("清除") { outro.tap() }
+        intro.tap()
+        XCTAssertTrue(intro.label.contains("清除片头"))
+        XCTAssertFalse(outro.label.contains("清除片尾"))
+        intro.tap()
+        XCTAssertFalse(intro.label.contains("清除片头"))
+        closePlayer()
+    }
+
     @MainActor
     func testBrokenVideoIsRejectedBeforeItEntersTheLocalLibrary() throws {
         importFile(source: "LOCAL_VIDEO", file: "fixture_broken_video", expectImport: false)
