@@ -53,8 +53,9 @@ class ComicBubbleDictionaryTest {
         com.github.tvbox.osc.base.App.init(context)
         val book = File.createTempFile("offline-bubble-", ".cbz", context.cacheDir)
         val word = "lily"
-        val definition = "A flower from a local comic fixture."
-        val title = "Bubble fixture " + java.util.UUID.randomUUID()
+        val definition = "A flowering plant with large, trumpet-shaped blooms."
+        val title = "Botany glossary"
+        val markerId = java.util.UUID.randomUUID()
         val image = Bitmap.createBitmap(800, 1200, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         val ink = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -71,19 +72,22 @@ class ComicBubbleDictionaryTest {
         }
         image.recycle()
         val idx = word.encodeToByteArray() + byteArrayOf(0,0,0,0,0,0,0,0,definition.length.toByte())
-        val ifo = "StarDict's dict ifo file\nversion=2.4.2\nbookname=$title\nwordcount=1\nidxfilesize=${idx.size}\nsametypesequence=m\n"
+        val ifo = "StarDict's dict ifo file\nversion=2.4.2\nbookname=$title\ndescription=$markerId\nwordcount=1\nidxfilesize=${idx.size}\nsametypesequence=m\n"
         val oldSmart = settings.isReaderSmartZoomEnabled
         val oldLookup = settings.isReaderBubbleDictionaryEnabled
         val oldLang = settings.readerTranslationSourceLanguage
         val oldLookupLang = settings.readerBubbleOcrLanguage
         val oldScene = settings.isExperimentalPagedSceneReaderEnabled
         val oldWebtoon = settings.isExperimentalSceneReaderEnabled
+        var fixtureDictionaryId: String? = null
         try {
             runBlocking {
+                val previousIds = dictionaries.dictionaries().map { it.id }.toSet()
                 dictionaries.import(mapOf("ifo" to ifo.encodeToByteArray(), "idx" to idx,
                     "dict" to definition.encodeToByteArray()).map { (ext, bytes) ->
                     DictionaryDocument("fixture.$ext") { bytes.inputStream() }
                 })
+                fixtureDictionaryId = dictionaries.dictionaries().single { it.name == title && it.id !in previousIds }.id
             }
             settings.isReaderSmartZoomEnabled = true
             settings.isReaderBubbleDictionaryEnabled = false
@@ -142,7 +146,7 @@ class ComicBubbleDictionaryTest {
             settings.isExperimentalSceneReaderEnabled = oldWebtoon
             settings.readerTranslationSourceLanguage = oldLang
             settings.readerBubbleOcrLanguage = oldLookupLang
-            runBlocking { dictionaries.dictionaries().filter { it.name == title }.forEach { dictionaries.remove(it.id) } }
+            fixtureDictionaryId?.let { runBlocking { dictionaries.remove(it) } }
             book.delete()
         }
     }
