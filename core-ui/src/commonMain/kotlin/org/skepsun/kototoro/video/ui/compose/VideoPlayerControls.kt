@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
@@ -44,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,12 +57,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -78,8 +82,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
@@ -89,10 +97,12 @@ import org.skepsun.kototoro.core.ui.compose.KototoroSlider
 import org.skepsun.kototoro.core.ui.gestures.mouseDragScroll
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
+import org.skepsun.kototoro.core.ui.theme.LocalIsIosInterfaceStyle
 import org.skepsun.kototoro.core.ui.text.uiString
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 import androidx.compose.foundation.layout.RowScope
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Immutable projection of playback state consumed by the Compose player chrome. */
 data class VideoPlayerControlState(
@@ -127,6 +137,20 @@ data class VideoPlayerControlState(
     /** Length of the pill above the seek bar's right end (Aniyomi's "+85s"); 0 hides it. */
     val skipForwardMs: Long = 85_000L,
 )
+
+/** Optional host thumbnail provider. Other hosts keep their original timeline behavior. */
+data class VideoTimelineScrub(
+    val sessionKey: Any,
+    val frame: VideoTimelineFrame?,
+    val onPreview: (Long) -> Unit,
+    /** Null indicates cancellation; a position indicates one committed seek. */
+    val onFinish: (Long?) -> Unit,
+    /** Host authority may change before the next composition (lock, media switch, lifecycle). */
+    val isCurrent: () -> Boolean = { true },
+)
+
+data class VideoTimelineFrame(val bucket: Long, val bitmap: ImageBitmap)
+fun videoTimelineFrameBucket(positionMs: Long): Long = positionMs.coerceAtLeast(0L) / 1_000L
 
 /** Events emitted by Compose. The Activity or a ViewModel owns the Media3 side effects. */
 sealed interface VideoPlayerAction {
@@ -164,6 +188,7 @@ fun VideoPlayerControls(
     noteButtonFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
     compactPreview: Boolean = false,
+    timelineScrub: VideoTimelineScrub? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val primaryFocusRequester = remember { FocusRequester() }
@@ -208,6 +233,7 @@ fun VideoPlayerControls(
                     onInteractionStart = onInteractionStart,
                     onInteractionEnd = onInteractionEnd,
                     noteButtonFocusRequester = noteButtonFocusRequester,
+                    timelineScrub = timelineScrub,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     transportInCenter = true,
                 )
@@ -231,6 +257,7 @@ fun VideoPlayerControls(
                 onInteractionEnd = onInteractionEnd,
                 primaryFocusRequester = primaryFocusRequester,
                 noteButtonFocusRequester = noteButtonFocusRequester,
+                timelineScrub = timelineScrub,
             )
         }
     }
@@ -419,6 +446,7 @@ fun VideoPlayerBottomControls(
     trailingActions: @Composable () -> Unit = {},
     /** The floating style draws play/previous/next in the middle of the screen; the host then leaves them out here. */
     transportInCenter: Boolean = false,
+    timelineScrub: VideoTimelineScrub? = null,
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val floating = LocalFloatingPlayerControls.current
@@ -495,6 +523,7 @@ fun VideoPlayerBottomControls(
                         progress = progress,
                         onAction = onAction,
                         colors = sliderColors,
+                        timelineScrub = timelineScrub,
                         thickTrack = true,
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
@@ -520,6 +549,7 @@ fun VideoPlayerBottomControls(
                     progress = progress,
                     onAction = onAction,
                     colors = sliderColors,
+                    timelineScrub = timelineScrub,
                     modifier = Modifier.weight(1f).padding(start = 6.dp),
                 )
                 Text(
@@ -887,10 +917,105 @@ private fun PlayerSeekSlider(
     colors: androidx.compose.material3.SliderColors,
     modifier: Modifier = Modifier,
     thickTrack: Boolean = false,
+    timelineScrub: VideoTimelineScrub? = null,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     var isFocused by remember { mutableStateOf(false) }
     val focusShape = RoundedCornerShape(8.dp)
+    val providerKey = timelineScrub?.sessionKey
+    val durationMs = state.durationMs
+    val latestProvider by rememberUpdatedState(timelineScrub)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+    val thumbSize = if (LocalIsIosInterfaceStyle.current) 16.dp else 20.dp
+    val thumbInsetPx = with(density) { thumbSize.toPx() / 2f }
+    // Pointer ownership must outlive a media-generation/lock change. Removing the
+    // custom pointer node mid-gesture would let the underlying Material slider
+    // process the old UP as a fresh real seek.
+    var targetMs by remember { mutableStateOf<Long?>(null) }
+    var activeKey by remember { mutableStateOf<Any?>(null) }
+    var timelineBounds by remember { mutableStateOf<IntRect?>(null) }
+    var pointerOwnsSlider by remember { mutableStateOf(false) }
+    val hasTouchPreview = timelineScrub != null && !isTvPresentation
+    val scrub = hasTouchPreview && state.canSeek && state.controlsVisible && !state.isScreenLocked
+    val latestScrub by rememberUpdatedState(scrub)
+    val latestDuration by rememberUpdatedState(durationMs)
+    val latestRtl by rememberUpdatedState(rtl)
+    val latestInset by rememberUpdatedState(thumbInsetPx)
+    val scrubTouch = if (!hasTouchPreview) Modifier else Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            val provider = latestProvider ?: return@awaitEachGesture
+            if (!latestScrub || !provider.isCurrent()) return@awaitEachGesture
+            val gestureKey = provider.sessionKey
+            val gestureDuration = latestDuration
+            val gestureRtl = latestRtl
+            val pointer = down.id
+            val initialWidth = size.width.toFloat()
+            val inset = latestInset.coerceAtMost(initialWidth / 2f)
+            fun position(x: Float): Long {
+                val fraction = ((x - inset) / (initialWidth - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                return (gestureDuration.toDouble() * if (gestureRtl) 1 - fraction else fraction).roundToLong()
+            }
+            fun validSession() = provider.isCurrent() && latestScrub && latestProvider?.sessionKey == gestureKey &&
+                latestDuration == gestureDuration && latestRtl == gestureRtl && size.width.toFloat() == initialWidth
+            pointerOwnsSlider = true
+            activeKey = gestureKey
+            var committed: Long? = null
+            var reported: Long? = null
+            var finished = false
+            fun finish(positionMs: Long?) {
+                if (!finished) {
+                    finished = true
+                    provider.onFinish(positionMs)
+                }
+            }
+            fun preview(x: Float) {
+                val time = position(x)
+                targetMs = time
+                if (reported != time) {
+                    reported = time
+                    provider.onPreview(time)
+                }
+            }
+            try {
+                down.consume()
+                preview(down.position.x)
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == pointer } ?: break
+                    if (!validSession() || event.changes.any { it.id != pointer && it.pressed } || change.isConsumed) {
+                        // Cancel the result, but keep swallowing the remainder of this
+                        // pointer sequence so it cannot seek the next/locked media.
+                        finish(null)
+                        targetMs = null
+                        activeKey = null
+                    }
+                    if (finished) event.changes.forEach { it.consume() } else change.consume()
+                    if (!change.pressed) {
+                        val released = if (!finished && change.previousPressed) position(change.position.x) else null
+                        // Keep ownership through Final; if cancelled before that pass, don't commit.
+                        awaitPointerEvent(PointerEventPass.Final)
+                        if (validSession()) committed = released
+                        if (event.changes.any { it.pressed }) {
+                            do {
+                                val rest = awaitPointerEvent(PointerEventPass.Initial)
+                                rest.changes.forEach { it.consume() }
+                                awaitPointerEvent(PointerEventPass.Final)
+                            } while (rest.changes.any { it.pressed })
+                        }
+                        break
+                    }
+                    if (!finished) preview(change.position.x)
+                }
+            } finally {
+                finish(if (validSession()) committed else null)
+                targetMs = null
+                activeKey = null
+                pointerOwnsSlider = false
+            }
+        }
+    }
     Box(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused }
@@ -914,20 +1039,98 @@ private fun PlayerSeekSlider(
                 } else {
                     Modifier
                 },
-            ),
+            )
+            .testTag("video-seek-slider")
+            .then(if (scrub) Modifier.onGloballyPositioned { timelineBounds = it.boundsInWindowIntRect() } else Modifier)
+            .then(scrubTouch),
         contentAlignment = Alignment.Center,
     ) {
+        val displayed = targetMs?.takeIf { scrub && activeKey == providerKey && timelineScrub?.isCurrent() == true }
+        val fraction = if (displayed != null && durationMs > 0) displayed.toDouble() / durationMs else progress.toDouble()
         KototoroSlider(
-            value = progress.coerceIn(0f, 1f),
-            onValueChange = { onAction(VideoPlayerAction.SeekTo((it * state.durationMs).toLong())) },
+            value = fraction.toFloat().coerceIn(0f, 1f),
+            onValueChange = {
+                // Accessibility and keyboard can still set progress when no pointer owns the track.
+                if (!pointerOwnsSlider && (!hasTouchPreview || (latestScrub && latestProvider?.isCurrent() == true))) {
+                    onAction(VideoPlayerAction.SeekTo((it * state.durationMs).toLong()))
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .focusProperties { canFocus = !isTvPresentation },
-            enabled = state.canSeek,
+            enabled = state.canSeek && (!hasTouchPreview || scrub),
             colors = colors,
             compactThumb = true,
             trackHeight = if (thickTrack) 6.dp else 2.dp,
         )
+        if (displayed != null) {
+            val image = timelineScrub?.frame?.takeIf { it.bucket == videoTimelineFrameBucket(displayed) }
+            TimelineThumbnailPopup(displayed, fraction.toFloat(), thumbInsetPx.roundToInt(), rtl, timelineBounds, image?.bitmap)
+        }
+    }
+}
+
+/** Non-interactive popup: its placement never changes the player's layout or drag target. */
+@Composable
+private fun TimelineThumbnailPopup(
+    positionMs: Long,
+    progress: Float,
+    thumbInsetPx: Int,
+    rtl: Boolean,
+    timelineBounds: IntRect?,
+    bitmap: ImageBitmap?,
+) {
+    val gapPx = with(LocalDensity.current) { 7.dp.roundToPx() }
+    val edgePx = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val provider = remember(progress, thumbInsetPx, rtl, gapPx, edgePx, timelineBounds) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val fraction = if (rtl) 1f - progress else progress
+                // Popup's implicit anchor may cover the whole control row instead of the
+                // slider. Use the measured seek track so the card follows the actual thumb.
+                val track = timelineBounds ?: anchorBounds
+                val trackWidth = (track.width - 2 * thumbInsetPx).coerceAtLeast(0)
+                val thumb = track.left + thumbInsetPx + (trackWidth * fraction).roundToInt()
+                val maxLeft = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val margin = edgePx.coerceAtMost(maxLeft / 2)
+                return IntOffset(
+                    (thumb - popupContentSize.width / 2).coerceIn(margin, maxLeft - margin),
+                    (track.top - popupContentSize.height - gapPx).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+                )
+            }
+        }
+    }
+    Popup(
+        popupPositionProvider = provider,
+        properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Surface(
+            modifier = Modifier.testTag("video-scrub-preview"),
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xF2212121),
+            contentColor = Color.White,
+            shadowElevation = 4.dp,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (bitmap != null) Box(
+                    modifier = Modifier.width(160.dp).height(90.dp).background(Color.Black)
+                        .testTag("video-scrub-preview-image"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                }
+                Text(
+                    text = formatPlaybackTime(positionMs),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
     }
 }
 

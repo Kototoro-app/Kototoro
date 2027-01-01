@@ -21,10 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,6 +48,9 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.text.AndroidUiStrings
+import org.skepsun.kototoro.core.prefs.UiPresentationMode
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.UiPresentationConfig
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -67,6 +73,251 @@ class VideoPlayerControlsLayoutTest {
 
     @Test
     fun wideToolbarKeepsCoreActionsVisibleAndClickable() = verifyControls(widthDp = 840, fontScale = 1f)
+
+    @Test
+    fun timelineScrubShowsRealFramesAndCommitsOnlyOnRelease() = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val video = File.createTempFile("scrub-colors-", ".mp4", context.cacheDir)
+        instrumentation.context.assets.open("video/scrub-colors.mp4").use { input ->
+            video.outputStream().use(input::copyTo)
+        }
+        val preview = org.skepsun.kototoro.video.ui.VideoScrubPreviewController(
+            activity.lifecycleScope,
+        )
+        val seeks = CopyOnWriteArrayList<Long>()
+        val seekOrigins = CopyOnWriteArrayList<String>()
+        var generation by mutableStateOf(0L)
+        var locked by mutableStateOf(false)
+        var allowFrames by mutableStateOf(true)
+        fun awaitFrame(color: Int) {
+            val deadline = SystemClock.uptimeMillis() + 8_000
+            while (SystemClock.uptimeMillis() < deadline) {
+                var pixel: Int? = null
+                instrumentation.runOnMainSync {
+                    val frame = preview.frame?.bitmap?.asAndroidBitmap()
+                    if (frame != null) pixel = frame.getPixel(frame.width / 2, frame.height / 2)
+                }
+                if (pixel != null) {
+                    val c = pixel!!
+                    val channels = listOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
+                    if (channels[color] > 180 && channels.withIndex().all { (i, v) -> i == color || v < 80 }) return
+                }
+                SystemClock.sleep(80)
+            }
+            error("Did not receive color channel $color")
+        }
+        fun sliderNode(): AccessibilityNodeInfo {
+            fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null) return null
+                if (node.rangeInfo != null) return node
+                for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+                return null
+            }
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (SystemClock.uptimeMillis() < deadline) {
+                find(instrumentation.uiAutomation.rootInActiveWindow)?.let { node ->
+                    return node
+                }
+                SystemClock.sleep(50)
+            }
+            error("No timeline in accessibility tree")
+        }
+        fun sliderBounds() = Rect().also(sliderNode()::getBoundsInScreen)
+        fun motion(down: Long, action: Int, bounds: Rect, fraction: Float) {
+            val x = bounds.left + bounds.width() * fraction
+            val event = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, bounds.exactCenterY(), 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            instrumentation.sendPointerSync(event)
+            event.recycle()
+        }
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        CompositionLocalProvider(LocalUiStrings provides AndroidUiStrings(activity)) {
+                            Box(Modifier.fillMaxSize().background(Color(0xff161b24))) {
+                                val capturedGeneration = generation
+                                VideoPlayerControls(
+                                    state = VideoPlayerControlState(title = "Synthetic scrub test", durationMs = 12_000,
+                                        positionMs = 1_000, canSeek = true, isScreenLocked = locked),
+                                    onAction = { if (it is VideoPlayerAction.SeekTo) {
+                                        seeks += it.positionMs
+                                        seekOrigins += "material:" + it.positionMs
+                                    } },
+                                    timelineScrub = VideoTimelineScrub(
+                                        sessionKey = capturedGeneration,
+                                        frame = preview.frame,
+                                        isCurrent = { generation == capturedGeneration && !locked },
+                                        onPreview = { position -> preview.request(position, 12_000) {
+                                            if (!allowFrames) null else org.skepsun.kototoro.video.player.createVideoScrubFrameSource(
+                                                activity, org.skepsun.kototoro.video.player.PlaybackRequest(
+                                                    "fixture", android.net.Uri.fromFile(video),
+                                                    org.skepsun.kototoro.video.player.PlaybackMediaKind.PROGRESSIVE,
+                                                ), okhttp3.OkHttpClient(),
+                                            )
+                                        } },
+                                        onFinish = { position ->
+                                            preview.end()
+                                            if (position != null) {
+                                                seeks += position
+                                                seekOrigins += "finish:" + position
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            instrumentation.waitForIdleSync()
+            val bounds = sliderBounds()
+            val firstDown = SystemClock.uptimeMillis()
+            motion(firstDown, android.view.MotionEvent.ACTION_DOWN, bounds, 0.18f)
+            awaitFrame(0)
+            motion(firstDown, android.view.MotionEvent.ACTION_MOVE, bounds, 0.58f)
+            awaitFrame(1)
+            motion(firstDown, android.view.MotionEvent.ACTION_MOVE, bounds, 0.88f)
+            awaitFrame(2)
+            assertTrue("No seek while dragging", seeks.isEmpty())
+            // Native extraction completion precedes the Popup window's next draw,
+            // so poll the rendered screenshot rather than racing that compositor.
+            val deadline = SystemClock.uptimeMillis() + 3_000
+            var screenshot = instrumentation.uiAutomation.takeScreenshot()
+            var blueBottom = -1
+            while (SystemClock.uptimeMillis() < deadline) {
+                blueBottom = -1
+                for (y in 0 until screenshot.height step 4) for (x in 0 until screenshot.width step 4) {
+                    val c = screenshot.getPixel(x, y)
+                    if (android.graphics.Color.blue(c) > 180 && android.graphics.Color.red(c) < 70 &&
+                        android.graphics.Color.green(c) < 70) blueBottom = y
+                }
+                if (blueBottom >= 0) break
+                screenshot.recycle()
+                SystemClock.sleep(120)
+                screenshot = instrumentation.uiAutomation.takeScreenshot()
+            }
+            val output = File(context.getExternalFilesDir(null), "timeline-scrub-preview.png")
+            output.outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            screenshot.recycle()
+            val captionHeight = (activity.resources.displayMetrics.density * 26).toInt()
+            assertTrue("Real thumbnail is drawn above the slider, blueBottom=$blueBottom, bounds=$bounds",
+                blueBottom > 0 && blueBottom + captionHeight < bounds.top)
+            motion(firstDown, android.view.MotionEvent.ACTION_UP, bounds, 0.88f)
+            instrumentation.waitForIdleSync()
+            assertEquals(1, seeks.size)
+            assertTrue("Release target was the dragged position", seeks.single() in 9_500..11_500)
+            instrumentation.runOnMainSync { assertNull(preview.frame) }
+
+            val secondDown = SystemClock.uptimeMillis()
+            motion(secondDown, android.view.MotionEvent.ACTION_DOWN, bounds, 0.18f)
+            awaitFrame(0)
+            motion(secondDown, android.view.MotionEvent.ACTION_CANCEL, bounds, 0.18f)
+            instrumentation.waitForIdleSync()
+            assertEquals(1, seeks.size)
+            instrumentation.runOnMainSync { assertNull(preview.frame) }
+
+            val thirdDown = SystemClock.uptimeMillis()
+            motion(thirdDown, android.view.MotionEvent.ACTION_DOWN, bounds, 0.58f)
+            awaitFrame(1)
+            assertEquals("No late seek before lock: $seekOrigins", 1, seeks.size)
+            instrumentation.runOnMainSync { generation++; preview.reset(); locked = true }
+            instrumentation.waitForIdleSync()
+            motion(thirdDown, android.view.MotionEvent.ACTION_UP, bounds, 0.58f)
+            instrumentation.waitForIdleSync()
+            assertEquals("Lock cancels without seek: $seekOrigins", 1, seeks.size)
+            instrumentation.runOnMainSync {
+                locked = false
+                generation++
+                preview.reset()
+            }
+            instrumentation.waitForIdleSync()
+            val switchedBounds = sliderBounds()
+            val switchingDown = SystemClock.uptimeMillis()
+            motion(switchingDown, android.view.MotionEvent.ACTION_DOWN, switchedBounds, 0.58f)
+            awaitFrame(1)
+            instrumentation.runOnMainSync { generation++; preview.reset() }
+            instrumentation.waitForIdleSync()
+            motion(switchingDown, android.view.MotionEvent.ACTION_MOVE, switchedBounds, 0.82f)
+            motion(switchingDown, android.view.MotionEvent.ACTION_UP, switchedBounds, 0.82f)
+            instrumentation.waitForIdleSync()
+            assertEquals("Old pointer cannot seek the newly selected video: $seekOrigins", 1, seeks.size)
+            instrumentation.runOnMainSync {
+                assertNull(preview.frame)
+                allowFrames = false
+            }
+            val fallbackBounds = sliderBounds()
+            val fallbackDown = SystemClock.uptimeMillis()
+            motion(fallbackDown, android.view.MotionEvent.ACTION_DOWN, fallbackBounds, 0.45f)
+            SystemClock.sleep(400)
+            instrumentation.runOnMainSync { assertNull(preview.frame) }
+            assertEquals("Unavailable thumbnails do not seek while dragging", 1, seeks.size)
+            motion(fallbackDown, android.view.MotionEvent.ACTION_UP, fallbackBounds, 0.45f)
+            instrumentation.waitForIdleSync()
+            assertEquals("Time-only fallback still seeks once", 2, seeks.size)
+            val arguments = android.os.Bundle().apply {
+                putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 0.25f)
+            }
+            assertTrue("Accessibility can set progress without a touch drag",
+                sliderNode().performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, arguments))
+            instrumentation.waitForIdleSync()
+            assertEquals("Accessibility seek remains immediate and single", 3, seeks.size)
+            assertTrue(seeks.last() in 2_900..3_100)
+        } finally {
+            instrumentation.runOnMainSync { preview.reset() }
+            video.delete()
+        }
+    }
+
+    @Test
+    fun tvTimelineKeepsDpadSeekWithoutThumbnailProvider() = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val seeks = CopyOnWriteArrayList<Long>()
+        val previewCalls = AtomicInteger()
+        val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(
+                        LocalUiStrings provides AndroidUiStrings(activity),
+                        LocalUiPresentationConfig provides tv,
+                    ) {
+                        Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+                            VideoPlayerBottomControls(
+                                state = VideoPlayerControlState(durationMs = 30_000, positionMs = 4_000, canSeek = true),
+                                onAction = { if (it is VideoPlayerAction.SeekTo) seeks += it.positionMs },
+                                timelineScrub = VideoTimelineScrub("tv", null,
+                                    onPreview = { previewCalls.incrementAndGet() },
+                                    onFinish = { previewCalls.incrementAndGet() }),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        instrumentation.waitForIdleSync()
+        fun timeline(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.viewIdResourceName == "video-seek-slider" && node.isFocusable) return node
+            for (i in 0 until node.childCount) timeline(node.getChild(i))?.let { return it }
+            return null
+        }
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        var slider: AccessibilityNodeInfo? = null
+        while (slider == null && SystemClock.uptimeMillis() < deadline) {
+            slider = timeline(instrumentation.uiAutomation.rootInActiveWindow)
+            if (slider == null) SystemClock.sleep(50)
+        }
+        assertTrue("TV seek slider keeps physical focus",
+            requireNotNull(slider).performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        instrumentation.waitForIdleSync()
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+        instrumentation.waitForIdleSync()
+        assertEquals(listOf(14_000L, 0L), seeks.toList())
+        assertEquals(0, previewCalls.get())
+    }
 
     private enum class Mode { Portrait, Landscape, Pip, Locked, Tv, NoChapters }
 

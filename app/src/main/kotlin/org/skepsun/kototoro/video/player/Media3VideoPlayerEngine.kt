@@ -207,6 +207,18 @@ class Media3VideoPlayerEngine(
         exoPlayer.clearVideoSurface()
     }
 
+    /** Preview uses only the active, seekable, unprotected primary video. */
+    internal fun createScrubFrameSource(): VideoScrubFrameSource? {
+        val request = currentRequest ?: return null
+        if (exoPlayer.currentMediaItem?.mediaId != request.requestId || !exoPlayer.isCurrentMediaItemSeekable
+            || exoPlayer.currentMediaItem?.localConfiguration?.drmConfiguration != null) return null
+        val selectedVideo = exoPlayer.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }
+        if (selectedVideo.isEmpty() || selectedVideo.any { group ->
+            (0 until group.length).any { group.isTrackSelected(it) && group.getTrackFormat(it).drmInitData != null }
+        }) return null
+        return createVideoScrubFrameSource(appContext, request, httpClient)
+    }
+
     override fun load(request: PlaybackRequest) {
         currentRequest = request
         loopbackDashPreparation = null

@@ -8,6 +8,7 @@ import androidx.media3.ui.SubtitleView
 import java.util.Locale
 import okhttp3.Interceptor
 import org.skepsun.kototoro.parsers.model.ContentExternalTrack
+import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.video.domain.PlaybackSubtitle
 import org.skepsun.kototoro.video.domain.SubtitleOrigin
 
@@ -59,6 +60,13 @@ enum class PlaybackMediaKind {
     TORRENT,
 }
 
+/** Exact registered origin of the built-in video cache, never a second plugin resolution. */
+data class VideoScrubPreviewOrigin(
+    val uri: Uri,
+    val headers: Map<String, String>,
+    val source: ContentSource?,
+)
+
 data class PlaybackRequest(
     val requestId: String,
     val uri: Uri,
@@ -71,6 +79,8 @@ data class PlaybackRequest(
     val allowAniyomiLoopbackDashCodecProbe: Boolean = false,
     /** Highest video height adaptive streams should pick, or 0 for no limit. */
     val maxVideoHeight: Int = 0,
+    val scrubPreviewOrigin: VideoScrubPreviewOrigin? = null,
+    val allowScrubPreview: Boolean = true,
 )
 
 enum class VideoPlaybackStatus {
