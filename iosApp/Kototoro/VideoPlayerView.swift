@@ -58,6 +58,8 @@ final class VideoPlayerModel: ObservableObject {
     private let seekSession = VideoSeekSession()
     @Published private(set) var pausedLayerRefresh = 0
     @Published private(set) var pausedSeekFailed = false
+    fileprivate var sceneAllowsPausedRecovery = false
+    fileprivate var pipAllowsPausedRecovery: @MainActor () -> Bool = { false }
     private let markerKey: String
     @Published private(set) var markers: VideoSkipMarkers
     private var skipSession = VideoSkipSession()
@@ -356,14 +358,14 @@ final class VideoPlayerModel: ObservableObject {
         guard let player else { return }
         endFastHold()
         if player.timeControlStatus == .paused {
-            cancelPausedSeekRecovery()
+            seekSession.playbackWillResume()
             pausedSeekFailed = false
             player.playImmediately(atRate: rate)
         } else { player.pause() }
     }
 
     func cancelPausedSeekRecovery() {
-        seekSession.cancelPausedRecovery()
+        seekSession.cancelPausedRecoveryForPresentation()
     }
 
     func toggleMarker(_ kind: VideoSkipMarkers.Kind) {
@@ -387,7 +389,10 @@ final class VideoPlayerModel: ObservableObject {
         let target = max(0, duration > 0 ? min(seconds, duration - 0.5) : seconds)
         pausedSeekFailed = false
         clock.setPosition(target)
-        seekSession.seek(player: player, to: target, refreshPausedLayer: { [weak self, weak player] in
+        seekSession.seek(player: player, to: target, presentationAllowsRecovery: { [weak self] in
+            guard let self else { return false }
+            return self.sceneAllowsPausedRecovery && self.pipAllowsPausedRecovery()
+        }, refreshPausedLayer: { [weak self, weak player] in
             guard let self, let player, self.player === player, !self.isClosing,
                   player.timeControlStatus == .paused, player.rate == 0 else { return }
             self.pausedLayerRefresh &+= 1
@@ -907,9 +912,9 @@ final class VideoPlayerModel: ObservableObject {
                 if status == .paused {
                     self.endFastHold()
                 } else {
-                    self.cancelPausedSeekRecovery()
                     self.pausedSeekFailed = false
                     if status == .playing { self.seekSession.playbackStarted() }
+                    else { self.seekSession.playbackWillResume() }
                 }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
@@ -961,7 +966,7 @@ final class VideoPlayerModel: ObservableObject {
         on(center.playCommand) { [weak self] _ in
             guard let player = self?.player else { return .commandFailed }
             self?.endFastHold()
-            self?.cancelPausedSeekRecovery()
+            self?.seekSession.playbackWillResume()
             self?.pausedSeekFailed = false
             player.playImmediately(atRate: self?.rate ?? 1); return .success
         }
@@ -1186,7 +1191,12 @@ struct VideoPlayerView: View {
         .background(PlayerRotationWindowProbe(rotation: screenRotation).allowsHitTesting(false))
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
-        .task { model.library = library.library; await model.load() }
+        .task {
+            model.sceneAllowsPausedRecovery = scenePhase == .active
+            model.pipAllowsPausedRecovery = { [weak pip = pip] in pip?.isPresenting == false }
+            model.library = library.library
+            await model.load()
+        }
         .onChange(of: model.isPlaying) { _, playing in if playing { scheduleHide() } else { setControls(true) } }
         .onChange(of: focusedControl) { _, _ in refreshAutoHide() }
         .onChange(of: voiceOver) { _, enabled in
@@ -1194,6 +1204,7 @@ struct VideoPlayerView: View {
             refreshAutoHide()
         }
         .onChange(of: scenePhase) { _, phase in
+            model.sceneAllowsPausedRecovery = phase == .active
             if phase != .active {
                 model.endFastHold()
                 model.cancelPausedSeekRecovery()
@@ -1446,7 +1457,7 @@ struct VideoPlayerView: View {
             model.cancelPausedSeekRecovery()
             pip.start()
         }
-            .accessibilityIdentifier("player.pip")
+        .accessibilityIdentifier("player.pip")
     }
 
     private var centerBar: some View {
@@ -2260,10 +2271,13 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     private(set) var isPossible = false
     private var controller: AVPictureInPictureController?
     private var observation: NSKeyValueObservation?
+    private var transitionInProgress = false
 
     func attach(_ layer: AVPlayerLayer) {
         guard controller?.playerLayer !== layer, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        transitionInProgress = false
         let controller = AVPictureInPictureController(playerLayer: layer)
+        controller?.delegate = self
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
         observation = controller?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] pip, _ in
             let possible = pip.isPictureInPicturePossible
@@ -2273,10 +2287,41 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     var isPresenting: Bool {
-        controller?.isPictureInPictureActive == true || controller?.isPictureInPictureSuspended == true
+        transitionInProgress || controller?.isPictureInPictureActive == true ||
+        controller?.isPictureInPictureSuspended == true
     }
 
-    func start() { controller?.startPictureInPicture() }
+    func start() {
+        guard let controller, controller.isPictureInPicturePossible else { return }
+        transitionInProgress = true
+        controller.startPictureInPicture()
+    }
+
+    func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = true
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
+
+    func pictureInPictureControllerWillStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = true
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
 }
 
 /// A manual player rotation changes the entire window scene, not just the player.

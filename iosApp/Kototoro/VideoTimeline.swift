@@ -19,40 +19,63 @@ final class VideoSeekSession {
         weak var player: AVPlayer?
         weak var item: AVPlayerItem?
         let request: Int
-        let target: Double
+        let presentationAllowed: @MainActor () -> Bool
         let refresh: @MainActor () -> Void
         let failed: @MainActor (Double?) -> Void
+        let settled: @MainActor (Double) -> Void
         var hasPrerolled = false
-        var prerollSucceeded = false
-        var nativeTime: Double?
+        var outcome: VideoPausedSeekOutcome
 
-        init(player: AVPlayer, item: AVPlayerItem, request: Int, target: Double,
-             refresh: @escaping @MainActor () -> Void, failed: @escaping @MainActor (Double?) -> Void) {
+        init(player: AVPlayer, item: AVPlayerItem, request: Int, target: Double, origin: Double?,
+             presentationAllowed: @escaping @MainActor () -> Bool,
+             refresh: @escaping @MainActor () -> Void, failed: @escaping @MainActor (Double?) -> Void,
+             settled: @escaping @MainActor (Double) -> Void) {
             self.player = player
             self.item = item
             self.request = request
-            self.target = target
+            self.presentationAllowed = presentationAllowed
             self.refresh = refresh
             self.failed = failed
+            self.settled = settled
+            outcome = VideoPausedSeekOutcome(target: target, origin: origin)
         }
     }
 
     func reset() {
         generation &+= 1
-        cancelPausedRecovery()
+        stopRecovery(cancelPreroll: true)
         pending = nil
         unconfirmedHistoryPosition = nil
     }
 
-    /// User/system playback or a presentation change takes priority over delayed paused work.
-    /// Do not cancel the actual seek here: playback may finish it normally.
-    func cancelPausedRecovery() {
+    /// When playback is requested, stop paused preparation but let the original seek complete.
+    /// If the native callback already arrived during recovery, wait for actual playback instead.
+    func playbackWillResume() {
+        // Once the user requests playback, do not keep the paused watchdog's pending marker indefinitely.
+        // An outstanding native seek is not cancelled; its callback or observed playback can still confirm it.
+        if recovery != nil { pending = nil }
         stopRecovery(cancelPreroll: true)
     }
 
     func playbackStarted() {
-        cancelPausedRecovery()
-        if pending == nil { unconfirmedHistoryPosition = nil }
+        playbackWillResume()
+        if unconfirmedHistoryPosition != nil {
+            // Real playback is authoritative; ignore an unresolved older paused callback from here on.
+            generation &+= 1
+            pending = nil
+            unconfirmedHistoryPosition = nil
+        }
+    }
+
+    /// Do not leave a paused seek pending forever when its inline recovery is deliberately cancelled
+    /// (scene departure/PiP). Preserve the last confirmed history rather than the optimistic target.
+    func cancelPausedRecoveryForPresentation() {
+        guard let attempt = recovery else { return }
+        if let player = attempt.player, player.timeControlStatus == .playing || player.rate != 0 {
+            playbackStarted()
+            return
+        }
+        finish(attempt, resolution: attempt.outcome.cancel(), presentationCancellation: true)
     }
 
     private func stopRecovery(cancelPreroll: Bool) {
@@ -65,7 +88,14 @@ final class VideoSeekSession {
         }
     }
 
+    private static func isOrdinaryLocalFile(_ item: AVPlayerItem) -> Bool {
+        guard let asset = item.asset as? AVURLAsset, asset.url.isFileURL else { return false }
+        // Offline HLS/DASH manifests may also be file URLs; never add preroll for playlists.
+        return !["m3u", "m3u8", "mpd"].contains(asset.url.pathExtension.lowercased())
+    }
+
     func seek(player: AVPlayer, to target: Double,
+              presentationAllowsRecovery: @escaping @MainActor () -> Bool = { true },
               refreshPausedLayer: @escaping @MainActor () -> Void = {},
               recoveryFailed: @escaping @MainActor (Double?) -> Void = { _ in },
               settled: @escaping @MainActor (Double) -> Void) {
@@ -73,18 +103,20 @@ final class VideoSeekSession {
         let original = unconfirmedHistoryPosition ?? player.currentTime().seconds
         generation &+= 1
         let request = generation
-        cancelPausedRecovery()
+        stopRecovery(cancelPreroll: true)
         pending = target
         let item = player.currentItem
 
         // The iOS paused file decoder can accept a time but stall without presenting a new frame when the
-        // next keyframe is outside the seek window. Do not introduce extra preparation for network/HLS,
-        // external playback, or normal seeks that settle before the watchdog.
-        if let item, let asset = item.asset as? AVURLAsset, asset.url.isFileURL,
-           player.status == .readyToPlay, player.timeControlStatus == .paused, player.rate == 0, !player.isExternalPlaybackActive {
-            unconfirmedHistoryPosition = original.isFinite && original >= 0 ? original : nil
+        // next keyframe is outside the seek window. Ordinary/playing/remote seeks never add preparation.
+        if let item, original.isFinite, original >= 0, Self.isOrdinaryLocalFile(item), presentationAllowsRecovery(),
+           player.status == .readyToPlay, player.timeControlStatus == .paused, player.rate == 0,
+           !player.isExternalPlaybackActive {
+            unconfirmedHistoryPosition = original
             let attempt = PausedRecovery(player: player, item: item, request: request, target: target,
-                                         refresh: refreshPausedLayer, failed: recoveryFailed)
+                                         origin: unconfirmedHistoryPosition,
+                                         presentationAllowed: presentationAllowsRecovery,
+                                         refresh: refreshPausedLayer, failed: recoveryFailed, settled: settled)
             recovery = attempt
             recoveryTimer = Task { [weak self, weak attempt] in
                 do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
@@ -95,7 +127,6 @@ final class VideoSeekSession {
             unconfirmedHistoryPosition = nil
         }
 
-        // Preserve the established tolerance for ordinary local and remote seeks.
         let tolerance = CMTime(seconds: 0.25, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self, weak player, weak item] finished in
@@ -103,25 +134,24 @@ final class VideoSeekSession {
                 guard let self, let player, self.generation == request,
                       item != nil, player.currentItem === item else { return }
                 let actual = player.currentTime().seconds
-                self.pending = nil
 
+                if let attempt = self.recovery, attempt.hasPrerolled {
+                    // Do not settle/clear history merely because seek reported success while recovery is active.
+                    let decision = attempt.outcome.nativeFinished(success: finished, actual: actual, playerTime: actual)
+                    self.finish(attempt, resolution: decision)
+                    return
+                }
+
+                // Fast/native path remains unchanged: no recovery was started.
+                self.pending = nil
+                self.stopRecovery(cancelPreroll: true)
                 if finished, actual.isFinite {
                     self.unconfirmedHistoryPosition = nil
                     settled(actual)
-                    if let attempt = self.recovery, attempt.hasPrerolled {
-                        attempt.nativeTime = actual
-                        self.refreshIfRecovered(attempt)
-                    } else {
-                        self.stopRecovery(cancelPreroll: false)
-                    }
                 } else if self.unconfirmedHistoryPosition != nil, player.timeControlStatus == .paused {
-                    // A cancelled seek's optimistic currentTime is not proof that a frame was delivered.
-                    self.cancelPausedRecovery()
                     recoveryFailed(self.unconfirmedHistoryPosition)
                 } else {
-                    self.cancelPausedRecovery()
                     if player.timeControlStatus == .playing { self.unconfirmedHistoryPosition = nil }
-                    // Preserve existing behavior for non-local or active playback interruption.
                     if actual.isFinite { settled(actual) }
                 }
             }
@@ -133,13 +163,13 @@ final class VideoSeekSession {
               let player = attempt.player, let item = attempt.item,
               player.currentItem === item, player.status == .readyToPlay,
               player.timeControlStatus == .paused, player.rate == 0,
-              !player.isExternalPlaybackActive else { return false }
+              !player.isExternalPlaybackActive, attempt.presentationAllowed() else { return false }
         return true
     }
 
     private func preroll(_ attempt: PausedRecovery) {
         guard isCurrentPaused(attempt), pending != nil, let player = attempt.player else {
-            if recovery === attempt { cancelPausedRecovery() }
+            if recovery === attempt { cancelPausedRecoveryForPresentation() }
             return
         }
         attempt.hasPrerolled = true
@@ -147,53 +177,48 @@ final class VideoSeekSession {
         // remains zero. No play/pause tricks, audio changes, repeated seeks or replacement AVPlayerItem.
         player.preroll(atRate: 1) { [weak self, weak attempt] success in
             Task { @MainActor in
-                guard let self, let attempt else { return }
-                guard self.isCurrentPaused(attempt) else {
-                    if self.recovery === attempt { self.cancelPausedRecovery() }
-                    return
-                }
-                if success {
-                    attempt.prerollSucceeded = true
-                    self.refreshIfRecovered(attempt)
-                } else {
-                    self.failRecovery(attempt)
-                }
+                guard let self, let attempt, self.recovery === attempt,
+                      let player = attempt.player else { return }
+                let decision = attempt.outcome.prerollFinished(success: success, playerTime: player.currentTime().seconds)
+                self.finish(attempt, resolution: decision)
             }
         }
         recoveryTimer = Task { [weak self, weak attempt] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            guard let self, let attempt else { return }
-            guard self.isCurrentPaused(attempt) else {
-                if self.recovery === attempt { self.cancelPausedRecovery() }
-                return
-            }
-            self.failRecovery(attempt)
+            guard let self, let attempt, self.recovery === attempt else { return }
+            self.finish(attempt, resolution: attempt.outcome.fail())
         }
     }
 
-    private func refreshIfRecovered(_ attempt: PausedRecovery) {
-        guard isCurrentPaused(attempt), attempt.prerollSucceeded,
-              let nativeTime = attempt.nativeTime, let player = attempt.player else { return }
-        let actual = player.currentTime().seconds
-        // Require both true native callbacks and a position within the original small seek window.
-        guard actual.isFinite, abs(actual - nativeTime) <= 0.1,
-              abs(nativeTime - attempt.target) <= 0.35 else {
-            failRecovery(attempt)
+    private func finish(_ attempt: PausedRecovery, resolution: VideoPausedSeekOutcome.Resolution,
+                        presentationCancellation: Bool = false) {
+        guard recovery === attempt, generation == attempt.request else { return }
+        // A user/system play intent can race either callback; normal playback must not be cancelled.
+        if !presentationCancellation, let player = attempt.player,
+           player.timeControlStatus != .paused || player.rate != 0 {
+            if player.timeControlStatus == .playing { playbackStarted() } else { playbackWillResume() }
             return
         }
-        stopRecovery(cancelPreroll: false)
-        attempt.refresh()
-    }
-
-    private func failRecovery(_ attempt: PausedRecovery) {
-        guard isCurrentPaused(attempt) else { return }
-        let unresolved = pending != nil
-        let origin = unconfirmedHistoryPosition
-        generation &+= 1
-        pending = nil
-        cancelPausedRecovery()
-        if unresolved { attempt.item?.cancelPendingSeeks() }
-        attempt.failed(origin)
+        let effective = isCurrentPaused(attempt) ? resolution : .cancelled(attempt.outcome.origin)
+        switch effective {
+        case .waiting, .ignored:
+            return
+        case let .recovered(actual):
+            // Both callbacks and target checks passed; only now accept the new confirmed position.
+            pending = nil
+            unconfirmedHistoryPosition = nil
+            stopRecovery(cancelPreroll: false)
+            attempt.settled(actual)
+            if generation == attempt.request { attempt.refresh() }
+        case let .failed(origin), let .cancelled(origin):
+            // Reject the optimistic seek and stale subsequent callbacks, including after a presentation change.
+            generation &+= 1
+            pending = nil
+            unconfirmedHistoryPosition = origin
+            stopRecovery(cancelPreroll: true)
+            if attempt.outcome.nativeTime == nil { attempt.item?.cancelPendingSeeks() }
+            attempt.failed(origin)
+        }
     }
 }
 
