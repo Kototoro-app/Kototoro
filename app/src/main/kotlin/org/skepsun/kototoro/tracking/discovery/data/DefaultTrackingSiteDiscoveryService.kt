@@ -2,6 +2,16 @@
 package org.skepsun.kototoro.tracking.discovery.data
 
 import java.net.SocketTimeoutException
+import okhttp3.CookieJar
+import okhttp3.OkHttpClient
+import org.skepsun.kototoro.core.network.BaseHttpClient
+import org.skepsun.kototoro.core.network.createKtorOkHttpClient
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingApi
+import org.skepsun.kototoro.tracking.discovery.PublicTrackingSite
+import org.skepsun.kototoro.tracking.discovery.TrackingQuery
+import org.skepsun.kototoro.tracking.discovery.TrackingSectionIds
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingSitePage
+import org.skepsun.kototoro.tracking.discovery.domain.nextTrendingPage
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -63,7 +73,12 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     private val cacheRepository: TrackingSiteCacheRepository,
     private val comickRepository: org.skepsun.kototoro.scrobbling.comick.data.ComickRepository,
     private val appSettings: AppSettings,
+    @BaseHttpClient baseClient: OkHttpClient,
 ) : TrackingSiteDiscoveryService {
+
+    private val publicTracking by lazy {
+        PublicTrackingApi(createKtorOkHttpClient(baseClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()))
+    }
 
     private fun siblingCategorySortOption(
         id: String,
@@ -627,13 +642,25 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
     }
 
     override suspend fun getTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
-        val raw = getTrendingRaw(catalog)
-        return if (EditionProfile.isPure && catalog.contentType == ContentType.MANGA) {
-            raw.filter(PureBrowseHomePolicy::isAllowedTrackingItem)
-        } else {
-            raw
-        }
+        if (catalog.isMangaUpdatesReleaseFeed) return nextTrendingPage(catalog).items
+        return getTrendingPage(catalog).items
     }
+
+    private val TrackingSiteCatalog.isMangaUpdatesReleaseFeed: Boolean
+        get() = service == ScrobblerService.MANGAUPDATES && category == "mu_updated"
+
+    override suspend fun getTrendingPage(catalog: TrackingSiteCatalog): TrackingSitePage {
+        if (catalog.isMangaUpdatesReleaseFeed) return mangaUpdatesReleases(catalog)
+        val items = getTrendingRaw(catalog).forEdition(catalog)
+        return TrackingSitePage(items, hasMore = items.isNotEmpty(), page = catalog.page)
+    }
+
+    private fun List<TrackingSiteItem>.forEdition(catalog: TrackingSiteCatalog): List<TrackingSiteItem> =
+        if (EditionProfile.isPure && catalog.contentType == ContentType.MANGA) {
+            filter(PureBrowseHomePolicy::isAllowedTrackingItem)
+        } else {
+            this
+        }
 
     private suspend fun getTrendingRaw(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         if (catalog.service == ScrobblerService.KITSU) {
@@ -1352,6 +1379,38 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
 
     // ── MangaUpdates helpers ────────────────────
 
+    private suspend fun mangaUpdatesReleases(catalog: TrackingSiteCatalog): TrackingSitePage {
+        if (catalog.contentType in VIDEO_CONTENT_TYPES) return TrackingSitePage(emptyList(), false, catalog.page)
+        val kind = if (catalog.contentType in NOVEL_CONTENT_TYPES) "NOVEL" else "MANGA"
+        val page = publicTracking.sectionPage(
+            PublicTrackingSite.MANGAUPDATES,
+            kind,
+            TrackingQuery(TrackingSectionIds.RELEASES, page = catalog.page + 1, date = LocalDate.now().toString()),
+        )
+        val items = page.items.mapNotNull { series ->
+            if (kind == "MANGA" && MANGAUPDATES_MANGA_TYPES.none { it.equals(series.remoteType, true) }) {
+                return@mapNotNull null
+            }
+            val altTitle = series.alternateTitles.firstOrNull { it != series.title }
+            TrackingSiteItem(
+                service = ScrobblerService.MANGAUPDATES,
+                remoteId = series.remoteId,
+                title = series.title,
+                altTitle = altTitle,
+                primaryTitle = series.title,
+                secondaryTitle = altTitle,
+                updatedAtText = series.releaseDate,
+                coverUrl = series.coverUrl,
+                score = series.score,
+                scoreMax = series.scoreMax,
+                url = series.url,
+                mediaType = series.remoteType,
+                startYear = series.year,
+            )
+        }
+        return TrackingSitePage(items.forEdition(catalog), page.hasMore, catalog.page)
+    }
+
     private suspend fun getMangaUpdatesTrending(catalog: TrackingSiteCatalog): List<TrackingSiteItem> {
         val category = catalog.category ?: "mu_score"
         val page = catalog.page + 1 // convert 0-based to 1-based
@@ -1375,7 +1434,6 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val orderby = catalog.trackingSortKey ?: when {
             category == PureBrowseHomePolicy.MU_MANGA_WEEKLY -> "week_pos"
             category.contains("score") -> "score"
-            category.contains("updated") -> "updated"
             category.contains("year") -> "year"
             category.contains("title") -> "title"
             else -> "score"

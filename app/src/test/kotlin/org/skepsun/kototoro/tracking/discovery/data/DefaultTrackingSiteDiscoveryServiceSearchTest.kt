@@ -13,7 +13,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.skepsun.kototoro.tracking.discovery.domain.nextTrendingPage
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -75,7 +82,10 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         every { appSettings.isNsfwContentDisabled } answers { nsfwDisabled }
     }
 
-    private val service = DefaultTrackingSiteDiscoveryService(
+    private val service = discoveryService(OkHttpClient())
+
+    private fun discoveryService(client: OkHttpClient) = DefaultTrackingSiteDiscoveryService(
+        baseClient = client,
         repositoryMap = repositoryMap,
         aniListRepository = aniListRepository,
         bangumiRepository = bangumiRepository,
@@ -97,6 +107,96 @@ class DefaultTrackingSiteDiscoveryServiceSearchTest {
         cover = null,
         url = "https://example.test/$id",
     )
+
+    @Test
+    fun `recently updated uses public releases and skips novel and duplicate pages`() = runBlocking {
+        MockWebServer().use { server ->
+            val base = server.url("/")
+            val client = OkHttpClient.Builder().readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    check(request.url.host == "api.mangaupdates.com")
+                    chain.proceed(request.newBuilder().url(base.resolve(request.url.encodedPath)!!).build())
+                }.build()
+            val discovery = discoveryService(client)
+            val site = ScrobblerService.MANGAUPDATES
+            val category = discovery.getCapabilities(site).discoveryCategories.single { it.id == "mu_score" }
+                .sortOptions.single { it.id == "mu_updated" }.targetCategoryId
+            val catalog = TrackingSiteCatalog(site, contentType = ContentType.MANGA, category = category)
+
+            fun enqueuePage(id: Long, type: String, date: String) {
+                val row = """{"record":{"release_date":"$date"},"metadata":{"series":{"series_id":$id}}}"""
+                server.enqueue(MockResponse().setBody("""{"per_page":2,"total_hits":8,"results":[$row,$row]}"""))
+                server.enqueue(MockResponse().setBody("""
+                    {"series_id":$id,"title":"S$id","type":"$type","year":"2025","bayesian_rating":8.5,
+                     "url":"https://example.test/$id","image":{"url":{"original":"https://example.test/$id.jpg"}}}
+                """.trimIndent()))
+            }
+            enqueuePage(1, "Novel", "2026-12-05")
+            enqueuePage(2, "Manhwa", "2026-12-04")
+            enqueuePage(2, "Manhwa", "2026-12-03")
+            enqueuePage(3, "OEL", "2026-12-02")
+
+            val preview = discovery.getTrending(catalog).single()
+            assertEquals(site, preview.service)
+            assertEquals(2L, preview.remoteId)
+            assertEquals("S2", preview.title)
+            assertEquals("Manhwa", preview.mediaType)
+            assertEquals("2026-12-04", preview.updatedAtText)
+            assertEquals("https://example.test/2.jpg", preview.coverUrl)
+            assertEquals("https://example.test/2", preview.url)
+            assertEquals(2025, preview.startYear)
+            assertEquals(8.5f, preview.score)
+
+            val next = discovery.nextTrendingPage(catalog.copy(page = 2), existing = listOf(preview))
+            assertEquals(3, next.page)
+            assertEquals("OEL", next.items.single().mediaType)
+            assertFalse(next.hasMore)
+            assertEquals(8, server.requestCount)
+            listOf(1, 2, 2, 3).forEachIndexed { index, id ->
+                val search = server.takeRequest()
+                assertEquals("POST", search.method)
+                assertEquals("/v1/releases/search", search.path)
+                assertEquals(null, search.getHeader("Authorization"))
+                val body = Json.parseToJsonElement(search.body.readUtf8()).jsonObject
+                assertEquals((index + 1).toString(), body["page"]!!.jsonPrimitive.content)
+                assertEquals("date", body["orderby"]!!.jsonPrimitive.content)
+                assertEquals("desc", body["asc"]!!.jsonPrimitive.content)
+                assertEquals("true", body["include_metadata"]!!.jsonPrimitive.content)
+                val end = LocalDate.parse(body["end_date"]!!.jsonPrimitive.content)
+                assertEquals(end.minusDays(6).toString(), body["start_date"]!!.jsonPrimitive.content)
+                val details = server.takeRequest()
+                assertEquals("GET", details.method)
+                assertEquals("/v1/series/$id", details.path)
+                assertEquals(null, details.getHeader("Authorization"))
+            }
+
+            enqueuePage(4, "Novel", "2026-12-05")
+            val novel = discovery.getTrending(catalog.copy(contentType = ContentType.NOVEL)).single()
+            assertEquals("Novel", novel.mediaType)
+
+            server.enqueue(MockResponse().setBody("""{"results":[{"metadata":{"series":{"series_id":5}}}]}"""))
+            server.enqueue(MockResponse().setResponseCode(503))
+            val failure = runCatching { discovery.getTrending(catalog) }.exceptionOrNull()
+            assertEquals("HTTP 503", failure?.message)
+        }
+    }
+
+    @Test
+    fun `mangaupdates default and sibling rankings still use series search`() = runBlocking {
+        val catalog = TrackingSiteCatalog(ScrobblerService.MANGAUPDATES, page = 1)
+        val orders = listOf(
+            null to "score",
+            "mu_score" to "score",
+            "mu_year" to "year",
+            "mu_title" to "title",
+            "mu_weekly" to "week_pos",
+        )
+        for ((category, order) in orders) {
+            coEvery { mangaUpdatesRepository.getRankings(order, 2) } returns listOf(item(42, order))
+            assertEquals(order, service.getTrending(catalog.copy(category = category)).single().title)
+        }
+    }
 
     @Test
     fun `unrelated rankings and schedules never fetch Bangumi tags or offer a second sort`() = runBlocking {

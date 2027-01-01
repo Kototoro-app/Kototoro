@@ -65,7 +65,8 @@ internal class MangaUpdatesSections(
             put("perpage", PAGE_SIZE)
             put("include_metadata", true)
         }
-        val rows = http.post("$BASE/releases/search", body).jsonObject.arr("results")
+        val response = http.post("$BASE/releases/search", body).jsonObject
+        val rows = response.arr("results")
         val datesBySeries = LinkedHashMap<Long, String?>()
         for (entry in rows) {
             val obj = entry as? JsonObject ?: continue
@@ -75,28 +76,38 @@ internal class MangaUpdatesSections(
                 datesBySeries[id] = date
             }
         }
-        val series = datesBySeries.keys.toList().chunked(SERIES_LOOKUPS).flatMap { batch ->
+        val lookups = datesBySeries.keys.toList().chunked(SERIES_LOOKUPS).flatMap { batch ->
             coroutineScope {
                 batch.map { id ->
                     async {
-                        lookup(id, kind)?.let { meta ->
+                        lookup(id, kind).map { meta ->
                             val date = datesBySeries[id]
                             if (date != null && meta.releaseDate == null) meta.copy(releaseDate = date) else meta
                         }
                     }
                 }.awaitAll()
             }
-        }.filterNotNull()
-        return TrackingPage(series, hasMore = rows.size >= PAGE_SIZE)
+        }
+        val series = lookups.mapNotNull { it.getOrNull() }
+        if (series.isEmpty()) lookups.firstOrNull()?.getOrThrow()
+
+        val pageSize = response.integer("per_page")?.takeIf { it > 0 } ?: PAGE_SIZE
+        val hasMore = response.number("total_hits")?.let { page.toLong() * pageSize < it }
+            ?: (rows.size >= pageSize)
+        return TrackingPage(series, hasMore)
     }
 
-    /** A series whose details cannot be read is left out: without its type it could be of another media kind. */
-    private suspend fun lookup(id: Long, kind: String): TrackingMetadata? = try {
-        item(http.get("$BASE/series/$id").jsonObject, kind)
+    /** Skip individual failures, but retain the cause if no series could be read. */
+    private suspend fun lookup(id: Long, kind: String): Result<TrackingMetadata> = try {
+        val details = http.get("$BASE/series/$id").jsonObject
+        val type = requireNotNull(details.str("type")) { "Missing MangaUpdates series type" }
+        val meta = item(details, kind)
+        require(meta.remoteId == id && meta.title.isNotBlank()) { "Invalid MangaUpdates series" }
+        Result.success(meta.copy(remoteType = type))
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
-        null
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     companion object {

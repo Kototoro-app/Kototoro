@@ -239,18 +239,38 @@ class TrackingSectionsTest {
     }
 
     @Test
+    fun `mangaupdates reports total detail failure and propagates cancellation`() = runTest {
+        val row = """{"metadata":{"series":{"series_id":11}}}"""
+        val query = TrackingQuery(Ids.RELEASES, date = "2026-12-05")
+        suspend fun load(detail: () -> String?) {
+            json({ request ->
+                if (request.url.encodedPath == "/v1/releases/search") """{"results":[$row]}""" else detail()
+            }) { client ->
+                PublicTrackingApi(client).sectionPage(PublicTrackingSite.MANGAUPDATES, "MANGA", query)
+            }
+        }
+        val failure = runCatching { load { null } }.exceptionOrNull()
+        assertEquals("HTTP 404", failure?.message)
+        val untyped = runCatching { load { """{"series_id":11,"title":"S11"}""" } }.exceptionOrNull()
+        assertTrue(untyped is IllegalArgumentException)
+        val cancelled = runCatching { load { throw kotlinx.coroutines.CancellationException() } }.exceptionOrNull()
+        assertTrue(cancelled is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test
     fun `mangaupdates releases read each series once and leave out unreadable and other kinds`() = runTest {
         val lookups = mutableListOf<String>()
         var releaseBody: JsonObject? = null
-        val series = mapOf(11L to "Manga", 12L to "Novel", 13L to "Manhwa")
+        val series = mapOf(11L to "Manga", 12L to "Novel", 13L to "Manhua")
         json({ request ->
             when (request.url.encodedPath) {
                 "/v1/releases/search" -> {
                     releaseBody = body(request)
                     val ids = listOf(11L, 12L, 11L, 13L, 14L) + List(15) { 11L }
-                    ids.joinToString(prefix = """{"results":[""", postfix = "]}") {
-                        """{"record":{"title":"r"},"metadata":{"series":{"series_id":$it,"title":"S$it"}}}"""
-                    }
+                    ids.mapIndexed { index, id ->
+                        val date = if (index == 0) "2026-12-05" else "2026-12-04"
+                        """{"record":{"release_date":"$date"},"metadata":{"series":{"series_id":$id}}}"""
+                    }.joinToString(prefix = """{"results":[""", postfix = "]}")
                 }
                 else -> {
                     val id = request.url.encodedPath.substringAfterLast('/').toLong()
@@ -264,6 +284,8 @@ class TrackingSectionsTest {
             val manga = api.sectionPage(PublicTrackingSite.MANGAUPDATES, "MANGA", TrackingQuery(Ids.RELEASES, date = "2026-12-05"))
             assertEquals(listOf(11L, 13L), manga.items.map { it.remoteId })
             assertEquals("https://c/11.jpg", manga.items.first().coverUrl)
+            assertEquals(listOf("Manga", "Manhua"), manga.items.map { it.remoteType })
+            assertEquals(listOf("2026-12-05", "2026-12-04"), manga.items.map { it.releaseDate })
             assertTrue(manga.hasMore)
             assertEquals(listOf("11", "12", "13", "14"), lookups.sorted())
             val novels = api.sectionPage(PublicTrackingSite.MANGAUPDATES, "NOVEL", TrackingQuery(Ids.RELEASES, date = "2026-12-05"))
