@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
@@ -15,6 +16,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.core.model.UnknownContentSource
+import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.space.domain.SpaceContentPolicy
 import org.skepsun.kototoro.tracker.domain.CheckNewChaptersUseCase
 import org.skepsun.kototoro.tracker.domain.SourceTrackerEventBus
@@ -28,6 +30,7 @@ class HistoryRepositoryUpdateIdentityTest {
         val history = mockk<HistoryDao>(relaxed = true)
         val contentRepository = mockk<ContentDataRepository>(relaxed = true)
         val update = mockk<CheckNewChaptersUseCase>(relaxed = true)
+        val reporter = mockk<ReadingProgressReporter>(relaxed = true)
         val chapter = ContentChapter(342, "Chapter 342", 342f, 0, "/342", null, 0, null, UnknownContentSource)
         val readerWork = Content(
             id = 12,
@@ -46,7 +49,7 @@ class HistoryRepositoryUpdateIdentityTest {
         )
         val canonical = readerWork.copy(id = 34)
         val repository = HistoryRepository(
-            db, mockk<AppSettings>(relaxed = true), emptySet(), contentRepository,
+            db, mockk<AppSettings>(relaxed = true), reporter, contentRepository,
             mockk<HistoryLocalObserver>(relaxed = true), Provider { update },
             mockk<SpaceContentPolicy>(relaxed = true), SourceTrackerEventBus,
         )
@@ -67,6 +70,8 @@ class HistoryRepositoryUpdateIdentityTest {
             coVerify { history.upsert(match<HistoryEntity> { it.mangaId == canonical.id && it.chapterId == 342L && it.page == 15 }) }
             coVerify(exactly = 1) { update(canonical, 342, 1f, setOf(342L)) }
             coVerify(exactly = 0) { update(readerWork, any(), any(), any()) }
+            // Trackers find their link by the ID the history row is stored under.
+            verify(exactly = 1) { reporter.report(canonical, 342) }
         } finally {
             unmockkStatic("androidx.room.RoomDatabaseKt")
         }

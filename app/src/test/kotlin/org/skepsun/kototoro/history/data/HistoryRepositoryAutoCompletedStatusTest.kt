@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
-import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 import org.skepsun.kototoro.space.domain.SpaceContentPolicy
 import org.skepsun.kototoro.tracker.domain.CheckNewChaptersUseCase
@@ -24,7 +24,7 @@ class HistoryRepositoryAutoCompletedStatusTest {
     private val repository = HistoryRepository(
         db = mockk<MangaDatabase>(relaxed = true),
         settings = settings,
-        scrobblers = emptySet<Scrobbler>(),
+        progressReporter = mockk<ReadingProgressReporter>(relaxed = true),
         mangaRepository = mangaRepository,
         localObserver = mockk<HistoryLocalObserver>(relaxed = true),
         newChaptersUseCaseProvider = mockk<Provider<CheckNewChaptersUseCase>>(relaxed = true),

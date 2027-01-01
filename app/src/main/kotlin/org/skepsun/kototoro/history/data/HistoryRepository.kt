@@ -39,10 +39,8 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.findById
-import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
-import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
-import org.skepsun.kototoro.scrobbling.common.domain.tryScrobble
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.LocalContentSearchQuery
@@ -75,7 +73,7 @@ data class ResumeHistoryMetadata(
 class HistoryRepository @Inject constructor(
     private val db: MangaDatabase,
     private val settings: AppSettings,
-    private val scrobblers: Set<@JvmSuppressWildcards Scrobbler>,
+    private val progressReporter: ReadingProgressReporter,
     private val mangaRepository: ContentDataRepository,
     private val localObserver: HistoryLocalObserver,
     private val newChaptersUseCaseProvider: Provider<CheckNewChaptersUseCase>,
@@ -255,7 +253,6 @@ class HistoryRepository @Inject constructor(
             return
         }
         assert(manga.chapters != null)
-        val guardedServices = setOf(ScrobblerService.ANILIST, ScrobblerService.MAL)
         val storedWork = db.withTransaction {
             val storedManga = mangaRepository.storeContentAndReturn(manga, replaceExisting = true)
             val branch = manga.chapters?.findById(chapterId)?.branch
@@ -286,13 +283,10 @@ class HistoryRepository @Inject constructor(
             )
             // The history row and tracked updates must use the same persisted work identity.
             newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
-            scrobblers.filterNot { it.scrobblerService in guardedServices }
-                .forEach { it.tryScrobble(manga, chapterId) }
+            // Only queued here, where saves come one after another, so that trackers hear of them in the same order.
+            progressReporter.report(manga.copy(id = storedManga.id), chapterId)
             storedManga
         }
-        // Do not take the tracker progress lock while holding a Room transaction.
-        scrobblers.filter { it.scrobblerService in guardedServices }
-            .forEach { it.tryScrobble(manga.copy(id = storedWork.id), chapterId) }
         applyAutoCompletedStatus(storedWork.id, percent)
     }
 
