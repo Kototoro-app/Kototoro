@@ -73,16 +73,20 @@ class NovelChapterNavigationTest {
         val title = "Selection fixture ${java.util.UUID.randomUUID()}"
         val word = "moonflower"
         val definition = "A flower in the synthetic reader fixture."
-        val index = word.encodeToByteArray() + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, definition.length.toByte())
+        val index = "flower".encodeToByteArray() + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, definition.length.toByte())
         val ifo = "StarDict's dict ifo file\nversion=2.4.2\nbookname=$title\nwordcount=1\n" +
-            "idxfilesize=${index.size}\nsametypesequence=m\n"
+            "idxfilesize=${index.size}\nsynwordcount=1\nsametypesequence=m\n"
+        val alias = word.encodeToByteArray() + ByteArray(5)
+        val compressed = java.io.ByteArrayOutputStream().also { bytes ->
+            java.util.zip.GZIPOutputStream(bytes).use { it.write(definition.encodeToByteArray()) }
+        }.toByteArray()
         val documents = mutableListOf<Uri>()
         val book = File.createTempFile("offline-selection-", ".txt", context.cacheDir)
         val resolver = context.contentResolver
         val stem = book.nameWithoutExtension
         try {
             for ((ext, bytes) in mapOf("ifo" to ifo.encodeToByteArray(), "idx" to index,
-                "dict" to definition.encodeToByteArray())) {
+                "dict.dz" to compressed, "syn" to alias)) {
                 val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                     ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, "$stem.$ext")

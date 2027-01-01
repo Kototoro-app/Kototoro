@@ -4797,7 +4797,7 @@
     <string name="lnreader_real_cheerio_summary">为此来源使用完整的真实 HTML 解析库。大页面可能超出设备资源预算并明确报错。下次请求生效，不会自动回退。</string>
     <string name="dictionary_select_shorter_text">请选择较短的文本查词</string>
     <string name="offline_dictionaries">离线词典</string>
-    <string name="offline_dictionary_format">请选择同名的 .ifo、.idx 和未压缩的 .dict 文件。支持 32 位索引和 UTF-8 文本、音标及 HTML 释义。按启用顺序显示首个精确匹配。</string>
+    <string name="offline_dictionary_format">选择同名的 .ifo、.idx 和 .dict（或 .dict.dz）文件。如有 .syn 别名文件，请一并选择。按启用顺序查找，显示首本匹配词典中词头和别名的释义。</string>
     <string name="offline_dictionary_failed">无法更新词典。请检查是否重复、格式是否受支持、文件大小和可用空间。</string>
     <string name="offline_dictionary_none">尚未启用离线词典</string>
     <string name="offline_dictionary_no_match">已启用的词典中没有完全匹配的词条</string>

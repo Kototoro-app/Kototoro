@@ -53,14 +53,18 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
     override suspend fun dictionaries() = locked { list() }
 
     suspend fun import(documents: List<DictionaryDocument>) = locked { context ->
-        require(documents.size == 3)
+        require(documents.size in 3..4)
         for (document in documents) {
             val name = document.name
             require(name.length in 5..512 && name.first() != '.')
             require(name.none { it.isISOControl() || it == '/' || it == '\\' })
         }
-        val parts = documents.associateBy { it.name.substringAfterLast('.', "") }
-        require(parts.keys == extensions && documents.map { it.name.substringBeforeLast('.') }.distinct().size == 1)
+        fun suffix(name: String) = if (name.endsWith(".dict.dz")) "dict.dz" else name.substringAfterLast('.', "")
+        val parts = documents.associateBy { suffix(it.name) }
+        val dataExtension = if ("dict.dz" in parts) "dict.dz" else "dict"
+        val expected = setOf("ifo", "idx", dataExtension) + (if ("syn" in parts) setOf("syn") else emptySet())
+        require(parts.keys == expected && parts.size == documents.size)
+        require(documents.map { it.name.dropLast(suffix(it.name).length + 1) }.distinct().size == 1)
         val books = list()
         require(books.size < MAX_BOOKS)
         // A killed importer may leave either the fixed staging directory or an unpublished complete directory.
@@ -69,24 +73,35 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
         val stage = File(directory, "incoming")
         check(stage.mkdir())
         try {
-            val used = books.sumOf { book -> extensions.sumOf { File(File(directory, book.id), it).length() } }
+            val used = books.sumOf { book -> storedParts.sumOf { File(File(directory, book.id), it).length() } }
             val digest = MessageDigest.getInstance("SHA-256")
             var available = MAX_LIBRARY_BYTES - used
-            fun copy(extension: String, limit: Int): Long {
+            fun copy(extension: String, limit: Int, source: String = extension): Long {
                 val target = File(stage, extension)
-                val hash = copyPart(parts.getValue(extension), target, minOf(limit.toLong(), available), context)
+                val hash = copyPart(parts.getValue(source), target, minOf(limit.toLong(), available), source == "dict.dz", context)
                 digest.update(hash)
                 return target.length().also { available -= it }
             }
             copy("ifo", StarDict.MAX_INFO)
             val info = metadata(stage)
+            require(info.aliases == 0 || "syn" in parts) { "Select the matching .syn file" }
+            available -= 4L * (info.words + info.aliases)
+            require(available > 0)
             require(copy("idx", info.indexSize) == info.indexSize.toLong())
-            copy("dict", StarDict.MAX_DATA)
+            copy("dict", StarDict.MAX_DATA, dataExtension)
+            if ("syn" in parts) copy("syn", StarDict.MAX_INDEX)
             val id = digest.digest().toHexString()
             require(books.none { it.id == id }) { "Already imported" }
             withFiles(stage) { index, data ->
                 DataOutputStream(File(stage, "positions").outputStream().buffered()).use { positions ->
                     StarDict.validate(info, index, data, context::ensureActive, positions::writeInt)
+                }
+            }
+            if ("syn" in parts) {
+                LocalFile(File(stage, "syn")).use { syn ->
+                    DataOutputStream(File(stage, "syn-positions").outputStream().buffered()).use { table ->
+                        StarDict.validateAliases(info, syn, context::ensureActive, table::writeInt)
+                    }
                 }
             }
             context.ensureActive()
@@ -103,11 +118,11 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
         }
     }
 
-    private fun copyPart(document: DictionaryDocument, target: File, limit: Long, context: CoroutineContext): ByteArray {
+    private fun copyPart(document: DictionaryDocument, target: File, limit: Long, compressed: Boolean, context: CoroutineContext): ByteArray {
         val hash = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(32 * 1024)
         var total = 0L
-        document.open().use { input ->
+        fun copy(input: InputStream) {
             target.outputStream().use { out ->
                 while (true) {
                     context.ensureActive()
@@ -119,6 +134,9 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
                     out.write(buffer, 0, count)
                 }
             }
+        }
+        document.open().use { source ->
+            if (compressed) dictionaryGzip(source, limit, context::ensureActive).use(::copy) else copy(source)
         }
         return hash.digest()
     }
@@ -151,10 +169,16 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
         for (book in enabled) {
             context.ensureActive()
             val dir = File(directory, book.id)
-            val info = metadata(dir)
+            val aliasFile = File(dir, "syn")
+            val info = metadata(dir, readAliases = aliasFile.exists())
             val text = withFiles(dir) { index, data ->
                 LocalFile(File(dir, "positions")).use { positions ->
-                    StarDict.lookup(info, index, data, positions, word) { Jsoup.parseBodyFragment(it).text() }
+                    // Older imports may declare synonyms in .ifo but have no stored .syn.
+                    (if (aliasFile.exists()) LocalFile(aliasFile) else null).use { syn ->
+                        (if (syn != null) LocalFile(File(dir, "syn-positions")) else null).use { offsets ->
+                            StarDict.lookup(info, index, data, positions, word, syn, offsets) { Jsoup.parseBodyFragment(it).text() }
+                        }
+                    }
                 }
             }
             if (!text.isNullOrBlank()) return@locked OfflineLookup(OfflineDefinition(book.name, text))
@@ -162,10 +186,10 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
         OfflineLookup(null)
     }
 
-    private fun metadata(dir: File): StarDictInfo {
+    private fun metadata(dir: File, readAliases: Boolean = true): StarDictInfo {
         return LocalFile(File(dir, "ifo")).use { file ->
             require(file.size in 1..StarDict.MAX_INFO.toLong())
-            StarDict.info(file.read(0, file.size.toInt()))
+            StarDict.info(file.read(0, file.size.toInt()), readAliases)
         }
     }
 
@@ -174,14 +198,14 @@ class StarDictLibrary(private val directory: File) : OfflineDictionaryLibrary {
 
     private fun discard(dir: File) {
         if (!Files.isSymbolicLink(dir.toPath())) {
-            for (part in extensions + "positions") Files.deleteIfExists(File(dir, part).toPath())
+            for (part in storedParts) Files.deleteIfExists(File(dir, part).toPath())
         }
         Files.deleteIfExists(dir.toPath())
     }
 
     private companion object {
         val gate = Mutex()
-        val extensions = setOf("ifo", "idx", "dict")
+        val storedParts = setOf("ifo", "idx", "dict", "positions", "syn", "syn-positions")
         val idPattern = Regex("[0-9a-f]{64}")
         const val MAX_BOOKS = 16
         const val MAX_LIBRARY_BYTES = 768L * 1024 * 1024

@@ -27,10 +27,14 @@ class DesktopOfflineDictionaryTest {
         val controller = DesktopController(runBlocking { DesktopSession.open(directory) })
         val word = "moonflower"
         val definition = "A synthetic definition."
-        val idx = word.encodeToByteArray() + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, definition.length.toByte())
+        val idx = "flower".encodeToByteArray() + byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, definition.length.toByte())
         val info = "StarDict's dict ifo file\nversion=3.0.0\nwordcount=1\nidxfilesize=${idx.size}\n" +
-            "bookname=Test dictionary\nsametypesequence=m\n"
-        val documents = mapOf("ifo" to info.encodeToByteArray(), "idx" to idx, "dict" to definition.encodeToByteArray())
+            "bookname=Test dictionary\nsynwordcount=1\nsametypesequence=m\n"
+        val compressed = java.io.ByteArrayOutputStream().also { bytes ->
+            java.util.zip.GZIPOutputStream(bytes).use { it.write(definition.encodeToByteArray()) }
+        }.toByteArray()
+        val documents = mapOf("ifo" to info.encodeToByteArray(), "idx" to idx, "dict.dz" to compressed,
+            "syn" to word.encodeToByteArray() + ByteArray(5))
             .map { (ext, bytes) -> DictionaryDocument("test.$ext") { bytes.inputStream() } }
         val chapter = SourceChapter(1, "Chapter", 1f, 0, "/1", null, 0L, null, SourceRef("TEST", "en", "NOVEL"))
         val blocks = listOf(NovelBlock.Paragraph(listOf(NovelRun(word, false, false))))

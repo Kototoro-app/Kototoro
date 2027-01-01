@@ -16,11 +16,11 @@ This keeps history, favorites, source access, and sync in one app instead of spl
 
 ### Offline dictionaries for novels
 
-In Android Standard or the desktop app, open *Reader settings → Novel → Dictionary rules → Offline dictionaries*. Select the three files of one StarDict dictionary together, for example `sample.ifo`, `sample.idx` and `sample.dict`. Kototoro validates and copies them into local app storage. Imports are enabled immediately. Move a dictionary up to search it first.
+In Android Standard or the desktop app, open *Reader settings → Novel → Dictionary rules → Offline dictionaries*. Extract any outer archive, then select `sample.ifo`, `sample.idx` and either `sample.dict` or `sample.dict.dz`. Include `sample.syn` if supplied. Kototoro validates and copies them into local app storage. Imports are enabled immediately. Move a dictionary up to search it first.
 
-Select a word in a novel and choose *Look up* (right-click the selection on desktop). The popup shows the first exact, case-sensitive match. On Android, *Search online* opens your existing dictionary rules. Those rules open directly if you have no enabled offline dictionaries.
+Select a word in a novel and choose *Look up* (right-click the selection on desktop). The popup shows distinct definitions from the first enabled dictionary with an exact, case-sensitive headword or alias match. On Android, *Search online* opens your existing dictionary rules. Those rules open directly if you have no enabled offline dictionaries.
 
-The importer accepts uncompressed StarDict 2.4.2 and 3.0.0 with 32-bit offsets and UTF-8 plain text, phonetic or HTML fields (`m`, `t`, `h`). HTML is displayed as plain text. Select a dictionary with a plain `.dict` file. Limits are 64 KiB of metadata, a 32 MiB index, 256 MiB of definitions, one million unique headwords and 64 KiB per definition.
+The importer accepts StarDict 2.4.2 and 3.0.0 with 32-bit offsets and UTF-8 plain text, phonetic or HTML fields (`m`, `t`, `h`). HTML is displayed as plain text. Single-member gzip/dictzip data is decompressed once on import. Limits: 64 KiB metadata, 32 MiB each for the main and synonym index (one million records each), 256 MiB expanded data, and 64 KiB per article. Lookup scans up to 256 matching rows, showing up to 32 distinct definitions or 128 Ki characters; an ellipsis indicates truncation.
 
 ### Local OCR + Translation
 
