@@ -372,6 +372,9 @@ struct OnlineSubtitleSearchView: View {
         NavigationStack {
             ScrollViewReader { scroll in
                 searchForm(scroll)
+                    .onChange(of: model.didSearch) { _, started in
+                        if started { scroll.scrollTo("subtitle.results", anchor: .top) }
+                    }
             }
             .navigationTitle("搜索在线字幕")
             .navigationBarTitleDisplayMode(.inline)
@@ -493,6 +496,7 @@ struct OnlineSubtitleSearchView: View {
             if model.didSearch {
                 Section {
                     Toggle("隐藏听障字幕", isOn: $hideSDH)
+                        .id("subtitle.results")
                     Toggle("隐藏机器翻译", isOn: $hideMachine)
                     if model.busy {
                         HStack {
