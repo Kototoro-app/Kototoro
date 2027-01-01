@@ -30,6 +30,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.preferredScrobblingByTargetId
+import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobbling
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
@@ -749,7 +750,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
         val entity = db.findScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId) ?: return
         updateCollection(entity.targetId, null, null, null, chapter)
-        db.upsertScrobblingForManga(entity.copy(chapter = chapter), mangaId = mangaId)
+        db.updateScrobblingProgress(entity, chapter)
     }
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {

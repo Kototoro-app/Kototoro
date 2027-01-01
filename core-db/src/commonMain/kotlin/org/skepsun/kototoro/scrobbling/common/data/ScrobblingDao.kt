@@ -213,6 +213,25 @@ abstract class ScrobblingDao {
     """)
     abstract suspend fun advanceCachedChapter(service: Int, entryId: Int, workId: Long, mediaId: Long, mediaType: String, progress: Int)
 
+    /**
+     * Notes the progress a tracker has confirmed. Its answer can take a minute, so this changes nothing but the progress
+     * (and [status], if given) and does nothing once the link is gone or leads elsewhere.
+     */
+    @Query("""
+        UPDATE scrobblings SET chapter = :progress, status = COALESCE(:status, status)
+        WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
+        AND media_type = :mediaType
+    """)
+    abstract suspend fun updateCachedChapter(
+        service: Int,
+        entryId: Int,
+        workId: Long,
+        mediaId: Long,
+        mediaType: String,
+        progress: Int,
+        status: String?,
+    )
+
     /** Keep the online library entry while disconnecting it from this reading source. */
     @Transaction
     open suspend fun detachLocalBindings(scrobbler: Int, mangaId: Long, keepTargetId: Long? = null) {

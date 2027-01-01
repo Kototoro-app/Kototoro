@@ -119,6 +119,35 @@ class MangaDatabaseDaoSmokeTest {
     }
 
     @Test
+    fun `a late answer of a tracker changes only the progress and never restores a link`() = runBlocking {
+        val db = newDb()
+        try {
+            val dao = db.getScrobblingDao()
+            val link = org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity(
+                scrobbler = 7, id = 10, mangaId = 42, targetId = 100, status = "1", chapter = 24, comment = null, rating = 0f,
+            )
+            suspend fun confirm(progress: Int, status: String? = null) = dao.updateCachedChapter(
+                link.scrobbler, link.id, link.mangaId, link.targetId, link.mediaType, progress, status,
+            )
+            dao.upsert(link)
+            // Changed while the site was still answering.
+            dao.upsert(link.copy(status = "2", rating = .8f))
+            confirm(25)
+            assertEquals(link.copy(status = "2", rating = .8f, chapter = 25), dao.findByLocalManga(7, 42))
+            confirm(1, status = "completed")
+            assertEquals(link.copy(status = "completed", rating = .8f, chapter = 1), dao.findByLocalManga(7, 42))
+
+            dao.upsert(link.copy(targetId = 101))
+            confirm(26)
+            assertEquals(link.copy(targetId = 101), dao.findByLocalManga(7, 42))
+
+            dao.deleteByLocalManga(7, 42)
+            confirm(26)
+            assertNull(dao.findByLocalManga(7, 42))
+        } finally { db.close() }
+    }
+
+    @Test
     fun `query hints contain a title once when multiple sources suggest the same work`() = runBlocking {
         val db = newDb()
         try {

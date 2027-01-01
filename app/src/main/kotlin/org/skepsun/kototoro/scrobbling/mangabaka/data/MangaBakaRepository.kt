@@ -16,6 +16,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
+import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
@@ -127,7 +128,7 @@ class MangaBakaRepository(
         val entity = requireNotNull(db.findScrobblingByManga(service.id, mangaId))
         authenticated { token ->
             api.patch(entity.targetId, token, mangaBakaProgressPatch(chapter))
-            db.upsertScrobblingForManga(entity.copy(chapter = chapter))
+            db.updateScrobblingProgress(entity, chapter)
         }
         Unit
     }

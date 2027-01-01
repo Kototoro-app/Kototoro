@@ -35,6 +35,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.preferredScrobblingEntity
+import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobbling
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingPreview
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
@@ -966,8 +967,7 @@ class MangaUpdatesRepository(
 
         requireMangaUpdatesMutationSuccess(okHttp.newCall(request.build()).await())
 
-        val updated = entity.copy(chapter = chapter)
-        db.upsertScrobblingForManga(updated, mangaId = mangaId)
+        db.updateScrobblingProgress(entity, chapter)
     }
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {

@@ -27,6 +27,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.preferredScrobblingByTargetId
+import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobbling
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
@@ -450,15 +451,8 @@ class SimklRepository @Inject constructor(
                 status = "completed",
                 watchedAt = nowUtc(),
             )
-            saveRate(
-                mangaId = mangaId,
-                targetId = entity.targetId,
-                endpoint = endpoint,
-                status = "completed",
-                chapter = WATCHED_MOVIE_PROGRESS,
-                comment = entity.comment,
-                rating = entity.rating,
-            )
+            contentTypeHints[entity.targetId] = endpoint
+            db.updateScrobblingProgress(entity, WATCHED_MOVIE_PROGRESS, status = "completed")
             return
         }
         postHistoryUpdate(
@@ -467,15 +461,8 @@ class SimklRepository @Inject constructor(
             status = null,
             comment = entity.comment,
         )
-        saveRate(
-            mangaId = mangaId,
-            targetId = entity.targetId,
-            endpoint = endpoint,
-            status = entity.status,
-            chapter = chapter,
-            comment = entity.comment,
-            rating = entity.rating,
-        )
+        contentTypeHints[entity.targetId] = endpoint
+        db.updateScrobblingProgress(entity, chapter)
     }
 
     override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
