@@ -2929,7 +2929,7 @@
     <string name="replace_rules">文本替換規則</string>
     <string name="replace_rules_summary">使用按順序執行、相容來源匹配的規則清理小說正文</string>
     <string name="dictionary_rules">詞典規則</string>
-    <string name="dictionary_rules_summary">管理用於文本選擇查詞的線上詞典</string>
+    <string name="dictionary_rules_summary">管理選詞查詢使用的離線詞典和線上規則</string>
     <string name="replace_rules_actions">規則管理</string>
     <string name="replace_rule_add">新增規則</string>
     <string name="replace_rule_add_summary">建立替換或過濾規則</string>

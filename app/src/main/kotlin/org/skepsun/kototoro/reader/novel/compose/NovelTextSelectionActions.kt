@@ -477,6 +477,7 @@ internal fun novelPrimaryActions(isMarking: Boolean): List<NovelTextSelectionAct
         add(NovelTextSelectionAction.HIGHLIGHT)
     }
     add(NovelTextSelectionAction.COPY)
+    add(NovelTextSelectionAction.DICTIONARY)
     add(NovelTextSelectionAction.NOTE)
     add(NovelTextSelectionAction.EXCERPT)
     add(NovelTextSelectionAction.ASK_AI)
@@ -487,7 +488,6 @@ internal fun novelPrimaryActions(isMarking: Boolean): List<NovelTextSelectionAct
 }
 
 internal fun novelOverflowActions(): List<NovelTextSelectionAction> = listOf(
-    NovelTextSelectionAction.DICTIONARY,
     NovelTextSelectionAction.SHARE,
 )
 

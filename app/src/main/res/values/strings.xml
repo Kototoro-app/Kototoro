@@ -220,7 +220,7 @@
     <string name="replace_rules">Text replacement rules</string>
     <string name="replace_rules_summary">Clean novel text with ordered, source-compatible rules</string>
     <string name="dictionary_rules">Dictionary rules</string>
-    <string name="dictionary_rules_summary">Manage online dictionaries used by text selection lookup</string>
+    <string name="dictionary_rules_summary">Manage offline dictionaries and online lookup rules</string>
     <string name="replace_rules_actions">Rule management</string>
     <string name="replace_rule_add">Add rule</string>
     <string name="replace_rule_add_summary">Create a replacement or filtering rule</string>
@@ -5316,4 +5316,11 @@
     <string name="reader_smart_zoom_model_hint">Hold to magnify a speech bubble or text, drag to move on</string>
     <string name="lnreader_real_cheerio_title">Real Cheerio (experimental)</string>
     <string name="lnreader_real_cheerio_summary">Use the real full HTML parser for this source. Large pages may exceed the device resource budget and fail explicitly. The next request uses this parser; no automatic fallback.</string>
+    <string name="dictionary_select_shorter_text">Select a shorter passage to look up</string>
+    <string name="offline_dictionaries">Offline dictionaries</string>
+    <string name="offline_dictionary_format">Select the .ifo, .idx and uncompressed .dict files with the same base name. Supports 32-bit UTF-8 text, phonetics and HTML. The first enabled dictionary with an exact match wins.</string>
+    <string name="offline_dictionary_failed">Could not update dictionaries. Check for a duplicate, unsupported format, size limit or insufficient storage.</string>
+    <string name="offline_dictionary_none">No offline dictionaries enabled</string>
+    <string name="offline_dictionary_no_match">No exact match in your enabled dictionaries</string>
+    <string name="offline_dictionary_search_online">Search online</string>
 </resources>

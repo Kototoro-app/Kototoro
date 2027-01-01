@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.desktop.app
 
+import androidx.compose.foundation.ContextMenuDataProvider
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,8 +35,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Bitmap
+import org.skepsun.kototoro.core.dictionary.StarDict
 import org.skepsun.kototoro.core.ui.buttons.Button
 import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
+import org.skepsun.kototoro.core.ui.settings.OfflineLookupDialog
 import org.skepsun.kototoro.desktop.runtime.NovelBlock
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderChromeActions
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderChromeLayout
@@ -76,6 +81,11 @@ internal fun DesktopNovelReader(controller: DesktopController, state: DesktopApp
     val focus = remember { FocusRequester() }
     var controlsVisible by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<NovelPanel?>(null) }
+    val selection = rememberSelectionState()
+    var dictionaryWord by remember(novel.chapter.id) { mutableStateOf<String?>(null) }
+    dictionaryWord?.let { word ->
+        OfflineLookupDialog(word, controller.offlineDictionaries::lookup, onDismiss = { dictionaryWord = null })
+    }
     val hasPrevious = state.adjacentChapter(false) != null
     val hasNext = state.adjacentChapter(true) != null
     val paged = settings.paged
@@ -165,22 +175,30 @@ internal fun DesktopNovelReader(controller: DesktopController, state: DesktopApp
                     else -> false
                 }
             }) {
-            SelectionContainer(Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTapGestures(onTap = {
-                    controlsVisible = !controlsVisible
-                    focus.requestFocus()
-                })
+            ContextMenuDataProvider(items = {
+                val word = selection.selectedTexts.singleOrNull()?.text
+                    ?.takeIf { it.length <= StarDict.MAX_WORD_BYTES }?.trim()
+                if (word.isNullOrEmpty() || !enabled) emptyList() else listOf(
+                    ContextMenuItem(AndroidStrings["novel_selection_dictionary"]) { dictionaryWord = word },
+                )
             }) {
-                if (paged) {
-                    DesktopNovelPagedBody(controller, novel, settings, pager, onFlip = flipPage,
-                        modifier = Modifier.fillMaxSize())
-                } else {
-                    DesktopNovelScrollBody(controller, novel, settings, list, enabled, hasPrevious, hasNext, colors,
-                        breakCard = if (chapterBreak) {
-                            { modifier -> DesktopNovelBreakCard(state, novel, modifier) }
-                        } else {
-                            null
-                        })
+                SelectionContainer(selection, Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        controlsVisible = !controlsVisible
+                        focus.requestFocus()
+                    })
+                }) {
+                    if (paged) {
+                        DesktopNovelPagedBody(controller, novel, settings, pager, onFlip = flipPage,
+                            modifier = Modifier.fillMaxSize())
+                    } else {
+                        DesktopNovelScrollBody(controller, novel, settings, list, enabled, hasPrevious, hasNext, colors,
+                            breakCard = if (chapterBreak) {
+                                { modifier -> DesktopNovelBreakCard(state, novel, modifier) }
+                            } else {
+                                null
+                            })
+                    }
                 }
             }
             if (paged && chapterBreak && breakOpen) {

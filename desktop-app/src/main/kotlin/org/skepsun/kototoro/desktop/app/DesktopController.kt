@@ -618,6 +618,9 @@ class DesktopController(
     private val replaceRuleOperations = DesktopReplaceRuleOperations(scope, session)
     internal val replaceRules = replaceRuleOperations.state
     private val dictionaryRuleOperations = DesktopDictionaryRuleOperations(scope, session)
+    internal val offlineDictionaries = org.skepsun.kototoro.core.dictionary.StarDictLibrary(
+        session.storage.paths.root.resolve("stardict").toFile(),
+    )
     internal val dictionaryRules = dictionaryRuleOperations.state
     /** Android's `SourceTester`: the run behind 扩展与仓库 → 测试来源, kept out of `DesktopAppState` (§184). */
     internal val sourceTester = DesktopSourceTester(

@@ -20,6 +20,17 @@ import javax.swing.JFileChooser
  */
 internal object DesktopFileDialogs {
 
+    /** Opens only the files explicitly selected by the user, including multi-part dictionary imports. */
+    fun openFiles(title: String): List<File> = FileDialog(owner(), title, FileDialog.LOAD).run {
+        try {
+            isMultipleMode = true
+            isVisible = true
+            files.toList()
+        } finally {
+            dispose()
+        }
+    }
+
     /** Opens a file; null when the user cancels, so the caller's flow does nothing. */
     fun openFile(title: String, vararg extensions: String): File? =
         showNative(title, FileDialog.LOAD, null, extensions.toList())
