@@ -43,11 +43,12 @@ fun TabletSourceTile(
     focusModifier: Modifier = Modifier,
     supportingText: String? = null,
     iconPlate: Boolean = true,
+    quality: org.skepsun.kototoro.sourcescore.domain.SourceQuality? = null,
     badges: @Composable BoxScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = modifier.fillMaxWidth().height(cardHeight).clip(cardShape)
+        modifier = modifier.fillMaxWidth().heightIn(min = cardHeight).clip(cardShape)
             .background(if (selected) colors.secondaryContainer else cardBackground)
             .then(focusModifier)
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
@@ -81,6 +82,7 @@ fun TabletSourceTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        SourceQualityBadges(quality)
         if (!supportingText.isNullOrBlank()) Text(
             supportingText,
             style = MaterialTheme.typography.labelSmall,

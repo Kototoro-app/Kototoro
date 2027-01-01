@@ -32,6 +32,7 @@ import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.combine
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.explore.data.SourceDiscovery
 import org.skepsun.kototoro.explore.domain.ExploreRepository
 import org.skepsun.kototoro.explore.data.SourceAvailabilityRepository
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
@@ -278,7 +279,7 @@ class ExploreViewModel @Inject constructor(
                 }
                 .traceExploreInput("preset") { "value=${it?.id ?: "none"}" },
             spaceBrowseScope.observeAllowedSourceNames(spaceBinding.spaceId),
-            sourcesRepository.observeExploration(),
+            sourcesRepository.observeDiscovery(),
         ) { values: Array<Any?> ->
             @Suppress("UNCHECKED_CAST")
             buildList(
@@ -291,7 +292,7 @@ class ExploreViewModel @Inject constructor(
                 values[6] as Boolean,
                 values[7] as? org.skepsun.kototoro.explore.data.SourcePreset,
                 values[8] as? Set<String>,
-                values[9] as (List<ContentSourceInfo>) -> List<ContentSourceInfo>,
+                values[9] as SourceDiscovery,
             )
         }.onEach { models ->
             traceExploreViewModel { "combined models=${models.size}" }
@@ -307,10 +308,18 @@ class ExploreViewModel @Inject constructor(
         isGroupedByLanguage: Boolean,
         preset: org.skepsun.kototoro.explore.data.SourcePreset?,
         allowedSourceNames: Set<String>?,
-        explore: (List<ContentSourceInfo>) -> List<ContentSourceInfo>,
+        discovery: SourceDiscovery,
     ): List<ListModel> {
         // Apply group tab filtering
         val filteredSources = applyGroupTabFilter(sources, groupTab, sourceTags, preset, allowedSourceNames)
+
+        fun addSources(items: List<ContentSourceInfo>, result: MutableList<ListModel>) {
+            val rows = discovery.explore(items).map { ContentSourceItem(it, isGrid, discovery.quality(it.mangaSource)) }
+            val explicitOrder = discovery.order?.takeUnless {
+                it == org.skepsun.kototoro.sourcescore.domain.SourceQualityOrder.RECOMMENDED
+            }
+            result.addAll(explicitOrder?.sorted(rows, { it.source.isPinned }, ContentSourceItem::quality) ?: rows)
+        }
 
         val result = ArrayList<ListModel>(filteredSources.size + 3)
         if (filteredSources.isNotEmpty()) {
@@ -321,7 +330,7 @@ class ExploreViewModel @Inject constructor(
                         textRes = R.string.source_pinned,
                         buttonTextRes = if (allSourcesEnabled) R.string.manage else R.string.catalog,
                     )
-                    pinned.mapTo(result) { ContentSourceItem(it, isGrid) }
+                    addSources(pinned, result)
                 }
 
                 // null key = sources without a locale ("Other"), resolved via resources at render time.
@@ -342,14 +351,14 @@ class ExploreViewModel @Inject constructor(
                     } else {
                         ListHeader(textRes = R.string.other, buttonTextRes = buttonRes)
                     }
-                    explore(sourcesInLang).mapTo(result) { ContentSourceItem(it, isGrid) }
+                    addSources(sourcesInLang, result)
                 }
             } else {
                 result += ListHeader(
                     textRes = R.string.remote_sources,
                     buttonTextRes = if (allSourcesEnabled) R.string.manage else R.string.catalog,
                 )
-                explore(filteredSources).mapTo(result) { ContentSourceItem(it, isGrid) }
+                addSources(filteredSources, result)
             }
         } else {
             // Two different stories share this branch, and they owe the user different next steps:

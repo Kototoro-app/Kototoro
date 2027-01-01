@@ -20,6 +20,14 @@ import org.skepsun.kototoro.core.model.getLocale
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.sourcescore.domain.SourceRank
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
+import org.skepsun.kototoro.core.model.unwrap
+import org.skepsun.kototoro.mihon.compat.MihonSourceAddressOverride
+import org.skepsun.kototoro.mihon.model.MihonMangaSource
+import org.skepsun.kototoro.aniyomi.model.AniyomiAnimeSource
+import org.skepsun.kototoro.tsundoku.model.TsundokuNovelSource
+import org.skepsun.kototoro.cloudstream.model.CloudstreamSource
+import org.skepsun.kototoro.cloudstream.runtime.CloudstreamRequestScope
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreBoard
 import org.skepsun.kototoro.sourcescore.domain.SourceScoring
 
@@ -135,6 +143,35 @@ class SourceScoreRanker @Inject constructor(
                 else -> 2
             }
         }
+    }
+
+    /** Read only the board. Never instantiate repositories or run probes to decorate a row. */
+    fun discovery(context: android.content.Context): (ContentSource) -> SourceQuality? {
+        val board = boardIfReady()?.takeIf { it.hasCommunity } ?: return { null }
+        return lookup@{ source ->
+            val identity = source.scoreIdentity() ?: return@lookup null
+            val quality = board.quality(identity.name, identity.medium, identity.isAdult, System.currentTimeMillis())
+                ?: return@lookup null
+            quality.takeIf { runCatching { source.unwrap().usesPublicAddress(context) }.getOrDefault(false) }
+        }
+    }
+
+    private fun ContentSource.usesPublicAddress(context: android.content.Context): Boolean = when (this) {
+        is MihonMangaSource -> catalogueSource !is eu.kanade.tachiyomi.source.UnmeteredSource &&
+            !MihonSourceAddressOverride.isOverridden(this)
+        is TsundokuNovelSource -> upstreamSource !is eu.kanade.tachiyomi.source.UnmeteredSource &&
+            !MihonSourceAddressOverride.isOverridden(this)
+        is AniyomiAnimeSource -> animeCatalogueSource !is eu.kanade.tachiyomi.animesource.UnmeteredSource &&
+            animeCatalogueSource !is eu.kanade.tachiyomi.source.UnmeteredSource &&
+            !MihonSourceAddressOverride.isOverridden(this)
+        is CloudstreamSource -> CloudstreamRequestScope.siteOverride(this) == null
+        is org.skepsun.kototoro.ireader.model.IReaderMangaSource -> true
+        is org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource,
+        is org.skepsun.kototoro.core.extensions.PluginContentSource ->
+            // Reading declared presets would instantiate the parser. Conservatively hide even a manually
+            // selected preset instead of attributing a private mirror to the public source.
+            !org.skepsun.kototoro.core.prefs.SourceSettings(context, this).hasExplicitDomain
+        else -> false
     }
 
     fun rankOf(source: ContentSource, board: SourceScoreBoard): SourceRank {

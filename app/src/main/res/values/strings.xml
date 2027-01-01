@@ -1325,8 +1325,13 @@
     <string name="source_score_upload_error_enable_failed">Could not save the upload switch on this device. Please try again.</string>
     <string name="source_score_upload_error_disable_failed">Could not save turning upload off on this device. Please try again.</string>
     <string name="source_score_upload_error_withdraw_failed">Could not save the withdrawal request on this device; uploading stays blocked until it is saved. Please try again.</string>
+    <string name="source_quality_popular">Popular</string>
+    <string name="source_quality_stable">Stable</string>
+    <string name="source_sort_community_popularity">Community popularity</string>
+    <string name="source_sort_stability">Stability</string>
+    <string name="source_sort_library_count">Local library count</string>
     <string name="source_score_recommended_title">Use public source scores?</string>
-    <string name="source_score_recommended_body">Recommended order works with this device\'s counts only. Public scores add what other readers see.</string>
+    <string name="source_score_recommended_body">Show badges and sort sources with enough recent regional data. This does not enable uploads.</string>
     <string name="source_score_enable">Enable public scores</string>
     <string name="source_score_keep_local">Keep local only</string>
     <string name="users">Users</string>

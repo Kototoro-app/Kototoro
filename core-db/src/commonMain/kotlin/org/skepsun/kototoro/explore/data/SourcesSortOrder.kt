@@ -6,4 +6,6 @@ enum class SourcesSortOrder {
     MANUAL,
     LAST_USED,
     RECOMMENDED,
+    COMMUNITY_POPULARITY,
+    STABILITY,
 }

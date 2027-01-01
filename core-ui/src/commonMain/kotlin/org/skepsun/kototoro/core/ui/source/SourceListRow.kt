@@ -22,6 +22,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.skepsun.kototoro.core.ui.text.uiString
+import org.skepsun.kototoro.sourcescore.domain.SourceQuality
+
+@Composable
+fun SourceQualityBadges(quality: SourceQuality?, modifier: Modifier = Modifier) {
+    if (quality == null || (!quality.popular && !quality.stable)) return
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = modifier,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+    ) {
+        if (quality.popular) QualityBadge(uiString("source_quality_popular"))
+        if (quality.stable) QualityBadge(uiString("source_quality_stable"))
+    }
+}
+
+@Composable
+private fun QualityBadge(label: String) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = label,
+        modifier = Modifier.background(colors.secondaryContainer, RoundedCornerShape(5.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        color = colors.onSecondaryContainer,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /**
  * One source as a list row (Android's `KototoroSourceCard` list form): the icon in a 48dp tile, the bold name and a
@@ -41,6 +70,7 @@ fun SourceListRow(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     iconPlate: Boolean = true,
+    quality: SourceQuality? = null,
     badge: @Composable BoxScope.() -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
@@ -85,6 +115,7 @@ fun SourceListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            SourceQualityBadges(quality)
             if (!summary.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(

@@ -22,6 +22,8 @@ class SourceSettings(context: Context, source: ContentSource) : ContentSourceCon
         Context.MODE_PRIVATE,
     )
 
+    val hasExplicitDomain: Boolean get() = !prefs.getString(KEY_DOMAIN, null).isNullOrBlank()
+
     var defaultSortOrder: SortOrder?
         get() = prefs.getEnumValue(KEY_SORT_ORDER, SortOrder::class.java)
         set(value) = prefs.edit { putEnumValue(KEY_SORT_ORDER, value) }

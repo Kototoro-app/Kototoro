@@ -384,10 +384,13 @@ class UnifiedSourcesViewModel @Inject constructor(
     private val baseSourcesUiState: Flow<UnifiedSourcesUiState.Ready> = combine(
         fullCatalogState,
         filterState,
-    ) { catalogData, filters ->
+        contentSourcesRepository.observeDiscovery(),
+    ) { catalogData, filters, discovery ->
         val visibleRepositories = catalogData.repositories.filterBy(filters)
         val visiblePackages = catalogData.packages.filterBy(filters, catalogData.repositoriesById)
-        val visibleSources = catalogData.sources.filterBy(filters, catalogData.repositoriesById, catalogData.packagesById)
+        val visibleSources = catalogData.sources
+            .filterBy(filters, catalogData.repositoriesById, catalogData.packagesById)
+            .withDiscovery(discovery)
 
         UnifiedSourcesUiState.Ready(
             filters = filters,
@@ -2855,6 +2858,18 @@ class UnifiedSourcesViewModel @Inject constructor(
             .sortedWith(compareByDescending<UnifiedSourceItem> { it.isPinned }.thenBy { it.title.lowercase() })
             .toList()
     }
+}
+
+internal fun List<UnifiedSourceItem>.withDiscovery(
+    discovery: org.skepsun.kototoro.explore.data.SourceDiscovery,
+): List<UnifiedSourceItem> {
+    val rows = map { row ->
+        val quality = discovery.quality(row.source)
+        if (quality == row.quality) row else row.copy(quality = quality)
+    }
+    val order = discovery.order ?: return rows
+    if (rows.none { it.quality != null }) return rows
+    return order.sorted(rows.sortedBy { it.manualPosition }, UnifiedSourceItem::isPinned, UnifiedSourceItem::quality)
 }
 
 internal fun <T> Set<T>.toggle(value: T): Set<T> {

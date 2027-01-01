@@ -5127,8 +5127,14 @@
     <string name="source_score_error_malformed">无法读取快照</string>
     <string name="source_score_error_unsupported_schema">不支持的快照版本</string>
     <string name="source_score_error_storage">无法保存快照</string>
+    <string name="source_quality_popular">热门</string>
+    <string name="source_quality_stable">稳定</string>
+    <string name="source_sort_community_popularity">社区热度</string>
+    <string name="source_sort_stability">稳定性</string>
+    <string name="source_sort_library_count">本机书库数量</string>
+    <string name="source_sort_recommended">推荐</string>
     <string name="source_score_recommended_title">使用公开来源评分？</string>
-    <string name="source_score_recommended_body">推荐排序目前仅使用本机统计。开启公开评分后，也会参考其他读者的使用情况。</string>
+    <string name="source_score_recommended_body">开启后，有充足近期地区样本的来源可显示标记并参与排序。此操作不会开启上传。</string>
     <string name="source_score_enable">开启公开评分</string>
     <string name="source_score_keep_local">仅使用本机统计</string>
     <string name="source_score_upload">自愿上传来源可用性统计</string>

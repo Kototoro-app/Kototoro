@@ -1564,6 +1564,11 @@ class SettingsActivity :
                         onSearchClick = { updateUnifiedSourcesSearchActive(true) },
                         onFilterClick = openFilter,
                         onGroupsClick = { showSourceGroups = true },
+                        onSourcePreferencesClick = if (pagerState.currentPage ==
+                            org.skepsun.kototoro.settings.sources.unified.UNIFIED_SOURCES_TAB_SOURCES &&
+                            org.skepsun.kototoro.sourcescore.SourceScoreFeature.isAvailable) {
+                            { openDestination(SettingsDestination.SourcesSettings, null, false) }
+                        } else null,
                         onSettingsClick = { openDestination(SettingsDestination.ExtensionSettings, null, false) },
                         reorderEnabled = !(loadingOrder || readyState == null || readyState.filters.query.isNotBlank()),
                         onReorderClick = {

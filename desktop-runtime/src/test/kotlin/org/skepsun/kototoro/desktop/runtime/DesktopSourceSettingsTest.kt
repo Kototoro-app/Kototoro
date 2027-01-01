@@ -13,6 +13,21 @@ import org.skepsun.kototoro.core.source.SourcePreferenceValue
 import org.skepsun.kototoro.core.source.SourceRef
 
 class DesktopSourceSettingsTest {
+    @Test
+    fun `a complete custom sequence is a tiebreaker not a pin on every source`() {
+        val base = DesktopSourceSettings(order = listOf("MIHON_3", "MIHON_2", "MIHON_1"))
+        val items = base.order.reversed().map(::listing)
+        val medium = org.skepsun.kototoro.sourcescore.domain.SourceMedium.MANGA
+        val snapshot = org.skepsun.kototoro.sourcescore.domain.CommunitySourceScores(1, emptyMap(),
+            mapOf(org.skepsun.kototoro.sourcescore.domain.SourceScoreKey("MIHON_1", medium) to
+                org.skepsun.kototoro.sourcescore.domain.CommunitySourceScore(0.98, 0.99, 100.0, 100)))
+        val board = org.skepsun.kototoro.sourcescore.domain.SourceScoreBoard(emptyList(), snapshot, 1_000)
+        val explicit = base.copy(sort = DesktopSourceSort.STABILITY)
+        assertEquals(listOf("MIHON_1", "MIHON_3", "MIHON_2"),
+            explicit.sorted(items) { board.quality(it.source.name, medium, false) }.map { it.source.name })
+        assertEquals(base.order, explicit.copy(sort = DesktopSourceSort.CUSTOM).sorted(items).map { it.source.name })
+    }
+
 
     @Test
     fun `the stored selection round-trips through the preference values`() {

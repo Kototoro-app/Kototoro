@@ -362,6 +362,7 @@ fun SettingsSplitSwitchRow(
     testTag: String? = null,
     switchTag: String? = null,
     leadingIcon: Painter? = null,
+    badge: @Composable () -> Unit = {},
 ) {
     SettingsRowTile {
         Row(
@@ -379,6 +380,7 @@ fun SettingsSplitSwitchRow(
                     .clickable(enabled = enabled, onClick = onClick)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
+            badge()
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

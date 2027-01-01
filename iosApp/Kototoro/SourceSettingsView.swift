@@ -381,6 +381,8 @@ struct SourceSettingsView: View {
         do {
             let result = try await change(screen)
             self.screen = result.screen
+            // Accepted/in-memory changes can move the source off its public address.
+            sources.refreshDiscovery()
             homepage = try? await runtime.homepage(sourceName: source.name)
             switch result.status {
             case "ACCEPTED":

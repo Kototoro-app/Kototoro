@@ -739,6 +739,7 @@ private fun UnifiedSourceRow(
                     ContentSourceAvailability.UNKNOWN -> Unit
                 }
             }
+            org.skepsun.kototoro.core.ui.source.SourceQualityBadges(item.quality)
             Text(
                 text = item.source.getSummary(context, item.contentType) ?: buildSourceSubtitle(item),
                 style = MaterialTheme.typography.bodySmall,

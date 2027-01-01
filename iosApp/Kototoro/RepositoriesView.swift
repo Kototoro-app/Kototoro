@@ -84,6 +84,7 @@ struct RepositoriesView: View {
     /// repositories' first fetch must then keep.
     @State private var keepsResult = false
     @AppStorage("sources.layout") private var sourceLayout = SourceListLayout.list
+    @AppStorage("extensions.sourceQualityOrder") private var sourceSort = SourceSort.manual
     /// The list's width, measured once at the list and not by its rows; picks the grouped sources' columns.
     @State private var listWidth: CGFloat = 0
     /// The page's width, for whether the tabs' names fit in the bar.
@@ -526,6 +527,12 @@ struct RepositoriesView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("source.scope")
+            Picker("来源排序", systemImage: "arrow.up.arrow.down", selection: $sourceSort) {
+                Text(String(localized: "默认")).tag(SourceSort.manual)
+                ForEach(SourceSort.allCases.filter(\.isQuality)) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("extension.sourceSort")
             Toggle("显示成人内容", isOn: $showAdult)
                 .menuActionDismissBehavior(.disabled)
             Section("类型（可多选）") {
@@ -876,10 +883,17 @@ struct RepositoriesView: View {
 
     /// The installed providers under the page's search and filters, as 扩展 lists them.
     private func visibleProviderGroups(languages: Set<String>, text: String) -> [ProviderGroup] {
-        Self.providerGroups(
+        let groups = Self.providerGroups(
             catalog: sources.catalog, rows: model.rows, text: text, ecosystems: selectedEcosystems, languages: languages,
             showAdult: showAdult, sourceScope: sourceScope, isEnabled: sources.isEnabled
         )
+        guard sourceSort.isQuality else { return groups }
+        return groups.map { group in
+            guard group.members.count > 1 else { return group }
+            return ProviderGroup(key: group.key, title: group.title, row: group.row,
+                                 members: sources.ordered(group.members, by: sourceSort),
+                                 isCollapsible: group.isCollapsible)
+        }
     }
 
     /// One batch at a time: a second tap while the first is written would write and reload the settings again.
@@ -984,12 +998,21 @@ struct RepositoriesView: View {
         }
     }
 
+    /// Keep package-only rows in place. Only rows with an actual single-source switch participate.
+    private func orderedSingleSources(_ groups: [ProviderGroup]) -> [ProviderGroup] {
+        guard sourceSort.isQuality else { return groups }
+        let rows = groups.filter { $0.members.count == 1 }
+        var sorted = sources.discoveryOrder(rows, by: sourceSort) { $0.members[0].source }.makeIterator()
+        return groups.map { $0.members.count == 1 ? (sorted.next() ?? $0) : $0 }
+    }
+
     /// The installed providers. Opening or folding a group, one at a time or all together, only changes what is
     /// shown; every source keeps its own switch, and the header's menu switches the group's shown sources at once.
     @ViewBuilder private func providerSections(_ groups: [ProviderGroup], searching: Bool,
                                                updatesListed: Set<String>) -> some View {
         let collapsible = groups.filter(\.isCollapsible)
-        let flat = groups.filter { !$0.isCollapsible && $0.row.map { !updatesListed.contains($0.id) } == true }
+        let single = groups.filter { !$0.isCollapsible && $0.row.map { !updatesListed.contains($0.id) } == true }
+        let flat = orderedSingleSources(single)
         let keys = collapsible.map(\.key)
         // A one-source package listed in 可更新 above is not listed (or counted) again here.
         let listed = collapsible.count + flat.count
@@ -1817,6 +1840,7 @@ private struct RepositoryDetailsView: View {
 }
 
 private struct ExtensionDetailsView: View {
+    @AppStorage("extensions.sourceQualityOrder") private var sourceSort = SourceSort.manual
     var model: RepositoriesModel
     @Environment(SourcesModel.self) private var sources
     @AppStorage("sources.showAdult") private var showAdult = false
@@ -1962,7 +1986,9 @@ private struct ExtensionDetailsView: View {
                     if !provided.isEmpty {
                         // Installed extensions: switch each language / site on or off, as Android's source settings.
                         Section {
-                            ForEach(provided.sorted { ($0.locale, $0.title) < ($1.locale, $1.title) }, id: \.name) {
+                            let baseline = provided.sorted { ($0.locale, $0.title) < ($1.locale, $1.title) }
+                            let ordered = sourceSort.isQuality ? sources.ordered(baseline, by: sourceSort) : baseline
+                            ForEach(ordered, id: \.name) {
                                 SourceToggleRow(source: $0)
                             }
                         } header: {
@@ -2009,6 +2035,8 @@ private struct ExtensionDetailsView: View {
 
 /// Alternate view of the current filtered sources. No separate tab or bulk changes.
 private struct SharedWebsiteSection: View {
+    @AppStorage("extensions.sourceQualityOrder") private var sourceSort = SourceSort.manual
+    @Environment(SourcesModel.self) private var sources
     let visible: [IosSource]
     @Environment(RepositoriesModel.self) private var model
     @State private var expanded = false
@@ -2023,7 +2051,8 @@ private struct SharedWebsiteSection: View {
                 DisclosureGroup(isExpanded: $expanded) {
                     ForEach(groups, id: \.0) { site, members in
                         DisclosureGroup {
-                            ForEach(members, id: \.name) { source in
+                            let ordered = sourceSort.isQuality ? sources.ordered(members, by: sourceSort) : members
+                            ForEach(ordered, id: \.name) { source in
                                 let ecosystem = ExtensionEcosystem(rawValue: source.ecosystem)?.title ?? source.ecosystem
                                 SourceToggleRow(provider: ecosystem + " · " + source.group, source: source)
                             }

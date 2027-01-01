@@ -7,6 +7,12 @@ import org.skepsun.kototoro.core.library.sourcescore.*
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.sourcescore.SourceScoreApi
 import org.skepsun.kototoro.sourcescore.domain.SourceScoreRegion
+import org.skepsun.kototoro.sourcescore.domain.SourceQualityOrder
+
+class IosSourceQuality internal constructor(internal val value: org.skepsun.kototoro.sourcescore.domain.SourceQuality) {
+    val popular get() = value.popular
+    val stable get() = value.stable
+}
 
 /** Swift keeps the credential in a WhenUnlockedThisDeviceOnly Keychain slot. */
 interface IosScoreStorage {
@@ -66,6 +72,21 @@ class IosSourceScores(library: IosLibrary, storage: IosScoreStorage, zone: Strin
     val lastUploadRequestsKnown get() = statistics.lastUploadRequests != null
     /** Final accepted batch request count; check [lastUploadRequestsKnown] before displaying it. */
     val lastUploadRequests get() = statistics.lastUploadRequests ?: 0L
+
+    /** Capture one board, clock and privacy override set for the whole catalog. No work while scrolling. */
+    internal fun candidates(sources: List<IosSource>): Map<String, IosSourceQuality> {
+        val read = host.discovery()
+        return sources.mapNotNull { source ->
+            read(source.ref())?.let { source.name to IosSourceQuality(it) }
+        }.toMap()
+    }
+
+    /** Return indices so Swift can retain its cached facts and source rows. */
+    fun discoveryOrder(sources: List<IosSource>, mode: String, pinned: Set<String>,
+        qualities: Map<String, IosSourceQuality>): List<Int> {
+        val order = SourceQualityOrder.entries.firstOrNull { it.name == mode } ?: return sources.indices.toList()
+        return order.sorted(sources.indices.toList(), { sources[it].name in pinned }) { qualities[sources[it].name]?.value }
+    }
 
     fun recommended(sources: List<IosSource>): List<IosSource> = host.recommended(sources) { it.ref() }
 

@@ -158,6 +158,8 @@ data class UnifiedSourceItem(
     val isNsfw: Boolean,
     val isBroken: Boolean,
     val testAvailability: ContentSourceAvailability = ContentSourceAvailability.UNKNOWN,
+    val quality: org.skepsun.kototoro.sourcescore.domain.SourceQuality? = null,
+    val manualPosition: Int = Int.MAX_VALUE,
     /** Locked enabled state, null when the source is not locked. */
     val lock: Boolean? = null,
 )

@@ -29,6 +29,8 @@ import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.explore.data.titleResId
+import org.skepsun.kototoro.explore.data.qualityOrder
+import org.skepsun.kototoro.sourcescore.SourceScoreFeature
 import org.skepsun.kototoro.settings.SettingsActivity
 import org.skepsun.kototoro.settings.SourceScoreSettingsViewModel
 import org.skepsun.kototoro.settings.compose.SourcesSettingsPage
@@ -52,7 +54,9 @@ fun SourcesSettingsRoute(
 ) {
     val isLinksEnabled = viewModel.isLinksEnabled.collectAsStateWithLifecycle().value
     val installedJarNames by viewModel.installedJarNames.collectAsStateWithLifecycle()
-    val sourcesSortOrder = settings.observeAsState(AppSettings.KEY_SOURCES_ORDER) { sourcesSortOrder }.value
+    val sourcesSortOrder = settings.observeAsState(AppSettings.KEY_SOURCES_ORDER) {
+        sourcesSortOrder.takeIf { SourceScoreFeature.isAvailable || it.qualityOrder == null } ?: SourcesSortOrder.MANUAL
+    }.value
     val isSourceScoreDownloadEnabled =
         settings.observeAsState(AppSettings.KEY_SOURCE_SCORE_DOWNLOAD) { isSourceScoreDownloadEnabled }.value
     val sourceScoreViewModel: SourceScoreSettingsViewModel = hiltViewModel()
@@ -106,7 +110,9 @@ fun SourcesSettingsRoute(
         )
     }
 
-    val sortOrderOptions = SourcesSortOrder.entries.map {
+    val sortOrderOptions = SourcesSortOrder.entries.filter {
+        SourceScoreFeature.isAvailable || it.qualityOrder == null
+    }.map {
         SettingsChoiceOption(it, stringResource(it.titleResId))
     }
     val incognitoOptions = listOf(
@@ -169,7 +175,7 @@ fun SourcesSettingsRoute(
         onSourcesSortOrderChange = { order ->
             settings.sourcesSortOrder = order
             sourceScoreViewModel.onPageOpened()
-            if (order == SourcesSortOrder.RECOMMENDED && !isSourceScoreDownloadEnabled) {
+            if (order.qualityOrder != null && !isSourceScoreDownloadEnabled) {
                 showRecommendedPrompt = true
             }
         },

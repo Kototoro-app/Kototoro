@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "稳定": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stable"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "穩定"}}}},
+    "社区热度": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Community popularity"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "社群熱度"}}}},
+    "稳定性": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stability"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "穩定性"}}}},
+    "本机书库数量": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Local library count"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "本機書庫數量"}}}},
     "来源质量评分": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Source scores"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "來源品質評分"}}}},
     "全球": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Global"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "全球"}}}},
     "中东和北非": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Middle East and North Africa"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "中東和北非"}}}},
