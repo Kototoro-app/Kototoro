@@ -43,7 +43,7 @@ internal fun createVideoScrubFrameSource(
             if (request.mediaKind != PlaybackMediaKind.PROGRESSIVE) return null
             PreviewRangeDataSource(
                 httpClient, uri.toString(), origin?.headers ?: request.headers,
-                source = origin?.source, explicitCookieIsAuthoritative = origin != null,
+                contentSource = origin?.source, explicitCookieIsAuthoritative = origin != null,
             )
         }
         else -> return null
@@ -109,7 +109,7 @@ internal class PreviewRangeDataSource(
     client: OkHttpClient,
     private val url: String,
     headers: Map<String, String>,
-    private val source: ContentSource? = null,
+    private val contentSource: ContentSource? = null,
     explicitCookieIsAuthoritative: Boolean = false,
 ) : MediaDataSource() {
     private val client = client.newBuilder()
@@ -162,12 +162,17 @@ internal class PreviewRangeDataSource(
         val end = minOf(start + BLOCK_SIZE - 1, if (totalSize > 0) totalSize - 1 else Long.MAX_VALUE)
         val request = Request.Builder().url(url)
             .tag(CloudFlareHandlingPolicy::class.java, CloudFlareHandlingPolicy(allowBrowserTransport = false))
+            // Match the exact built-in video cache request policy. In particular, the source
+            // tag preserves configured host overrides and source-specific network headers.
+            .tag(GZipOptions::class.java, GZipOptions(skip = true))
             .apply {
-            requestHeaders.forEach { (key, value) -> header(key, value) }
-            header("Range", "bytes=$start-$end")
-            header("Accept-Encoding", "identity")
-            validator?.let { header("If-Range", it) }
-        }.build()
+                contentSource?.let { tag(ContentSource::class.java, it) }
+                requestHeaders.forEach { (key, value) -> header(key, value) }
+                header("Range", "bytes=$start-$end")
+                header("Accept-Encoding", "identity")
+                validator?.let { header("If-Range", it) }
+            }
+            .build()
         val active = client.newCall(request)
         call.set(active)
         if (cancelled.get()) active.cancel()

@@ -8,6 +8,11 @@ import fi.iki.elonen.NanoHTTPD
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.skepsun.kototoro.core.network.CloudFlareHandlingPolicy
+import org.skepsun.kototoro.parsers.model.ContentSource
+import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.network.GZipOptions
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +56,34 @@ class VideoScrubFrameSourceInstrumentedTest {
                 assertTrue(bitmap.width <= 320 && bitmap.height <= 180)
             }
             assertTrue(requests.get() > 0)
+            // The playback URI can be the registered built-in cache URL. Its known origin
+            // must retain the original authorization and ContentSource request policy, not
+            // perform a second plugin lookup or ask the cache proxy to fetch unbounded data.
+            val fixtureSource = object : ContentSource {
+                override val name = "fixture"
+                override val locale = "en"
+                override val contentType = ContentType.VIDEO
+            }
+            val tagged = AtomicInteger()
+            val originClient = client.newBuilder().addInterceptor { chain ->
+                val probe = chain.request()
+                assertSame(fixtureSource, probe.tag(ContentSource::class.java))
+                assertTrue(requireNotNull(probe.tag(GZipOptions::class.java)).skip)
+                assertTrue(!requireNotNull(probe.tag(CloudFlareHandlingPolicy::class.java)).allowBrowserTransport)
+                tagged.incrementAndGet()
+                chain.proceed(probe)
+            }.build()
+            val cachedRequest = request.copy(
+                uri = Uri.parse("http://127.0.0.1:1/video/fixture-cache"),
+                headers = emptyMap(),
+                scrubPreviewOrigin = VideoScrubPreviewOrigin(request.uri, request.headers, fixtureSource),
+            )
+            requireNotNull(createVideoScrubFrameSource(context, cachedRequest, originClient)).use { source ->
+                val bitmap = requireNotNull(source.getFrame(6_000))
+                val pixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+                assertTrue("Green frame from the authorized registered origin", Color.green(pixel) > 180 && Color.red(pixel) < 80)
+            }
+            assertTrue(tagged.get() > 0)
             val prior = requests.get()
             assertNull(createVideoScrubFrameSource(context, request.copy(mediaKind = PlaybackMediaKind.HLS), client))
             assertTrue("HLS fallback does not request preview", requests.get() == prior)
