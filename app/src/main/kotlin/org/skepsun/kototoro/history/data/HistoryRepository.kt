@@ -304,9 +304,13 @@ class HistoryRepository @Inject constructor(
         mangaRepository.setReadingStatus(mangaId, target)
     }
 
-    suspend fun getOne(manga: Content): ContentHistory? {
+    /**
+     * A position whose chapter is missing from [manga] is guessed anew from the progress, except for a chapter in
+     * [listedChapterIds]: the source still has that one, and a download stands in its place.
+     */
+    suspend fun getOne(manga: Content, listedChapterIds: Set<Long> = emptySet()): ContentHistory? {
         val entity = db.getHistoryDao().find(manga.id)?.takeIf { it.deletedAt == 0L }
-        val recovered = entity?.recoverIfNeeded(manga)
+        val recovered = entity?.let { if (it.chapterId in listedChapterIds) it else it.recoverIfNeeded(manga) }
         return recovered?.toContentHistory()
     }
 

@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -32,7 +33,10 @@ import kotlinx.coroutines.cancel
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
+import org.skepsun.kototoro.core.model.ContentHistory
 import org.skepsun.kototoro.details.data.ContentDetails
+import org.skepsun.kototoro.history.data.HistoryRepository
+import org.skepsun.kototoro.history.domain.HistoryUpdateUseCase
 import org.skepsun.kototoro.local.domain.model.LocalContent
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
@@ -45,6 +49,7 @@ import org.skepsun.kototoro.reader.domain.ReaderModeSession.Redetection
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.Collections
 import kotlin.time.Duration.Companion.seconds
 
@@ -100,6 +105,8 @@ class ReaderViewModelModeTest {
         details: Flow<ContentDetails> = emptyFlow(),
         state: ReaderState? = null,
         detailsWithoutDownloads: Flow<ContentDetails> = emptyFlow(),
+        historyUpdateUseCase: HistoryUpdateUseCase? = null,
+        historyRepository: HistoryRepository = mockk(relaxed = true),
     ): ReaderViewModel {
         val settings = mockk<AppSettings>(relaxed = true) {
             every { observeChanges() } returns emptyFlow()
@@ -109,10 +116,10 @@ class ReaderViewModelModeTest {
         return ReaderViewModel(
             context = mockk(relaxed = true),
             savedStateHandle = SavedStateHandle(
-                mapOf(ReaderIntent.EXTRA_INCOGNITO to true, ReaderIntent.EXTRA_STATE to state),
+                mapOf(ReaderIntent.EXTRA_INCOGNITO to (historyUpdateUseCase == null), ReaderIntent.EXTRA_STATE to state),
             ),
             dataRepository = mockk(relaxed = true),
-            historyRepository = mockk(relaxed = true),
+            historyRepository = historyRepository,
             bookmarksRepository = mockk(relaxed = true),
             settings = settings,
             pageLoader = mockk(relaxed = true),
@@ -125,7 +132,7 @@ class ReaderViewModelModeTest {
                     this@mockk.invoke(any(), any(), preferDownloads = false, request = any())
                 } returns detailsWithoutDownloads
             },
-            historyUpdateUseCase = mockk(relaxed = true),
+            historyUpdateUseCase = historyUpdateUseCase ?: mockk(relaxed = true),
             readingRecordRepository = mockk(relaxed = true),
             readerModeSession = session,
             statsCollector = mockk(relaxed = true),
@@ -228,6 +235,111 @@ class ReaderViewModelModeTest {
             coVerify(exactly = 2) { chaptersLoader.loadSingleChapter(5L) }
         } finally {
             opened.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `pages do not wait for the position to be saved`() = runBlocking {
+        val isSaving = CompletableDeferred<Unit>()
+        val history = mockk<HistoryUpdateUseCase> {
+            coEvery { this@mockk.invoke(any(), any(), any(), any()) } coAnswers {
+                isSaving.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val opened = createViewModel(openedChapter(), ReaderState(5L, 2, 0), historyUpdateUseCase = history)
+        try {
+            withTimeout(30.seconds) {
+                opened.content.first { it.pages.isNotEmpty() }
+                isSaving.await()
+            }
+        } finally {
+            opened.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `a downloaded neighbour is shown before the source sends its details`() = runBlocking {
+        val next = List(2) { ReaderPage(10L + it, "file:///work/6/$it", null, null, 6L, it, source) }
+        coEvery { chaptersLoader.loadDownloadedNeighbour(any(), 5L, isNext = true) } answers {
+            every { chaptersLoader.snapshot() } returns pages + next
+            true
+        }
+        val opened = openWebtoon(openedChapter(followedBy = { awaitCancellation() }))
+        try {
+            opened.onCurrentPageChanged(2, 3)
+
+            withTimeout(30.seconds) { opened.content.first { it.pages.size == 6 } }
+            coVerify(exactly = 0) { chaptersLoader.loadReaderAdjacentChapter(any(), any(), any()) }
+        } finally {
+            opened.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `a neighbour that waited for the details is loaded without turning another page`() = runBlocking {
+        val areDetailsSent = CompletableDeferred<Unit>()
+        coEvery { chaptersLoader.loadDownloadedNeighbour(any(), any(), any()) } returns false
+        val opened = openWebtoon(openedChapter(followedBy = { areDetailsSent.await() }))
+        try {
+            val firstShown = opened.content.value
+            opened.onCurrentPageChanged(2, 3)
+            coVerify(timeout = 30_000) { chaptersLoader.loadDownloadedNeighbour(any(), 5L, isNext = true) }
+            coVerify(exactly = 0) { chaptersLoader.loadReaderAdjacentChapter(any(), any(), any()) }
+
+            areDetailsSent.complete(Unit)
+
+            coVerify(timeout = 30_000) { chaptersLoader.loadReaderAdjacentChapter(any(), 5L, isNext = true) }
+            assertNotSame(firstShown.pages, opened.content.value.pages)
+        } finally {
+            opened.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `a position in a replaced chapter opens its download`() = runBlocking {
+        val two = ContentChapter(112L, "Two", 2f, 0, "https://example.org/112", null, 0L, null, source)
+        val saved = two.copy(id = 5L, url = "file:///work/2.cbz")
+        val details = ContentDetails(manga.copy(chapters = listOf(two)))
+            .withLocalContent(LocalContent(manga.copy(chapters = listOf(saved)), File("work")))
+        val history = mockk<HistoryRepository>(relaxed = true) {
+            coEvery { getOne(any(), setOf(112L)) } returns
+                ContentHistory(Instant.EPOCH, Instant.EPOCH, 112L, page = 2, scroll = 0, percent = 0.1f, chaptersCount = 1)
+        }
+        openedChapter()
+        for (requested in listOf(ReaderState(112L, 2, 0), null)) {
+            val opened = createViewModel(flowOf(details), requested, historyRepository = history)
+            try {
+                withTimeout(30.seconds) { opened.content.first { it.pages.isNotEmpty() } }
+
+                assertEquals(ReaderState(5L, 2, 0), opened.getCurrentState())
+                coVerify(exactly = 0) { chaptersLoader.loadSingleChapter(112L) }
+            } finally {
+                opened.viewModelScope.cancel()
+            }
+        }
+    }
+
+    /** Chapter 5 is on the device. The source sends its own details once [followedBy] returns. */
+    private fun openedChapter(followedBy: (suspend () -> Unit)? = null): Flow<ContentDetails> {
+        coEvery { chaptersLoader.loadSingleChapter(5L) } returns true
+        every { chaptersLoader.getPages(5L) } returns pages.map { it.toContentPage() }
+        coEvery { session.open(any(), any()) } returns Unit
+        val chapters = List(2) { ContentChapter(5L + it, null, 1f + it, 0, "file:///work/$it", null, 0L, null, source) }
+        val details = ContentDetails(manga.copy(chapters = chapters))
+        return flow {
+            emit(details)
+            if (followedBy != null) {
+                followedBy()
+                emit(details.copy(isLoaded = true))
+            }
+        }
+    }
+
+    private suspend fun openWebtoon(details: Flow<ContentDetails>): ReaderViewModel {
+        shownMode.value = ReaderMode.WEBTOON
+        return createViewModel(details, ReaderState(5L, 0, 0)).also { opened ->
+            withTimeout(30.seconds) { opened.content.first { it.pages.isNotEmpty() } }
         }
     }
 
