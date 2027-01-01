@@ -1013,8 +1013,6 @@ struct VideoPlayerView: View {
     @State private var subtitleSearch: VideoSubtitleSearchRequest?
     @State private var subtitleTiming: VideoSubtitleSearchRequest?
     @State private var showingTracks = false
-    /// A subtitle sheet chosen in the track popover, presented once the popover has gone.
-    @State private var pendingSubtitleSheet: PendingSubtitleSheet?
     @State private var streamPicker: VideoStreamPickerRequest?
     @State private var highlightedStream = 0
     @State private var downloadError: String?
@@ -1102,23 +1100,25 @@ struct VideoPlayerView: View {
             .presentationCompactAdaptation(.sheet)
             .presentationContentInteraction(.scrolls)
         }
-        .sheet(item: $subtitleSearch, onDismiss: { setControls(true) }) { request in
-            OnlineSubtitleSearchView(player: model, contextID: request.id)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCompactAdaptation(.sheet)
+        // One stable presenter, independent of the auto-hiding toolbar. Selecting a track tool
+        // changes its content, rather than presenting a sibling sheet during popover dismissal.
+        .sheet(isPresented: $showingTracks, onDismiss: {
+            subtitleSearch = nil
+            subtitleTiming = nil
+            setControls(true)
+        }) {
+            presentedTrackPanel
         }
-        .sheet(item: $subtitleTiming, onDismiss: { setControls(true) }) { request in
-            VideoSubtitleTimingView(model: model, contextID: request.id)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationCompactAdaptation(.sheet)
+        .onChange(of: model.subtitleContextID) { _, _ in
+            showingTracks = false
+            subtitleSearch = nil
+            subtitleTiming = nil
         }
-        .onChange(of: model.subtitleContextID) { _, _ in subtitleSearch = nil; subtitleTiming = nil }
         .onChange(of: model.subtitleNeedsEncoding) { _, required in
             if required && subtitleTiming == nil && subtitleSearch == nil {
                 hideTask?.cancel()
                 subtitleTiming = VideoSubtitleSearchRequest(id: model.subtitleContextID)
+                showingTracks = true
             }
         }
         .onChange(of: model.streamIndex) { _, index in highlightedStream = index }
@@ -1408,10 +1408,6 @@ struct VideoPlayerView: View {
                         .accessibilityLabel("字幕与音轨")
                         .accessibilityIdentifier("player.tracks")
                         .accessibilityFocused($focusedControl, equals: .tracks)
-                        .popover(isPresented: $showingTracks, arrowEdge: .bottom) {
-                            trackOptions
-                                .presentationCompactAdaptation(.popover)
-                        }
                     }
                 }
                 .padding(.horizontal, 4)
@@ -1450,6 +1446,31 @@ struct VideoPlayerView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             guard height > 0, abs(height - bottomBarHeight) > 0.5 else { return }
             bottomBarHeight = height
+        }
+    }
+
+    @ViewBuilder
+    private var presentedTrackPanel: some View {
+        if let request = subtitleSearch {
+            OnlineSubtitleSearchView(player: model, contextID: request.id)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        } else if let request = subtitleTiming {
+            VideoSubtitleTimingView(model: model, contextID: request.id)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        } else {
+            NavigationStack {
+                trackOptions
+                    .navigationTitle("字幕与音轨")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { showingTracks = false }
+                    } }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls)
         }
     }
 
@@ -1496,28 +1517,17 @@ struct VideoPlayerView: View {
             }
             .padding()
         }
-        .onDisappear {
-            // A sheet cannot be presented while the popover is still dismissing.
-            guard let sheet = pendingSubtitleSheet else { return }
-            pendingSubtitleSheet = nil
-            hideTask?.cancel()
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityIdentifier("player.trackOptions")
+    }
+
+    private func trackAction(_ title: LocalizedStringKey, systemImage: String, sheet: SubtitleTrackDestination) -> some View {
+        Button {
             let request = VideoSubtitleSearchRequest(id: model.subtitleContextID)
             switch sheet {
             case .search: subtitleSearch = request
             case .timing: subtitleTiming = request
             }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationSizing(.fitted)
-        .frame(width: 260)
-        .frame(maxHeight: 320)
-        .accessibilityIdentifier("player.trackOptions")
-    }
-
-    private func trackAction(_ title: LocalizedStringKey, systemImage: String, sheet: PendingSubtitleSheet) -> some View {
-        Button {
-            pendingSubtitleSheet = sheet
-            showingTracks = false
         } label: {
             Label(title, systemImage: systemImage)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1757,7 +1767,7 @@ extension VideoPlayerView {
     }
 }
 
-private enum PendingSubtitleSheet { case search, timing }
+private enum SubtitleTrackDestination { case search, timing }
 
 private struct VideoSubtitleSearchRequest: Identifiable {
     let id: UUID

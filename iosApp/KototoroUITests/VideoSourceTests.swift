@@ -276,8 +276,17 @@ final class VideoSourceTests: XCTestCase {
         let subtitleQuery = app.textFields["player.subtitleSearch.title"]
         XCTAssertTrue(subtitleQuery.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.textFields["player.subtitleSearch.season"].exists)
-        XCTAssertFalse(app.buttons["player.subtitleSearch.search"].isEnabled,
-                       "Series searches require an explicit season")
+        let searchAction = app.buttons["player.subtitleSearch.search"]
+        let requirement = app.staticTexts["player.subtitleSearch.requirement"]
+        XCTAssertTrue(searchAction.isEnabled, "An incomplete query must offer an actionable next step")
+        XCTAssertTrue(requirement.exists, "Show what the viewer must configure or enter")
+        searchAction.tap()
+        if searchAction.label == "配置字幕服务" {
+            XCTAssertTrue(app.secureTextFields["OpenSubtitles API 密钥"].waitForExistence(timeout: 5))
+        } else {
+            XCTAssertTrue(requirement.label.contains("季号"))
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "Move focus to the missing season")
+        }
         attach(app, "Online subtitles from native HLS playback")
         app.buttons["完成"].firstMatch.tap()
         XCTAssertTrue(subtitleQuery.waitForNonExistence(timeout: 5), app.debugDescription)
@@ -296,22 +305,16 @@ final class VideoSourceTests: XCTestCase {
         tracks.tap()
         let trackOptions = app.scrollViews["player.trackOptions"]
         XCTAssertTrue(trackOptions.waitForExistence(timeout: 5), app.debugDescription)
-        // The popover's hosting wrapper reports an empty frame, so XCUITest cannot swipe the scroll view itself: drag
-        // inside the popover's own frame instead.
-        let popover = app.popovers.firstMatch.frame
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        func drag(from startY: CGFloat, to endY: CGFloat) {
-            origin.withOffset(CGVector(dx: popover.midX, dy: startY))
-                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: popover.midX, dy: endY)))
-        }
-        drag(from: popover.maxY - 30, to: popover.minY + 30)
+        // Use the track panel's actual scroll area, not a stale popover frame.
+        trackOptions.swipeUp()
         let earlyDismissal = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
                                                        object: trackOptions)
         XCTAssertEqual(XCTWaiter.wait(for: [earlyDismissal], timeout: 4), .timedOut)
         attach(app, "Subtitle options during playback")
-        drag(from: popover.minY + 30, to: popover.maxY - 30)
-        let off = trackOptions.buttons["关闭"].frame
-        origin.withOffset(CGVector(dx: off.midX, dy: off.midY)).tap()
+        let off = trackOptions.buttons["关闭"]
+        if !off.isHittable { trackOptions.swipeDown() }
+        XCTAssertTrue(off.isHittable, app.debugDescription)
+        off.tap()
         XCTAssertTrue(trackOptions.waitForNonExistence(timeout: 3))
         XCTAssertTrue(tracks.exists, "Closing the menu should start a fresh hide delay")
         XCTAssertTrue(tracks.waitForNonExistence(timeout: 5), "The controls should hide again during playback")
