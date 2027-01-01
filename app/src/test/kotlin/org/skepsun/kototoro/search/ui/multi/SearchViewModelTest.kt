@@ -138,19 +138,46 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun `edition filters reach the actual query and local manga search`() = runBlocking {
+        val model = model(query = "")
+        val stale = SearchFilters(
+            sourceTypes = setOf(SourceType.JSON_TVBOX),
+            contentKinds = setOf(SearchContentKind.VIDEO),
+            allTvBoxRepositories = true,
+        )
+        coEvery { sources.getEnabledSourcesAcrossTvBoxRepositories() } returns emptyList()
+        model.submitSearch("  manga  ", filters = stale)
+        model.awaitIdle()
+        assertEquals(if (EditionProfile.isPure) SearchFilters() else stale, model.filters.value)
+        coVerify(exactly = if (EditionProfile.isPure) 0 else 1) {
+            sources.getEnabledSourcesAcrossTvBoxRepositories()
+        }
+        coVerify(exactly = if (EditionProfile.isPure) 1 else 0) {
+            localHelper.invoke("manga", SearchKind.SIMPLE, null, any())
+        }
+        coVerify(exactly = if (EditionProfile.isPure) 1 else 0) {
+            firstHelper.invoke("manga", SearchKind.SIMPLE, null, any())
+        }
+    }
+
+    @Test
     fun `pinned cross repository search keeps only enabled pins and does not offer disabled`() = runBlocking {
         coEvery { sources.getPinnedEnabledSourcesAcrossTvBoxRepositories() } returns listOf(secondSource)
         val model = model(query = "")
         model.submitSearch("NO-CLUE TRIP", filters = SearchFilters(pinnedOnly = true, allTvBoxRepositories = true))
         val results = model.awaitIdle()
         assertFalse(results.canSearchDisabledSources)
+        coVerify(exactly = if (EditionProfile.isPure) 0 else 1) {
+            sources.getPinnedEnabledSourcesAcrossTvBoxRepositories()
+        }
         coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { firstHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = if (EditionProfile.isPure) 1 else 0) { firstHelper.invoke(any(), any(), any(), any()) }
         coVerify(exactly = 0) { sources.getDisabledSources() }
     }
 
     @Test
     fun `other enabled repositories opt in independently of explicitly disabled sources`() = runBlocking {
+        val expectedSecondCalls = if (EditionProfile.isPure) 0 else 1
         coEvery { sources.getEnabledSources() } returns listOf(firstSource)
         coEvery { sources.getEnabledSourcesAcrossTvBoxRepositories() } returns listOf(firstSource, secondSource)
         val disabled = source("disabled")
@@ -163,12 +190,12 @@ class SearchViewModelTest {
         coVerify(exactly = 0) { secondHelper.invoke(any(), any(), any(), any()) }
         model.applyFilters(model.filters.value.copy(allTvBoxRepositories = true))
         model.awaitIdle()
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = expectedSecondCalls) { secondHelper.invoke(any(), any(), any(), any()) }
         coVerify(exactly = 0) { disabledHelper.invoke(any(), any(), any(), any()) }
         model.continueSearch()
         model.awaitIdle()
         coVerify(exactly = 1) { disabledHelper.invoke(any(), any(), any(), any()) }
-        coVerify(exactly = 1) { secondHelper.invoke(any(), any(), any(), any()) }
+        coVerify(exactly = expectedSecondCalls) { secondHelper.invoke(any(), any(), any(), any()) }
     }
 
     @Test
@@ -282,7 +309,7 @@ class SearchViewModelTest {
         val model = model()
         withTimeout(10_000) { started.await() }
 
-        model.applyFilters(model.filters.value.copy(contentKinds = setOf(SearchContentKind.VIDEO)))
+        model.applyFilters(model.filters.value.copy(sourceTypes = setOf(SourceType.MIHON)))
         val state = model.awaitIdle()
 
         assertTrue(cancelled.isCompleted)

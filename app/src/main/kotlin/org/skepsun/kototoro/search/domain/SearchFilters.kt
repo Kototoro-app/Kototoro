@@ -1,6 +1,17 @@
 package org.skepsun.kototoro.search.domain
 
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.jsonsource.SourceType
+
+internal val searchContentKinds = if (EditionProfile.uiPolicy.mangaOnly) {
+    setOf(SearchContentKind.MANGA)
+} else ALL_SEARCH_CONTENT_KINDS
+
+internal fun effectiveSourceTypes(types: Set<SourceType>): Set<SourceType> =
+    (if (EditionProfile.isPure) types.intersect(searchSourceTypes) else types).ifEmpty { searchSourceTypes }
+
+internal fun effectiveContentKinds(kinds: Set<SearchContentKind>): Set<SearchContentKind> =
+    if (EditionProfile.uiPolicy.mangaOnly) searchContentKinds else kinds.ifEmpty { searchContentKinds }
 
 /**
  * The scope of a content search: which source types and content kinds are searched, whether only pinned or only
@@ -13,20 +24,23 @@ import org.skepsun.kototoro.core.jsonsource.SourceType
  * - a positive id is a preset the user explicitly pinned for search.
  */
 data class SearchFilters(
-    val sourceTypes: Set<SourceType> = ALL_SOURCE_TYPES,
-    val contentKinds: Set<SearchContentKind> = ALL_SEARCH_CONTENT_KINDS,
+    val sourceTypes: Set<SourceType> = searchSourceTypes,
+    val contentKinds: Set<SearchContentKind> = searchContentKinds,
     val pinnedOnly: Boolean = false,
     val hideEmpty: Boolean = false,
     val languagePresetId: Long = PRESET_FOLLOW_GLOBAL,
     val allTvBoxRepositories: Boolean = false,
 ) {
 
-    val supportsTvBoxScope: Boolean get() = SourceType.JSON_TVBOX in sourceTypes && SearchContentKind.VIDEO in contentKinds
+    val supportsTvBoxScope: Boolean
+        get() = !EditionProfile.isPure && SourceType.JSON_TVBOX in sourceTypes &&
+            SearchContentKind.VIDEO in contentKinds
     val searchesAllTvBoxRepositories: Boolean get() = allTvBoxRepositories && supportsTvBoxScope
 
     fun normalized(): SearchFilters = copy(
-        sourceTypes = sourceTypes.ifEmpty { ALL_SOURCE_TYPES },
-        contentKinds = contentKinds.ifEmpty { ALL_SEARCH_CONTENT_KINDS },
+        sourceTypes = effectiveSourceTypes(sourceTypes),
+        contentKinds = effectiveContentKinds(contentKinds),
+        allTvBoxRepositories = !EditionProfile.isPure && allTvBoxRepositories,
         languagePresetId = when {
             languagePresetId > 0L -> languagePresetId
             languagePresetId == PRESET_ALL -> PRESET_ALL

@@ -367,9 +367,7 @@ fun SearchResultsRoute(
                     selectedContentKinds = selectedContentKinds,
                     pinnedOnly = pinnedOnly,
                     hideEmpty = hideEmpty,
-                    languagePresetTitle = languagePresets
-                        .firstOrNull { it.id == filters.resolveLanguagePresetId(activeLanguagePresetId) }
-                        ?.title,
+                    languagePresetTitle = filters.languagePresetSummary(languagePresets, activeLanguagePresetId),
                     isAdvancedExpanded = isAdvancedExpanded,
                     onAdvancedExpandedChange = {
                         isAdvancedExpanded = it

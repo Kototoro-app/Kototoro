@@ -3,6 +3,7 @@ package org.skepsun.kototoro.search.domain
 import androidx.annotation.StringRes
 import androidx.annotation.DrawableRes
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.jsonsource.SourceType
 import org.skepsun.kototoro.explore.ui.model.SourceTag
 
@@ -17,6 +18,10 @@ val ALL_SOURCE_TYPES: Set<SourceType> = setOf(
     SourceType.JSON_LNREADER,
     SourceType.TSUNDOKU,
 )
+
+internal val searchSourceTypes = if (EditionProfile.isPure) {
+    setOf(SourceType.NATIVE, SourceType.MIHON)
+} else ALL_SOURCE_TYPES
 
 data class SourceTypeOption(
     val type: SourceType,
@@ -34,7 +39,7 @@ val SOURCE_TYPE_OPTIONS: List<SourceTypeOption> = listOf(
     SourceTypeOption(SourceType.CLOUDSTREAM, R.string.source_type_cloudstream, R.drawable.ic_source_cloudstream),
     SourceTypeOption(SourceType.JSON_LNREADER, R.string.source_type_lnreader, R.drawable.ic_source_lnreader),
     SourceTypeOption(SourceType.TSUNDOKU, R.string.source_type_tsundoku, R.drawable.ic_source_tsundoku),
-)
+).filter { it.type in searchSourceTypes }
 
 fun sourceTypesFromTags(tags: Set<SourceTag>): Set<SourceType> {
     if (tags.isEmpty()) {

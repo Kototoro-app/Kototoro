@@ -60,8 +60,11 @@ import org.skepsun.kototoro.suggestions.domain.isAllowedSuggestion
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
-import org.skepsun.kototoro.search.domain.ALL_SOURCE_TYPES
-import org.skepsun.kototoro.search.domain.ALL_SEARCH_CONTENT_KINDS
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.search.domain.effectiveContentKinds
+import org.skepsun.kototoro.search.domain.effectiveSourceTypes
+import org.skepsun.kototoro.search.domain.forSearchEdition
+import org.skepsun.kototoro.search.domain.searchContentKinds
 import org.skepsun.kototoro.search.domain.SearchContentKind
 import org.skepsun.kototoro.search.domain.matches
 import org.skepsun.kototoro.search.domain.sourceTypesFromTags
@@ -129,14 +132,18 @@ class SearchSuggestionViewModel @Inject constructor(
     private val remoteMetadataSuggestionsEnabled = MutableStateFlow(true)
     private val invalidationTrigger = MutableStateFlow(0)
     private val sourceTypes = MutableStateFlow(
-        sourceTypesFromTags(globalFavoritesState.selectedSourceTags.value),
+        effectiveSourceTypes(sourceTypesFromTags(globalFavoritesState.selectedSourceTags.value)),
     )
-    private val contentKinds = MutableStateFlow(ALL_SEARCH_CONTENT_KINDS)
+    private val contentKinds = MutableStateFlow(searchContentKinds)
 
-    private val currentBrowseTab = globalFavoritesState.selectedGroupTab.scopedToSpace(
-        spaceBrowseScope = spaceBrowseScope,
-        coroutineScope = viewModelScope + Dispatchers.Default,
-    )
+    private val currentBrowseTab = if (EditionProfile.uiPolicy.mangaOnly) {
+        MutableStateFlow(BrowseGroupTab.Content)
+    } else {
+        globalFavoritesState.selectedGroupTab.scopedToSpace(
+            spaceBrowseScope = spaceBrowseScope,
+            coroutineScope = viewModelScope + Dispatchers.Default,
+        )
+    }
 
     val availableMetadataServices: StateFlow<List<ScrobblerService>> = currentBrowseTab
         .map { tab ->
@@ -174,7 +181,7 @@ class SearchSuggestionViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope + Dispatchers.Default,
         started = SharingStarted.Eagerly,
-        initialValue = preferredTrackingSiteProvider.getPreferredSite(),
+        initialValue = preferredTrackingSiteProvider.getPreferredSite().forSearchEdition(),
     )
 
     val activeSpaceContentType: StateFlow<ContentType?> = currentBrowseTab
@@ -310,7 +317,7 @@ class SearchSuggestionViewModel @Inject constructor(
                             {
                                 getTrackingEntities(
                                     searchQuery = params.searchQuery,
-                                    service = scope.service,
+                                    service = scope.service.forSearchEdition(),
                                     contentType = params.metadataContentType,
                                 )
                             }
@@ -375,7 +382,7 @@ class SearchSuggestionViewModel @Inject constructor(
     }
 
     fun setSourceTypes(types: Set<SourceType>) {
-        val resolved = if (types.isEmpty()) ALL_SOURCE_TYPES else types
+        val resolved = effectiveSourceTypes(types)
         if (sourceTypes.value != resolved) {
             sourceTypes.value = resolved
         }
@@ -384,7 +391,7 @@ class SearchSuggestionViewModel @Inject constructor(
     fun getSourceTypes(): Set<SourceType> = sourceTypes.value
 
     fun setContentKinds(kinds: Set<SearchContentKind>) {
-        val resolved = if (kinds.isEmpty()) ALL_SEARCH_CONTENT_KINDS else kinds
+        val resolved = effectiveContentKinds(kinds)
         if (contentKinds.value != resolved) {
             contentKinds.value = resolved
         }

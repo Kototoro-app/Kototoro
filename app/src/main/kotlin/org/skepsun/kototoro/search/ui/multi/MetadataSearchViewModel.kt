@@ -22,7 +22,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.SocketTimeoutException
 import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicLong
+import org.skepsun.kototoro.core.edition.EditionProfile
+import org.skepsun.kototoro.core.ui.edition.UiEditionPolicy
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.search.domain.forSearchEdition
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -188,22 +191,37 @@ private data class MetadataBrowseKey(
 )
 
 @HiltViewModel(assistedFactory = MetadataSearchViewModel.Factory::class)
-class MetadataSearchViewModel @AssistedInject constructor(
-    @Assisted initialQuery: String,
-    @Assisted initialService: ScrobblerService,
-    @Assisted initialContentType: ContentType?,
+class MetadataSearchViewModel internal constructor(
+    initialQuery: String,
+    initialService: ScrobblerService,
+    initialContentType: ContentType?,
     private val trackingSiteDiscoveryService: TrackingSiteDiscoveryService,
     private val cacheRepository: TrackingSiteCacheRepository,
     private val appSettings: AppSettings,
+    private val edition: UiEditionPolicy,
 ) : ViewModel() {
+
+    @AssistedInject
+    constructor(
+        @Assisted initialQuery: String,
+        @Assisted initialService: ScrobblerService,
+        @Assisted initialContentType: ContentType?,
+        trackingSiteDiscoveryService: TrackingSiteDiscoveryService,
+        cacheRepository: TrackingSiteCacheRepository,
+        appSettings: AppSettings,
+    ) : this(
+        initialQuery, initialService, initialContentType,
+        trackingSiteDiscoveryService, cacheRepository, appSettings,
+        EditionProfile.uiPolicy,
+    )
 
     internal var ioDispatcher: CoroutineDispatcher = defaultIoDispatcher
 
     private val allSearchableServices: List<ScrobblerService> =
         TrackingDiscoveryScopeResolver.resolveSearchableServices(
-            tab = BrowseGroupTab.All,
+            tab = if (edition.mangaOnly) BrowseGroupTab.Content else BrowseGroupTab.All,
             capabilitiesOf = trackingSiteDiscoveryService::getCapabilities,
-        ).ifEmpty { listOf(initialService) }
+        ).ifEmpty { listOf(initialService.forSearchEdition(edition)) }
 
     private val resolvedInitialService: ScrobblerService =
         if (initialService in allSearchableServices) initialService else allSearchableServices.first()
@@ -707,7 +725,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
 
     fun selectService(newService: ScrobblerService) {
         val current = _uiState.value
-        if (newService == current.service) return
+        if (newService == current.service || (edition.mangaOnly && newService !in allSearchableServices)) return
         val contentTypes = supportedContentTypesFor(newService)
         val entityFilters = supportedEntityFiltersFor(newService)
         val coercedContentType = coerceContentType(current.contentType, contentTypes)
@@ -1700,6 +1718,7 @@ class MetadataSearchViewModel @AssistedInject constructor(
     }
 
     private fun supportedContentTypesFor(service: ScrobblerService): List<ContentType?> {
+        if (edition.mangaOnly) return listOf(ContentType.MANGA)
         val specific = buildList {
             if (TrackingDiscoveryScopeResolver.supportsSearchTab(service, BrowseGroupTab.Content)) {
                 add(ContentType.MANGA)

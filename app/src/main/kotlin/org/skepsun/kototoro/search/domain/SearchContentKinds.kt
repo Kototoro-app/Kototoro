@@ -15,7 +15,7 @@ val SEARCH_CONTENT_KIND_OPTIONS: List<SearchContentKindOption> = listOf(
     SearchContentKindOption(SearchContentKind.MANGA, R.string.content_type_manga),
     SearchContentKindOption(SearchContentKind.NOVEL, R.string.content_type_novel),
     SearchContentKindOption(SearchContentKind.VIDEO, R.string.content_type_video),
-)
+).filter { it.kind in searchContentKinds }
 
 fun SearchContentKind.matches(source: ContentSource): Boolean =
     searchContentKindOf(source.getContentType().name) == this
