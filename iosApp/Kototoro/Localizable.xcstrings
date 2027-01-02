@@ -7768,6 +7768,22 @@
         }
       }
     },
+    "超出份数时，只清理本机上传的备份，其他设备上传的会保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beyond this number, only backups uploaded from this device are removed. Those from other devices stay."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超出份數時，只清理本機上傳的備份，其他裝置上傳的會保留。"
+          }
+        }
+      }
+    },
     "云端同步格式不受支持，请更新应用后重试": {
       "extractionState": "manual",
       "localizations": {

@@ -41,7 +41,8 @@ class IosWebDav internal constructor(private val library: IosLibrary) {
         val client = HttpClient(Darwin) {
             install(HttpTimeout) { connectTimeoutMillis = 30_000; requestTimeoutMillis = 300_000 }
         }
-        try { block(WebDavLibrarySync(WebDavBackupClient(client, client, ::parseWebDavResources))) } finally { client.close() }
+        val webDav = WebDavBackupClient(client, client, ::parseWebDavResources)
+        try { block(WebDavLibrarySync(webDav, library.webDavUploads)) } finally { client.close() }
     }
 
     @Throws(Exception::class)
@@ -55,8 +56,8 @@ class IosWebDav internal constructor(private val library: IosLibrary) {
     }
 
     /**
-     * Exports the library, uploads it under Android's v3 name stamped [timestamp], and retires old backups. [listener]
-     * hears the export's sections, then `upload` bytes.
+     * Exports the library, uploads it under Android's v3 name stamped [timestamp], and retires this device's old
+     * backups. [listener] hears the export's sections, then `upload` bytes.
      */
     @Throws(Exception::class)
     suspend fun upload(settings: WebDavSettings, timestamp: String, listener: IosProgressListener? = null): IosWebDavUpload {
@@ -85,7 +86,7 @@ class IosWebDav internal constructor(private val library: IosLibrary) {
                         }
                     } finally { fclose(file) }
                 }
-                IosWebDavUpload(name, size, sync.trim(settings))
+                IosWebDavUpload(name, size, sync.trim(settings, uploadedName = name))
             }
         } finally { remove(path) }
     }
