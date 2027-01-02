@@ -18,7 +18,8 @@ import org.skepsun.kototoro.core.ui.text.uiString
 data class ReaderModeSettingsUiState(
     val mode: String,
     val detectMode: Boolean,
-    val background: String,
+    /** Null on hosts that place [ReaderBackgroundSettingsRow] elsewhere (Android folds it away). */
+    val background: String? = null,
 )
 
 data class ReaderModeSettingsIcons(
@@ -27,17 +28,15 @@ data class ReaderModeSettingsIcons(
     val background: Painter? = null,
 )
 
-private enum class ReaderModeDialog { MODE, BACKGROUND }
-
 /** Shared reading-mode group; the host owns scrolling, persistence and any device-specific display controls. */
 @Composable
 fun ReaderModeSettingsContent(
     state: ReaderModeSettingsUiState,
     modeOptions: List<PreferenceChoice<String>>,
-    backgroundOptions: List<PreferenceChoice<String>>,
+    backgroundOptions: List<PreferenceChoice<String>> = emptyList(),
     onModeChange: (String) -> Unit,
     onDetectModeChange: (Boolean) -> Unit,
-    onBackgroundChange: (String) -> Unit,
+    onBackgroundChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icons: ReaderModeSettingsIcons = ReaderModeSettingsIcons(),
@@ -45,13 +44,13 @@ fun ReaderModeSettingsContent(
     platformSettings: (@Composable ColumnScope.() -> Unit)? = null,
     renderDialog: @Composable (PreferenceDialogContent) -> Unit = { PreferenceDialog(it) },
 ) {
-    var dialog by remember { mutableStateOf<ReaderModeDialog?>(null) }
+    var modeDialogVisible by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().testTag("reader-mode-settings-content")) {
         SettingsSectionHeader(title)
         SettingsGroup {
             SettingsValueRow(uiString("default_mode"), null,
                 modeOptions.firstOrNull { it.value == state.mode }?.label,
-                enabled, { dialog = ReaderModeDialog.MODE }, testTag = "reader-setting-mode",
+                enabled, { modeDialogVisible = true }, testTag = "reader-setting-mode",
                 leadingIcon = icons.mode,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
             SettingsRowDivider()
@@ -59,30 +58,46 @@ fun ReaderModeSettingsContent(
                 state.detectMode, enabled, onDetectModeChange, testTag = "reader-setting-detect-mode",
                 leadingIcon = icons.detectMode,
                 modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
-            SettingsRowDivider()
-            SettingsValueRow(uiString("reader_background"), null,
-                backgroundOptions.firstOrNull { it.value == state.background }?.label,
-                enabled, { dialog = ReaderModeDialog.BACKGROUND }, testTag = "reader-setting-background",
-                leadingIcon = icons.background,
-                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (state.background != null) {
+                SettingsRowDivider()
+                ReaderBackgroundSettingsRow(state.background, backgroundOptions, onBackgroundChange,
+                    enabled = enabled, icon = icons.background, renderDialog = renderDialog)
+            }
             if (platformSettings != null) {
                 SettingsRowDivider()
                 platformSettings()
             }
         }
     }
-    when (dialog) {
-        ReaderModeDialog.MODE -> PreferenceChoiceDialog(
+    if (modeDialogVisible) {
+        PreferenceChoiceDialog(
             title = uiString("default_mode"), selected = state.mode, options = modeOptions,
-            onSelect = onModeChange, onDismiss = { dialog = null }, enabled = enabled,
+            onSelect = onModeChange, onDismiss = { modeDialogVisible = false }, enabled = enabled,
             tagPrefix = "reader-mode", renderDialog = renderDialog,
         )
-        ReaderModeDialog.BACKGROUND -> PreferenceChoiceDialog(
-            title = uiString("reader_background"), selected = state.background, options = backgroundOptions,
-            onSelect = onBackgroundChange, onDismiss = { dialog = null }, enabled = enabled,
+    }
+}
+
+@Composable
+fun ReaderBackgroundSettingsRow(
+    background: String,
+    options: List<PreferenceChoice<String>>,
+    onChange: (String) -> Unit,
+    enabled: Boolean = true,
+    icon: Painter? = null,
+    renderDialog: @Composable (PreferenceDialogContent) -> Unit = { PreferenceDialog(it) },
+) {
+    var dialogVisible by remember { mutableStateOf(false) }
+    SettingsValueRow(uiString("reader_background"), null,
+        options.firstOrNull { it.value == background }?.label,
+        enabled, { dialogVisible = true }, testTag = "reader-setting-background", leadingIcon = icon,
+        modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+    if (dialogVisible) {
+        PreferenceChoiceDialog(
+            title = uiString("reader_background"), selected = background, options = options,
+            onSelect = onChange, onDismiss = { dialogVisible = false }, enabled = enabled,
             tagPrefix = "reader-background", renderDialog = renderDialog,
         )
-        null -> Unit
     }
 }
 

@@ -13,6 +13,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.SettingsDestination
+import org.skepsun.kototoro.settings.compose.readerSettingsPageForKey
 
 class SettingsSearchHelperTest {
 	private val context = mockk<Context> {
@@ -37,6 +38,19 @@ class SettingsSearchHelperTest {
             "reader_experimental_scene_engine", "reader_experimental_paged_scene_engine").forEach { key ->
             settings.shouldOpenInFullAppOnly(key, SettingsDestination.ReaderSettings)
         }
+    }
+
+    @Test
+    fun `reader settings folded as adjustable while reading remain searchable on their own tab`() {
+        val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
+        val manga = listOf("reader_background", "reader_fullscreen", "zoom_mode", "reader_crop", "reader_animation2",
+            "reader_chapter_title_bottom", "reader_hide_menu_blur")
+        val novel = listOf("novel_line_spacing", "novel_paragraph_spacing", "novel_margin_horizontal",
+            "novel_margin_vertical", "novel_paragraph_indent", "novel_page_turn_animation", "novel_dual_page",
+            "novel_fullscreen", "novel_show_reading_status", "novel_reading_status_transparent")
+        (manga + novel).forEach { settings.shouldOpenInFullAppOnly(it, SettingsDestination.ReaderSettings) }
+        manga.map(::readerSettingsPageForKey).distinct() shouldBe listOf(1)
+        novel.map(::readerSettingsPageForKey).distinct() shouldBe listOf(2)
     }
 
 	@Test
