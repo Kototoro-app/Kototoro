@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import dagger.hilt.android.AndroidEntryPoint
@@ -86,6 +87,7 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.observeUiPresentationConfig
 import org.skepsun.kototoro.core.ui.util.SystemUiController
 import org.skepsun.kototoro.core.ui.util.MenuInvalidator
 import org.skepsun.kototoro.core.util.IdlingDetector
@@ -319,6 +321,11 @@ class ReaderActivity :
         super.onCreate(savedInstanceState)
         appDiagnostics.record(DiagnosticEvent.COMIC_READER_OPEN)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                observeUiPresentationConfig(this@ReaderActivity, settings).collect { tvPresentationEnabled = it.isTv }
+            }
+        }
         remindToTakeReadingBreaks(settings)
         if (checkAndRedirectMedia(intent)) {
             return
@@ -1380,6 +1387,7 @@ class ReaderActivity :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
         Log.d(
             LOG_TAG,
             "onConfigurationChanged: orientation=${newConfig.orientation}, " +
