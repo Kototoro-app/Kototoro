@@ -60,11 +60,14 @@ RuntimeEffect, shaders and render effects from the original Skiko implementation
    An individual backdrop can supply an `effectInputScale` multiplier. Android's compact chapter
    sheet uses 0.5 on Performance and Balanced, and 1 on Quality for full-resolution glass.
    Its foreground and the neighbouring dock stay at their usual resolution.
-   Effects can set `BackdropEffectScope.requiresFullResolution` when a zero-radius region must meet
-   unfiltered content. The immersive progressive blur uses this to avoid a resampling seam at its content edge.
+   The immersive progressive blur uses 1/2 on Performance and Balanced, and 1 on Quality. Its radius reaches
+   zero at the content edge, so at 1/2 it fades the copy out over the last few pixels of radius instead of
+   showing a resampling seam there. It first records the page into a screen-size layer and halves that, because
+   drawing a wide page bitmap straight into the half-size layer skips pixels and makes fine screentone flicker.
    `recordBackdropBlock` applies blur padding translation and `1 / resolutionScale` only around the
    captured `backdrop.drawBackdrop(...)` call so `onDrawBackdrop` base fills (using `DrawScope.size`)
-   cover the full padded recording buffer uniformly at all quality presets.
+   cover the full padded recording buffer uniformly at all quality presets. It draws to the canvas of the
+   scope it is called in, so `onDrawBackdrop` can also record the capture into another layer.
 
    Status: compiled, not yet measured or visually compared on device.
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
@@ -13,10 +14,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toIntSize
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.BackdropQuality
 import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.effect
@@ -65,13 +73,56 @@ internal fun immersiveEdgeBlurRadiusStops(edge: ImmersiveEdge, radius: Dp): List
     }
 
 /**
+ * Resolution of the variable blur relative to the screen. The blur takes up to one sample per pixel of radius in each
+ * direction, so half the resolution needs about an eighth of the samples. A narrow blur is cheap anyway and too weak to
+ * hide the resampling, so it keeps the screen resolution.
+ */
+internal fun immersiveEdgeBlurResolution(quality: Float, radiusPx: Float): Float =
+    if (quality < BackdropQuality.QUALITY && radiusPx >= HalfResolutionMinRadiusPx) 0.5f else 1f
+
+/** Two pixels of the half-resolution copy: a narrower blur can no longer hide the resampling. */
+private const val OpaqueCopyRadiusPx = 4f
+
+/** Limits the part of the band in which the half-resolution copy fades out to a sixth. */
+private const val HalfResolutionMinRadiusPx = OpaqueCopyRadiusPx * 6f
+
+/**
+ * Opacity of the half-resolution copy. It follows the radius below [OpaqueCopyRadiusPx], so the page itself meets the
+ * content side.
+ */
+internal fun immersiveEdgeBlurCopyStops(edge: ImmersiveEdge, radiusPx: Float): Array<Pair<Float, Color>> {
+    val fromEdge = listOf(
+        0f to Color.Black,
+        1f - OpaqueCopyRadiusPx / radiusPx to Color.Black,
+        1f to Color.Transparent,
+    )
+    return when (edge) {
+        ImmersiveEdge.TOP -> fromEdge
+        ImmersiveEdge.BOTTOM -> fromEdge.map { (position, color) -> 1f - position to color }.reversed()
+    }.toTypedArray()
+}
+
+/** Records the band at [immersiveEdgeBlurResolution], whatever scale the other glass surfaces use. */
+private class ImmersiveEdgeBackdrop(source: Backdrop, private val resolution: Float) : Backdrop by source {
+    override val effectInputScale: Float get() = resolution / BackdropQuality.inputScale
+
+    // The fade is part of the recorded copy, so the band itself needs no full-size buffer.
+    override val prefersAutoCompositing: Boolean get() = true
+}
+
+/**
  * A progressive blur of [backdrop] under one immersive edge: the radius itself falls off continuously from the screen
- * edge to nothing at the content side. The blurred copy stays opaque: fading it would mix sharp text back into the
- * blur and leave a readable outline. The separate tint gradient controls the surface opacity.
+ * edge to nothing at the content side. The blurred copy stays opaque wherever the blur is visible: fading it there would
+ * mix sharp text back into the blur and leave a readable outline. The separate tint gradient controls the surface
+ * opacity.
  *
  * Android 13+ uses Compose's spatially varying [BlurRadiusSpec] (a separable per-pixel-radius AGSL blur) as a Backdrop
- * effect. Its layer retains the source resolution so the zero-radius end meets the original page without a sampling
- * seam. Android 12 and desktop cross-fade [ImmersiveEdgeBlurSteps].
+ * effect. It runs again for every frame in which the page moves, so its layer follows [immersiveEdgeBlurResolution] and
+ * [immersiveEdgeBlurCopyStops] joins it to the page. At full resolution the zero-radius end already meets the page
+ * without a sampling seam. Android 12 and desktop cross-fade [ImmersiveEdgeBlurSteps].
+ *
+ * The half-resolution copy averages a screen-size one. Drawn straight at half the size, a page bitmap wider than the
+ * screen would skip pixels, and its fine screentone would flicker while it scrolls.
  */
 @Composable
 fun BoxScope.ImmersiveEdgeBlur(
@@ -83,19 +134,39 @@ fun BoxScope.ImmersiveEdgeBlur(
 ) {
     if (supportsVariableBlurRadius()) {
         val spec = remember(edge, radius) { BlurRadiusSpec.verticalGradient(immersiveEdgeBlurRadiusStops(edge, radius)) }
-        val effects: BackdropEffectScope.() -> Unit = remember(spec) {
-            {
-                requiresFullResolution = true
-                effect(spec.createRenderEffect(size, this))
+        val resolution = immersiveEdgeBlurResolution(
+            quality = BackdropQuality.inputScale,
+            radiusPx = with(LocalDensity.current) { radius.toPx() },
+        )
+        val source = remember(backdrop, resolution) { ImmersiveEdgeBackdrop(backdrop, resolution) }
+        val effects: BackdropEffectScope.() -> Unit = remember(spec) { { effect(spec.createRenderEffect(size, this)) } }
+        val screenCopy = rememberGraphicsLayer()
+        val drawCopyBlock: DrawScope.(DrawScope.() -> Unit) -> Unit = remember(edge, radius, resolution, screenCopy) {
+            { drawCopy ->
+                if (resolution == 1f) {
+                    drawCopy()
+                } else {
+                    screenCopy.compositingStrategy = CompositingStrategy.Offscreen
+                    screenCopy.record((size / resolution).toIntSize()) {
+                        scale(1f / resolution, pivot = Offset.Zero) { drawCopy() }
+                    }
+                    scale(resolution, pivot = Offset.Zero) { drawLayer(screenCopy) }
+                    val stops = immersiveEdgeBlurCopyStops(edge, radius.toPx())
+                    drawRect(
+                        brush = Brush.verticalGradient(colorStops = stops, startY = 0f, endY = size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
             }
         }
         Box(
             modifier = modifier
                 .height(height)
                 .drawPlainBackdrop(
-                    backdrop = backdrop,
+                    backdrop = source,
                     shape = { RectangleShape },
                     effects = effects,
+                    onDrawBackdrop = drawCopyBlock,
                 ),
         )
     } else {
