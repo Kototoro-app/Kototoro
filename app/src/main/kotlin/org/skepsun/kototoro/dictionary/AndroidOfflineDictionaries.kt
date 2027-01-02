@@ -56,7 +56,7 @@ internal fun AndroidOfflineDictionaryManager(library: StarDictLibrary, onDismiss
 
 internal suspend fun importDictionaryDocuments(context: Context, library: StarDictLibrary, uris: List<Uri>) =
     withContext(Dispatchers.IO) {
-        require(uris.size == 3 && uris.distinct().size == 3)
+        require(uris.size in 3..4 && uris.distinct().size == uris.size)
         val resolver = context.contentResolver
         library.import(uris.map { uri ->
             require(uri.scheme == ContentResolver.SCHEME_CONTENT)
