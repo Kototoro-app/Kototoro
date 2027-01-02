@@ -60,7 +60,9 @@ data class DualScreenSnapshot(
     /** The other panel relative to the activity, never an assumed display 0/1/2. */
     val secondaryDisplayId: Int?
         get() = if (role == DualScreenRole.HANDHELD_SCREEN) {
-            trustedDisplayIds.singleOrNull { it != currentDisplayId }
+            trustedDisplayIds.singleOrNull { id ->
+                id != currentDisplayId && displays.any { it.id == id && it.isActive && !it.isPrivate }
+            }
         } else {
             null
         }
@@ -78,9 +80,10 @@ internal object DualScreenTopology {
         platformCanIdentifyBuiltIn: Boolean,
         product: String = "",
     ): DualScreenSnapshot {
-        val publicActive = displays.filter { it.isActive && !it.isPrivate }.distinctBy { it.id }
+        // The device remains a handheld when one panel is sleeping; only launching is gated by ON.
+        val publicPanels = displays.filter { !it.isPrivate }.distinctBy { it.id }
         // A generic external controller must not turn a phone, tablet, or foldable into a TV.
-        val builtIn = publicActive.filter { it.origin == DisplayOrigin.BUILT_IN }
+        val builtIn = publicPanels.filter { it.origin == DisplayOrigin.BUILT_IN }
         val isThor = manufacturer.equals("AYN", ignoreCase = true) &&
             model.equals("AYN Thor", ignoreCase = true)
         val isRetroid = manufacturer.equals("Moorechip", ignoreCase = true) &&
@@ -103,7 +106,7 @@ internal object DualScreenTopology {
             // can be exposed as an external presentation, so only its exact named signature
             // is eligible even if product metadata says external.
             fun panel(matches: (DualScreenDisplay) -> Boolean): DualScreenDisplay? =
-                publicActive.singleOrNull { it.isSecure && matches(it) }
+                publicPanels.singleOrNull { it.isSecure && matches(it) }
             val main = panel {
                 it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(1080, 1920) &&
                     when {
@@ -150,23 +153,26 @@ object DualScreenCoordinator {
         val manager = context.getSystemService(DisplayManager::class.java)
         val canIdentifyBuiltIn = Build.VERSION.SDK_INT >= 36 &&
             Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
-        val displays = manager?.displays.orEmpty().filter { it.isValid }.map { display ->
-            val mode = display.mode
-            @Suppress("DEPRECATION")
-            val metrics = DisplayMetrics().also(display::getRealMetrics)
-            DualScreenDisplay(
-                id = display.displayId,
-                name = display.name,
-                width = mode.physicalWidth,
-                height = mode.physicalHeight,
-                rotation = display.rotation,
-                origin = displayOrigin(display, canIdentifyBuiltIn),
-                isActive = display.state == Display.STATE_ON,
-                isPrivate = display.flags and Display.FLAG_PRIVATE != 0,
-                isSecure = display.flags and Display.FLAG_SECURE != 0,
-                densityDpi = metrics.densityDpi,
-                refreshRates = display.supportedModes.mapTo(linkedSetOf()) { kotlin.math.round(it.refreshRate).toInt() },
-            )
+        val displays = manager?.displays.orEmpty().filter { it.isValid }.mapNotNull { display ->
+            // A display may disappear while its metadata is being read.
+            runCatching {
+                val mode = display.mode
+                @Suppress("DEPRECATION")
+                val metrics = DisplayMetrics().also(display::getRealMetrics)
+                DualScreenDisplay(
+                    id = display.displayId,
+                    name = display.name,
+                    width = mode.physicalWidth,
+                    height = mode.physicalHeight,
+                    rotation = display.rotation,
+                    origin = displayOrigin(display, canIdentifyBuiltIn),
+                    isActive = display.state == Display.STATE_ON,
+                    isPrivate = display.flags and Display.FLAG_PRIVATE != 0,
+                    isSecure = display.flags and Display.FLAG_SECURE != 0,
+                    densityDpi = metrics.densityDpi,
+                    refreshRates = display.supportedModes.mapTo(linkedSetOf()) { kotlin.math.round(it.refreshRate).toInt() },
+                ).takeIf { display.isValid }
+            }.getOrNull()
         }.sortedBy { it.id }
         val inputs = context.getSystemService(InputManager::class.java)
         val controllers = (inputs?.inputDeviceIds ?: intArrayOf()).asSequence().mapNotNull { inputs?.getInputDevice(it) }
@@ -215,7 +221,11 @@ object DualScreenCoordinator {
     }.conflate().distinctUntilChanged()
 
     /** Return null rather than guessing another display or silently launching on the current one. */
-    fun launchOptions(context: Context, intent: Intent, displayId: Int): ActivityOptions? {
+    fun launchOptions(context: Context, intent: Intent, displayId: Int): ActivityOptions? = runCatching {
+        launchOptionsOrNull(context, intent, displayId)
+    }.getOrNull()
+
+    private fun launchOptionsOrNull(context: Context, intent: Intent, displayId: Int): ActivityOptions? {
         if (snapshot(context).secondaryDisplayId != displayId ||
             !context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS)
         ) return null

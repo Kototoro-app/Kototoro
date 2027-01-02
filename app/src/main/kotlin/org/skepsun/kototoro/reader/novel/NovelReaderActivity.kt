@@ -55,6 +55,7 @@ import androidx.core.app.ShareCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import org.skepsun.kototoro.sourcescore.ContentProbeOperation
 import org.skepsun.kototoro.sourcescore.domain.ProbeOrigin
 import org.skepsun.kototoro.sourcescore.withUserProbeOrigin
@@ -670,9 +671,11 @@ class NovelReaderActivity :
         super.onCreate(savedInstanceState)
         appDiagnostics.record(DiagnosticEvent.NOVEL_READER_OPEN)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
-        observeUiPresentationConfig(this, settings)
-            .onEach { tvPresentationEnabled = it.isTv }
-            .launchIn(lifecycleScope)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                observeUiPresentationConfig(this@NovelReaderActivity, settings).collect { tvPresentationEnabled = it.isTv }
+            }
+        }
         remindToTakeReadingBreaks(settings)
 
         // Compose 1.12 enables the new Android text context menu by default. It bypasses

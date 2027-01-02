@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,8 +85,8 @@ fun rememberUiPresentationConfig(settings: AppSettings): UiPresentationConfig {
         uiPresentationMode
     }
     val topologyFlow = remember(context, configuration) { DualScreenCoordinator.observe(context) }
-    val topology by topologyFlow.collectAsState(
-        initial = remember(context, configuration) { DualScreenCoordinator.snapshot(context) },
+    val topology by topologyFlow.collectAsStateWithLifecycle(
+        initialValue = remember(context, configuration) { DualScreenCoordinator.snapshot(context) },
     )
     val device = remember(context, configuration.uiMode, topology) {
         UiDeviceCharacteristics.from(context, topology)

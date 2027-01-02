@@ -57,7 +57,7 @@ class DualScreenTopologyTest {
         val panels = listOf(display(17), display(42))
         assertFalse(topology(panels, builtInGamepad = false).isDualScreenHandheld)
         assertFalse(topology(panels, gamepad = false, builtInGamepad = false).isDualScreenHandheld)
-        assertFalse(topology(listOf(display(17), display(42, active = false))).isDualScreenHandheld)
+        assertFalse(topology(listOf(display(17), display(42, active = false)), builtInGamepad = false).isDualScreenHandheld)
     }
 
     @Test
@@ -81,6 +81,15 @@ class DualScreenTopologyTest {
         assertNull(topology(listOf(display(17))).secondaryDisplayId)
         assertNull(topology(listOf(display(17), display(42)), builtInGamepad = false).secondaryDisplayId)
         assertEquals(70, topology(listOf(display(17), display(70, rotation = 1))).secondaryDisplayId)
+    }
+
+    @Test
+    fun `sleeping secondary does not reset handheld mode but cannot launch until on`() {
+        val panels = listOf(display(17), display(42, active = false))
+        val sleeping = topology(panels)
+        assertTrue(sleeping.isDualScreenHandheld)
+        assertNull(sleeping.secondaryDisplayId)
+        assertEquals(42, topology(listOf(panels.first(), panels.last().copy(isActive = true))).secondaryDisplayId)
     }
 
     @Test
