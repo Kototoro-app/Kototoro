@@ -98,6 +98,10 @@ import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
 import org.skepsun.kototoro.core.ui.adaptive.DualScreenCoordinator
 import org.skepsun.kototoro.video.ui.companion.CompanionEpisode
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadata
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadataCache
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadataInputs
+import org.skepsun.kototoro.video.ui.companion.safeCompanionMetadataLabel
 import org.skepsun.kototoro.video.ui.companion.VideoCompanionActivity
 import org.skepsun.kototoro.video.ui.companion.VideoCompanionCommand
 import org.skepsun.kototoro.video.ui.companion.VideoCompanionSession
@@ -491,13 +495,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var companionSession: VideoCompanionSession? = null
     private var companionStateJob: Job? = null
     private var companionDisplayJob: Job? = null
-    private var companionRevision = 0L
-    private var companionCatalog: PlaybackVideoCatalog? = null
-    private var companionRequestGeneration = -1L
+    private val companionMetadata = CompanionMetadataCache()
     private var companionOwnerDisplayId: Int? = null
-    private var companionEpisodeId: Long? = null
-    private var companionStreamIndex = -1
-    private var companionEpisodes: List<CompanionEpisode> = emptyList()
 
     private var loopbackDashErrorJob: Job? = null
     private var currentVideoIndex: Int = 0
@@ -1735,8 +1734,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         companionStateJob = null
         companionDisplayJob?.cancel()
         companionDisplayJob = null
-        companionCatalog = null
-        companionEpisodes = emptyList()
+        companionMetadata.clear()
         if (hadCompanion && !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             refreshPipParams()
         }
@@ -1752,42 +1750,70 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             closeVideoCompanion()
             return
         }
-        val chapters = navigationChapters().mapIndexed { index, chapter ->
-            CompanionEpisode(
-                chapter.id,
-                chapter.title?.takeIf(String::isNotBlank)
-                    ?: getString(R.string.book_notes_chapter_fallback, index + 1),
-            )
-        }
+        val manga = currentMangaContent()
+        val modelChapters = chaptersViewModel.chapters.value
+        val fallbackChapters = manga?.chapters
         val currentId = readerState?.chapterId
-        if (companionCatalog !== videoCatalog || companionRequestGeneration != playbackRequestGeneration ||
-            companionEpisodeId != currentId || companionStreamIndex != currentVideoIndex || companionEpisodes != chapters) {
-            companionRevision++
-            companionCatalog = videoCatalog
-            companionRequestGeneration = playbackRequestGeneration
-            companionEpisodeId = currentId
-            companionStreamIndex = currentVideoIndex
-            companionEpisodes = chapters
-        }
-        val player = videoPlayer
-        val (title, subtitle) = extractChapterInfo()
-        session.publish(
-            VideoCompanionSnapshot(
-                revision = companionRevision,
+        val intentTitle = intent.getStringExtra(AppRouter.KEY_TITLE)
+        val mediaLocator = currentMediaUrl ?: intent.getStringExtra(AppRouter.KEY_URL)
+        val metadata = companionMetadata.resolve(
+            CompanionMetadataInputs(
+                chapters = modelChapters,
+                fallbackChapters = fallbackChapters,
+                catalog = videoCatalog,
+                generation = playbackRequestGeneration,
+                episodeId = currentId,
+                streamIndex = currentVideoIndex,
+                contentTitle = manga?.title,
+                intentTitle = intentTitle,
+                localeConfiguration = resources.configuration.hashCode(),
+                sensitiveLocator = mediaLocator,
+                sourceLocator = manga?.url,
+            ),
+        ) { revision ->
+            val chapters = modelChapters.map { it.chapter }.ifEmpty { fallbackChapters.orEmpty() }
+            val episodeRows = chapters.mapIndexed { index, chapter ->
+                CompanionEpisode(
+                    chapter.id,
+                    safeCompanionMetadataLabel(chapter.title, chapter.url)
+                        ?: getString(R.string.book_notes_chapter_fallback, index + 1),
+                )
+            }
+            val title = safeCompanionMetadataLabel(
+                safeCompanionMetadataLabel(manga?.title, manga?.url), mediaLocator,
+            )
+                ?: safeCompanionMetadataLabel(intentTitle, mediaLocator)
+                ?: getString(R.string.content_type_video)
+            val subtitle = episodeRows.firstOrNull { it.id == currentId }?.label
+                ?: fallbackChapters?.firstOrNull { it.id == currentId }?.let {
+                    safeCompanionMetadataLabel(it.title, it.url)
+                }
+            CompanionMetadata(
+                revision = revision,
                 title = title,
                 subtitle = subtitle,
+                episodes = episodeRows,
+                streams = availableVideos.mapIndexed { index, video ->
+                    val label = safeCompanionMetadataLabel(video.videoTitle, video.videoUrl)
+                    listOfNotNull(video.resolution?.takeIf { it > 0 }?.let { "${it}p" }, label)
+                        .joinToString(" - ").ifEmpty { getString(R.string.video_quality_line, index + 1) }
+                },
+            )
+        }
+        val player = videoPlayer
+        session.publish(
+            VideoCompanionSnapshot(
+                revision = metadata.revision,
+                title = metadata.title,
+                subtitle = metadata.subtitle,
                 positionMs = player?.positionMs?.coerceAtLeast(0L) ?: 0L,
                 durationMs = player?.durationMs?.coerceAtLeast(0L) ?: 0L,
                 playing = player?.isPlaying == true,
                 locked = isScreenLocked,
                 loading = !hasCurrentMediaLoaded || chapterSelectionJob?.isActive == true || aniyomiHostedStartupJob?.isActive == true,
-                episodes = companionEpisodes,
+                episodes = metadata.episodes,
                 episodeId = currentId,
-                streams = availableVideos.mapIndexed { index, video ->
-                    val label = video.videoTitle.trim().takeIf { it.isNotEmpty() && "://" !in it && video.videoUrl !in it }
-                    listOfNotNull(video.resolution?.takeIf { it > 0 }?.let { "${it}p" }, label)
-                        .joinToString(" - ").ifEmpty { getString(R.string.video_quality_line, index + 1) }
-                },
+                streams = metadata.streams,
                 streamIndex = currentVideoIndex,
             ),
         )
