@@ -1,7 +1,7 @@
 package org.skepsun.kototoro.video.ui.companion
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class VideoCompanionMetadataTest {
     @Test
@@ -72,7 +72,7 @@ class VideoCompanionMetadataTest {
             "magnet:?xt=urn:private",
             "blob:private",
             "https:%zz",
-        ).forEach { assertNull(it, safeCompanionMetadataLabel(it)) }
+        ).forEach { assertNull(safeCompanionMetadataLabel(it), it) }
         assertNull(safeCompanionMetadataLabel("private/relative/media", "private/relative/media"))
         assertNull(safeCompanionMetadataLabel("  "))
         assertNull(safeCompanionMetadataLabel(null))

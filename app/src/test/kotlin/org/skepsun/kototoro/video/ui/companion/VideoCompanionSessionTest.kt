@@ -1,7 +1,7 @@
 package org.skepsun.kototoro.video.ui.companion
 
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class VideoCompanionSessionTest {
     private fun snapshot(revision: Long = 1L) = VideoCompanionSnapshot(
