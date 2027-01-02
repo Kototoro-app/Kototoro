@@ -223,23 +223,13 @@ class SourceErrorRemoteFocusTest {
         while (SystemClock.uptimeMillis() < deadline) {
             val root = automation.rootInActiveWindow
             if (root != null) {
-                // Material buttons expose the label as a non-focusable TextView child of
-                // the clickable focus target. Check that exact action, not its label or a
-                // broader focusable container.
-                val matching = root.findAccessibilityNodeInfosByText(label).asSequence()
-                    .filter { node ->
-                        node.isVisibleToUser &&
-                            (node.text?.toString() == label || node.contentDescription?.toString() == label)
-                    }
-                    .mapNotNull { node -> nearestClickableAction(node) }
-                    .firstOrNull { action ->
-                        action.isVisibleToUser && (!focused || (action.isFocusable && action.isFocused))
-                    }
+                val matching = findVisibleAction(root, label, focused)
                 if (matching != null) {
+                    val (action, actualLabel) = matching
                     val bounds = Rect()
-                    matching.getBoundsInScreen(bounds)
-                    Log.i("SourceErrorRemoteFocus", "Action '$label' focused=${matching.isFocused} " +
-                        "bounds=$bounds readyAfterMs=${SystemClock.uptimeMillis() - started}")
+                    action.getBoundsInScreen(bounds)
+                    Log.i("SourceErrorRemoteFocus", "Action expected='$label' visibleLabel='$actualLabel' " +
+                        "focused=${action.isFocused} bounds=$bounds readyAfterMs=${SystemClock.uptimeMillis() - started}")
                     return
                 }
             }
@@ -249,20 +239,37 @@ class SourceErrorRemoteFocusTest {
         error("Action '$label' was not " + if (focused) "visible and focused" else "visible")
     }
 
-    private fun nearestClickableAction(labelNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // The nearest clickable ancestor is the action's semantic focus owner. A label that
-        // happened to sit inside an unrelated focused root must not satisfy the assertion.
-        val labelBounds = Rect().also(labelNode::getBoundsInScreen)
-        var node: AccessibilityNodeInfo? = labelNode
-        repeat(8) {
-            val candidate = node ?: return null
-            if (candidate.isClickable) {
-                val bounds = Rect().also(candidate::getBoundsInScreen)
-                return candidate.takeIf { bounds.contains(labelBounds) }
+    private fun findVisibleAction(
+        root: AccessibilityNodeInfo,
+        label: String,
+        focused: Boolean,
+    ): Pair<AccessibilityNodeInfo, String>? {
+        // Compose's virtual accessibility tree can omit TextView children from text lookup
+        // and parent queries. Use the same direct child traversal as the diagnostic tree;
+        // carry the nearest clickable ancestor on the traversal path.
+        var remaining = 200
+        fun visit(
+            node: AccessibilityNodeInfo?,
+            previousAction: AccessibilityNodeInfo?,
+            depth: Int,
+        ): Pair<AccessibilityNodeInfo, String>? {
+            if (node == null || remaining-- <= 0 || depth > 25) return null
+            val action = if (node.isClickable) node else previousAction
+            val actualLabel = node.text?.toString()?.takeIf { it == label }
+                ?: node.contentDescription?.toString()?.takeIf { it == label }
+            if (actualLabel != null && node.isVisibleToUser && action?.isVisibleToUser == true &&
+                (!focused || (action.isFocusable && action.isFocused))
+            ) {
+                val labelBounds = Rect().also(node::getBoundsInScreen)
+                val actionBounds = Rect().also(action::getBoundsInScreen)
+                if (actionBounds.contains(labelBounds)) return action to actualLabel
             }
-            node = candidate.parent
+            for (index in 0 until node.childCount) {
+                visit(node.getChild(index), action, depth + 1)?.let { return it }
+            }
+            return null
         }
-        return null
+        return visit(root, null, 0)
     }
 
     /** Evidence on synthetic error fixtures only; does not issue any accessibility actions. */
