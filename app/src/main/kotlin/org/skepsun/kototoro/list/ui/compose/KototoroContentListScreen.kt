@@ -260,12 +260,27 @@ fun KototoroContentListScreen(
     val focusTargetIndex = focusedContentIndex ?: firstContentIndex
     val focusTargetId = focusTargetIndex?.let { index -> (peekItem(index) as? ContentListModel)?.id }
         ?: fallbackContentId
+    // The empty Paging refresh-error branch replaces the entire collection, including any
+    // leading items; normal (non-paged) source errors are supplementary list items.
+    val pagingEmptyError = if (pagingItemCount == 0 && pagingRefreshState is LoadState.Error) {
+        pagingRefreshState.error.toErrorState()
+    } else null
+    val errorFocusIndex = remember(itemCount, items, pagingSnapshotItems, focusTargetId, pagingEmptyError != null) {
+        if (focusTargetId != null || pagingEmptyError != null) null else
+            (0 until itemCount).firstOrNull { index ->
+                val item = peekItem(index) as? ErrorState
+                item != null && (item.canRetry || item.secondaryButtonText != 0)
+            }
+    }
+    val hasErrorFocusTarget = pagingEmptyError?.let { it.canRetry || it.secondaryButtonText != 0 }
+        ?: (errorFocusIndex != null)
+    val hasContentFocusTarget = focusTargetId != null && pagingEmptyError == null
     val firstContentFocusRequester = tvContentFocusRequester ?: remember { FocusRequester() }
     // Moving between cards updates focusTargetId; it must not schedule another focus request.
-    // A paged list can hand out the target card several frames after its page arrives, so retry
-    // instead of giving up silently: the first attempt often lands before the card is composed.
-    LaunchedEffect(isTvPresentation, focusTargetId != null, listMode) {
-        if (isTvPresentation && focusTargetId != null) {
+    // Error actions use the same requester as the cards, including the top-bar Down link. A
+    // retry that produces another error after loading should restore focus to its action.
+    LaunchedEffect(isTvPresentation, hasContentFocusTarget, hasErrorFocusTarget, listMode) {
+        if (isTvPresentation && (hasContentFocusTarget || hasErrorFocusTarget)) {
             repeat(TvInitialFocusAttempts) {
                 withFrameNanos { }
                 if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
@@ -330,12 +345,13 @@ fun KototoroContentListScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     KototoroLoadingIndicator()
                 }
-            } else if (pagingItemCount == 0 && pagingRefreshState is LoadState.Error) {
+            } else if (pagingEmptyError != null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ErrorStateCard(
-                        item = pagingRefreshState.error.toErrorState(),
+                        item = pagingEmptyError,
                         onRetry = onRetry,
                         onSecondaryAction = secondaryAction,
+                        focusRequester = firstContentFocusRequester.takeIf { isTvPresentation && hasErrorFocusTarget },
                     )
                 }
             } else if (itemCount == 0 && !isRefreshing && listHeader == null) {
@@ -455,6 +471,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -529,6 +548,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -603,6 +625,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -723,6 +748,7 @@ private fun SupplementaryListItem(
     onHeaderToggle: (String) -> Unit,
     onRetry: () -> Unit,
     onSecondaryAction: (Throwable) -> Unit,
+    errorFocusRequester: FocusRequester? = null,
 ) {
     when (item) {
         is CollapsibleListHeader -> ChapterSectionHeader(
@@ -751,7 +777,7 @@ private fun SupplementaryListItem(
         }
         is InfoModel -> InfoCard(item)
         is EmptyState -> EmptyStateCard(item, onEmptyActionClick)
-        is ErrorState -> ErrorStateCard(item, onRetry, onSecondaryAction)
+        is ErrorState -> ErrorStateCard(item, onRetry, onSecondaryAction, errorFocusRequester)
         LoadingState -> LoadingStateItem(listMode = listMode, gridScale = gridScale)
     }
 }
@@ -1070,6 +1096,7 @@ private fun ErrorStateCard(
     item: ErrorState,
     onRetry: () -> Unit,
     onSecondaryAction: (Throwable) -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     ContentCollectionError(
         title = stringResource(R.string.error_occurred),
@@ -1085,6 +1112,12 @@ private fun ErrorStateCard(
         onRetry = onRetry,
         secondaryLabel = if (item.secondaryButtonText != 0) stringResource(item.secondaryButtonText) else null,
         onSecondary = { onSecondaryAction(item.exception) },
+        retryModifier = if (focusRequester != null && item.canRetry) {
+            Modifier.focusRequester(focusRequester)
+        } else Modifier,
+        secondaryModifier = if (focusRequester != null && !item.canRetry) {
+            Modifier.focusRequester(focusRequester)
+        } else Modifier,
     )
 }
 

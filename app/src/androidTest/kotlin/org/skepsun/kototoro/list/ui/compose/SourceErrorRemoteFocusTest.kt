@@ -1,0 +1,127 @@
+package org.skepsun.kototoro.list.ui.compose
+
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import java.util.concurrent.atomic.AtomicInteger
+import okhttp3.Headers.Companion.headersOf
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.skepsun.kototoro.core.dev.IdleProbeActivity
+import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
+import org.skepsun.kototoro.core.prefs.ListMode
+import org.skepsun.kototoro.core.prefs.UiPresentationMode
+import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.UiPresentationConfig
+import org.skepsun.kototoro.list.ui.model.ListModel
+import org.skepsun.kototoro.list.ui.model.toErrorState
+
+/** Synthetic challenge only: no requests, browser, or challenge resolution. */
+@RunWith(AndroidJUnit4::class)
+@HiltAndroidTest
+class SourceErrorRemoteFocusTest {
+    @get:Rule val hiltRule = HiltAndroidRule(this)
+
+    @Test fun gridErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.GRID)
+    @Test fun compactListErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.LIST)
+    @Test fun detailedListErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.DETAILED_LIST)
+    @Test fun pagingRefreshErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.GRID, paged = true)
+
+    private fun verify(mode: ListMode, paged: Boolean = false) = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val error = CloudFlareProtectedException("https://example.invalid/", null, headersOf())
+        val primary = AtomicInteger()
+        val secondary = AtomicInteger()
+        val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalUiPresentationConfig provides tv) {
+                        val paging = if (paged) remember {
+                            Pager(PagingConfig(pageSize = 20)) {
+                                object : PagingSource<Int, ListModel>() {
+                                    override fun getRefreshKey(state: PagingState<Int, ListModel>): Int? = null
+                                    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ListModel> =
+                                        LoadResult.Error(error)
+                                }
+                            }.flow
+                        }.collectAsLazyPagingItems() else null
+                        KototoroContentListScreen(
+                            items = if (paged) emptyList() else listOf(error.toErrorState()),
+                            pagingItems = paging,
+                            listMode = mode, isRefreshing = false, sharedTransitionEnabled = false,
+                            onRefresh = {}, onLoadMore = {}, hasMoreItems = false, gridScale = 1f,
+                            selectedItemsIds = emptySet(), onItemClick = {}, onItemLongClick = {},
+                            onClearSelection = {}, onSelectionAction = {},
+                            onRetry = { primary.incrementAndGet() },
+                            onSecondaryAction = { secondary.incrementAndGet() },
+                            tvContentFocusRequester = remember { FocusRequester() },
+                        )
+                    }
+                }
+            }
+        }
+        // Give Paging and the lazy layout time to render and install the first focus target.
+        instrumentation.waitForIdleSync()
+        SystemClock.sleep(1500)
+        fun key(code: Int) {
+            instrumentation.sendKeyDownUpSync(code)
+            instrumentation.waitForIdleSync()
+        }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        check(primary.get() == 1 && secondary.get() == 0) {
+            "Initial focus did not activate Solve: primary=${primary.get()} secondary=${secondary.get()}"
+        }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        check(primary.get() == 1 && secondary.get() == 1) { "Down did not reach the secondary action" }
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        check(primary.get() == 2 && secondary.get() == 1) { "Up did not return to Solve" }
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        check(primary.get() == 3 && secondary.get() == 1) { "Gamepad A did not activate Solve" }
+    }
+
+    private fun withFixture(block: (IdleProbeActivity) -> Unit) {
+        hiltRule.inject()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val command = "am start -W --windowingMode 1 -n " +
+            "${context.packageName}/${IdleProbeActivity::class.java.name} --ez scene_recovery true"
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
+            it.readBytes()
+        }
+        var activity: IdleProbeActivity? = null
+        val deadline = SystemClock.uptimeMillis() + 5000
+        while (activity == null && SystemClock.uptimeMillis() < deadline) {
+            instrumentation.runOnMainSync {
+                activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<IdleProbeActivity>().firstOrNull()
+            }
+            if (activity == null) SystemClock.sleep(100)
+        }
+        val fixture = requireNotNull(activity)
+        try {
+            block(fixture)
+        } finally {
+            instrumentation.runOnMainSync { fixture.finish() }
+        }
+    }
+}
