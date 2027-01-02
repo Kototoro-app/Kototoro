@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.domain
 
 import android.net.Uri
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -121,6 +122,67 @@ class ChaptersLoaderNeighboursTest {
         assertFalse(loader.dropDetachedChapters(details(chapter(2L, 2f)), 1L))
 
         assertEquals(listOf(1L, 2L), loadedChapters())
+    }
+
+    @Test
+    fun `a chapter that the source lists twice with other details is loaded once`() = runTest {
+        val list = details(chapter(1L, 1f), chapter(2L, 2f), chapter(3L, 3f), chapter(2L, 2f).copy(title = "Newest"))
+        loader.init(list)
+        loader.loadSingleChapter(1L)
+
+        repeat(2) {
+            assertEquals(AdjacentChapterLoad.AVAILABLE, loader.loadReaderAdjacentChapter(list, 1L, isNext = true))
+        }
+
+        assertEquals(listOf(1L, 2L), loadedChapters())
+        coVerify(exactly = 2) { repository.getPages(any()) }
+    }
+
+    @Test
+    fun `a chapter that is listed twice in a row does not follow itself`() = runTest {
+        val list = details(chapter(1L, 1f), chapter(2L, 2f), chapter(2L, 2f).copy(title = "Newest"), chapter(3L, 3f))
+        loader.init(list)
+        loader.loadSingleChapter(2L)
+
+        assertEquals(AdjacentChapterLoad.AVAILABLE, loader.loadReaderAdjacentChapter(list, 2L, isNext = true))
+        assertEquals(AdjacentChapterLoad.AVAILABLE, loader.loadReaderAdjacentChapter(list, 2L, isNext = false))
+        assertEquals(listOf(1L, 2L, 3L), loadedChapters())
+        assertFalse(loader.dropDetachedChapters(list, 2L))
+
+        val last = details(chapter(1L, 1f), chapter(2L, 2f), chapter(2L, 2f))
+        loader.init(last)
+        assertEquals(AdjacentChapterLoad.ABSENT, loader.loadReaderAdjacentChapter(last, 2L, isNext = true))
+    }
+
+    @Test
+    fun `reading goes past a chapter that is listed again further on`() = runTest {
+        val list = details(
+            chapter(1L, 1f), chapter(2L, 2f), chapter(3L, 3f), chapter(2L, 2f).copy(title = "Newest"), chapter(4L, 4f),
+        )
+        loader.init(list)
+        loader.loadSingleChapter(3L)
+
+        loader.loadReaderAdjacentChapter(list, 3L, isNext = true)
+        loader.loadReaderAdjacentChapter(list, 3L, isNext = false)
+        loader.loadReaderAdjacentChapter(list, 2L, isNext = false)
+        loader.loadReaderAdjacentChapter(list, 4L, isNext = false)
+
+        assertEquals(listOf(1L, 2L, 3L, 4L), loadedChapters())
+        assertFalse(loader.dropDetachedChapters(list, 3L))
+    }
+
+    @Test
+    fun `pages are not added when the list changes while they load`() = runTest {
+        val before = details(chapter(1L, 1f), chapter(2L, 2f))
+        loader.init(before)
+        loader.loadSingleChapter(1L)
+        coEvery { repository.getPages(any()) } coAnswers {
+            loader.init(details(chapter(1L, 1f), chapter(2L, 2f).copy(url = "https://example.org/moved")))
+            emptyList()
+        }
+
+        assertEquals(AdjacentChapterLoad.DEFERRED, loader.loadReaderAdjacentChapter(before, 1L, isNext = true))
+        assertEquals(listOf(1L), loadedChapters())
     }
 
     private fun loadedChapters() = loader.snapshot().map { it.chapterId }.distinct()

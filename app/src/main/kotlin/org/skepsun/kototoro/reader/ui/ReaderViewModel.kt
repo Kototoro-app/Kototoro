@@ -111,6 +111,7 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.domain.ReaderPageEnhancementController
 import org.skepsun.kototoro.reader.domain.needsPageReload
+import org.skepsun.kototoro.reader.domain.withoutRepeatedIds
 import org.skepsun.kototoro.reader.domain.ReaderTranslationDerivedState
 import org.skepsun.kototoro.reader.domain.ReaderTranslationStateStore
 import org.skepsun.kototoro.reader.domain.TranslationLayerState
@@ -1998,14 +1999,14 @@ class ReaderViewModel @Inject constructor(
         val chapters = if (useMerge) {
             val allBranches = details.chapters.keys.toList()
             val rawChapters = allBranches.flatMap { details.chapters[it].orEmpty() }
-            rawChapters.mergeRepeated()
+            rawChapters.withoutRepeatedIds().mergeRepeated()
         } else {
             val branch = selectedBranch.value
             if (branch != null) {
                 details.chapters[branch].orEmpty()
             } else {
                 details.allChapters
-            }
+            }.withoutRepeatedIds()
         }
         return if (isChapterOrderReversed.value) chapters.asReversed() else chapters
     }

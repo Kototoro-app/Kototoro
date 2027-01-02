@@ -44,6 +44,19 @@ class ReaderChapterCatalogTest {
 	}
 
 	@Test
+	fun `a chapter listed twice is read once and does not hide another one`() {
+		val two = chapter(id = 2L, number = 2f, branch = null, uploadDate = 100L)
+		val three = chapter(id = 3L, number = 3f, branch = null, uploadDate = 100L)
+		val twoAgain = chapter(id = 2L, number = 3f, branch = null, uploadDate = 300L)
+		val details = details(listOf(two, three, twoAgain))
+
+		for (isMerged in listOf(false, true)) {
+			val result = resolveReaderChapterCatalog(details, currentChapter = three, mergeBranches = isMerged)
+			assertEquals(listOf(two, three), result)
+		}
+	}
+
+	@Test
 	fun `reversed order walks a newest-first source forwards`() {
 		// issue #529: the source lists 101, 100, 99; "next" after 100 must be 101.
 		val newest = chapter(id = 101L, number = 101f, branch = null, uploadDate = 300L)
