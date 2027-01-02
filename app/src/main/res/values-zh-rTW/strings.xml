@@ -614,6 +614,15 @@
     <string name="reader_actions_summary">設定可點擊螢幕區域的動作</string>
     <string name="tap_action">點擊動作</string>
     <string name="show_labels_in_navbar">在導航欄顯示標籤</string>
+    <string name="nav_bar_style">底部導航欄樣式</string>
+    <string name="nav_bar_style_floating_full_width">懸浮，佔滿寬度</string>
+    <string name="nav_bar_style_floating_centered">懸浮，置中</string>
+    <string name="nav_bar_style_floating_label_right">懸浮，目前項目文字在圖示右邊</string>
+    <string name="nav_bar_style_docked">貼底</string>
+    <string name="nav_bar_text">底部導航欄文字</string>
+    <string name="nav_bar_text_all">全部顯示</string>
+    <string name="nav_bar_text_current">只顯示目前項目</string>
+    <string name="nav_bar_text_none">不顯示</string>
     <string name="pages_saving">正在儲存頁面</string>
     <string name="ask_for_dest_dir_every_time">每次都詢問目的地目錄</string>
     <string name="pages_save_per_manga_folder">為每部作品建立資料夾</string>

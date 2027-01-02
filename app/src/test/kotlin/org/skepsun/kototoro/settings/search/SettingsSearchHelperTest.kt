@@ -143,16 +143,11 @@ class SettingsSearchHelperTest {
 			"nav_main" to "string-${R.string.main_screen_sections}",
 			"main_fab" to "string-${R.string.main_screen_fab}",
 			"nav_pinned" to "string-${R.string.pin_navigation_ui}",
-			"nav_labels" to "string-${R.string.show_labels_in_navbar}",
-			"nav_labels_always_visible" to "string-${R.string.pref_nav_labels_always_visible}",
-			"nav_floating" to "string-${R.string.pref_nav_floating}",
-			"nav_layered_surface" to "string-${R.string.pref_nav_layered_surface}",
-			"nav_indicator_style" to "string-${R.string.pref_nav_indicator_style}",
-			"nav_full_width" to "string-${R.string.pref_nav_full_width}",
-			"nav_capsule" to "string-${R.string.pref_nav_capsule}",
-			"nav_accent_sample_blue" to "string-${R.string.pref_nav_accent_sample_blue}",
+			"nav_bar_style" to "string-${R.string.nav_bar_style}",
+			"nav_labels" to "string-${R.string.nav_bar_text}",
 			"nav_height" to "string-${R.string.pref_nav_height}",
-			"nav_floating_height" to "string-${R.string.pref_nav_floating_height}",
+			"nav_capsule" to "string-${R.string.pref_nav_capsule}",
+			"nav_layered_surface" to "string-${R.string.pref_nav_layered_surface}",
 		))
 		settings.map { it.breadcrumbs }.distinct() shouldBe fullAppOnly(listOf(
 			listOf(

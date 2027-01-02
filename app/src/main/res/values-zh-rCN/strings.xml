@@ -1257,6 +1257,15 @@
     <string name="reading_time_estimation">在漫画详情页显示估计阅读时间</string>
     <string name="reading_time_estimation_summary">估计阅读时间可能会不准确</string>
     <string name="show_labels_in_navbar">显示底部导航栏标签</string>
+    <string name="nav_bar_style">底部导航栏样式</string>
+    <string name="nav_bar_style_floating_full_width">悬浮，占满宽度</string>
+    <string name="nav_bar_style_floating_centered">悬浮，居中</string>
+    <string name="nav_bar_style_floating_label_right">悬浮，当前项文字在图标右边</string>
+    <string name="nav_bar_style_docked">贴底</string>
+    <string name="nav_bar_text">底部导航栏文字</string>
+    <string name="nav_bar_text_all">全部显示</string>
+    <string name="nav_bar_text_current">只显示当前项</string>
+    <string name="nav_bar_text_none">不显示</string>
     <string name="ask_for_dest_dir_every_time">保存图片时总是询问保存目录</string>
     <string name="pages_save_per_manga_folder">为每部作品创建文件夹</string>
     <string name="pages_save_per_manga_folder_summary">保存到默认目录的页面会放进以作品名命名的子文件夹</string>

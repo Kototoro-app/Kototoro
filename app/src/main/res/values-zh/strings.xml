@@ -2324,6 +2324,15 @@
     <string name="show_floating_control_button">显示浮动控制按钮</string>
     <string name="show_in_grid_view">网格视图</string>
     <string name="show_labels_in_navbar">显示底部导航栏标签</string>
+    <string name="nav_bar_style">底部导航栏样式</string>
+    <string name="nav_bar_style_floating_full_width">悬浮，占满宽度</string>
+    <string name="nav_bar_style_floating_centered">悬浮，居中</string>
+    <string name="nav_bar_style_floating_label_right">悬浮，当前项文字在图标右边</string>
+    <string name="nav_bar_style_docked">贴底</string>
+    <string name="nav_bar_text">底部导航栏文字</string>
+    <string name="nav_bar_text_all">全部显示</string>
+    <string name="nav_bar_text_current">只显示当前项</string>
+    <string name="nav_bar_text_none">不显示</string>
     <string name="show_less">收起</string>
     <string name="show_menu">显示菜单</string>
     <string name="show_more">展开更多</string>
