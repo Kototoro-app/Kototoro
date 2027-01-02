@@ -8802,18 +8802,18 @@
         }
       }
     },
-    "使用 iOS 系统翻译。首次翻译某种语言时会提示下载语言包，之后可离线翻译；译文按章节缓存在本机。原文语言默认按每章正文自动识别，识别不准时可手动指定。": {
+    "系统翻译首次翻译某种语言时会提示下载语言包，之后可离线使用；译文按章节缓存在本机。原文语言默认按每章正文自动识别，识别不准时可手动指定。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses iOS system translation. The first translation into a language asks to download its language pack; after that it works offline. Translations are cached per chapter on this device. The original language is recognized from each chapter unless you choose one."
+            "value": "The system translator asks to download a language pack the first time it translates a language; after that it works offline. Translations are cached per chapter on this device. The original language is recognized from each chapter unless you choose one."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 iOS 系統翻譯。首次翻譯某種語言時會提示下載語言包，之後可離線翻譯；譯文按章節快取在本機。原文語言預設按每章正文自動識別，識別不準時可手動指定。"
+            "value": "系統翻譯首次翻譯某種語言時會提示下載語言包，之後可離線使用；譯文按章節快取在本機。原文語言預設按每章正文自動識別，識別不準時可手動指定。"
           }
         }
       }
