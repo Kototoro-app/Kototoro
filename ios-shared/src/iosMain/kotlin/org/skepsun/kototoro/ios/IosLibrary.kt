@@ -18,6 +18,7 @@ import org.skepsun.kototoro.list.domain.ListSortOrder
 import org.skepsun.kototoro.core.library.SourceLibrary
 import org.skepsun.kototoro.core.library.SourceStateEdits
 import org.skepsun.kototoro.core.library.SourceTracker
+import org.skepsun.kototoro.core.library.WebDavUploadLog
 import org.skepsun.kototoro.history.domain.recoverHistoryChapterId
 import org.skepsun.kototoro.core.source.SourceRef
 import org.skepsun.kototoro.tracker.domain.completeAllPendingUpdates
@@ -42,6 +43,8 @@ class IosLibrary {
     internal val database: MangaDatabase
     /** When each source switch/pin/order was last changed, so Google Drive sync knows which device's wins. */
     internal val sourceEdits: SourceStateEdits
+    /** Which WebDAV backups came from here; the cleanup removes no others. */
+    internal val webDavUploads: WebDavUploadLog
     private val sourceRefs = AtomicReference<Map<String, SourceRef>>(emptyMap())
     internal val records by lazy { SourceLibrary(database) { sourceRefs.load()[it] } }
     private val trackerSources = AtomicReference<IosSources?>(null)
@@ -91,11 +94,13 @@ class IosLibrary {
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()
         sourceEdits = iosSourceStateEdits(databasePath)
+        webDavUploads = iosWebDavUploadLog(databasePath)
     }
 
     internal constructor(database: MangaDatabase) {
         this.database = database
         sourceEdits = SourceStateEdits({ emptyMap() }, {})
+        webDavUploads = WebDavUploadLog({ emptyList() }, {})
     }
 
     val schemaVersion: Int get() = DATABASE_VERSION

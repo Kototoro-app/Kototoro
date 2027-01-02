@@ -133,7 +133,10 @@ struct WebDavSyncView: View {
                 .disabled(server.isEmpty || busy)
                 .accessibilityIdentifier("webdav.upload")
             } header: { Text("备份") } footer: {
-                Text("自动备份在打开应用时检查，也会在后台进行；后台的时机由系统决定，通常在设备空闲且联网时。")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("超出份数时，只清理本机上传的备份，其他设备上传的会保留。")
+                    Text("自动备份在打开应用时检查，也会在后台进行；后台的时机由系统决定，通常在设备空闲且联网时。")
+                }
             }
             if let message { Text(message).accessibilityIdentifier("webdav.message") }
             if let error { Text(error).foregroundStyle(.red).accessibilityIdentifier("webdav.error") }
