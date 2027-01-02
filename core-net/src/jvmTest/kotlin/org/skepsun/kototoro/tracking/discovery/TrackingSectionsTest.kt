@@ -259,7 +259,7 @@ class TrackingSectionsTest {
 
     @Test
     fun `mangaupdates releases read each series once and leave out unreadable and other kinds`() = runTest {
-        val lookups = mutableListOf<String>()
+        val lookups = java.util.Collections.synchronizedList(mutableListOf<String>())
         var releaseBody: JsonObject? = null
         val series = mapOf(11L to "Manga", 12L to "Novel", 13L to "Manhua")
         json({ request ->
