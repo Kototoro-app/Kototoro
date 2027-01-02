@@ -307,7 +307,7 @@ class PageLoaderTranslationReuseTest {
         val session = mockk<PreparedSrArchiveCoordinator.ReadSession>(relaxed = true)
         val h = Harness(coroutineContext, superResolution = true, translation = false, powerSave = true)
         try {
-            every { h.preparedRuntime.enabled } returns true
+            every { h.preparedRuntime.readable } returns true
             every { h.preparedRuntime.openReadSession() } returns session
             every { session.hasCandidate(archiveUri) } returns true
             coEvery { h.srManager.preparedRecipe(any(), any(), any()) } returns "fixture-recipe"

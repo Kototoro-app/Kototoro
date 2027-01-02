@@ -238,7 +238,7 @@ class PageLoader @Inject constructor(
             append('|').append(settings.readerSuperResolutionNoiseLevel)
             append('|').append(settings.isReaderSuperResolutionSkipSharpPages)
             append('|').append(settings.readerSuperResolutionOutputQuality)
-            append('|').append(preparedSrRuntime.enabled)
+            append('|').append(preparedSrRuntime.revision)
         }
     }
 
@@ -632,9 +632,10 @@ class PageLoader @Inject constructor(
             }
             val noise = settings.readerSuperResolutionNoiseLevel
             val quality = settings.readerSuperResolutionOutputQuality
-            val readyUri = if (preparedSrRuntime.enabled && (sourceUri.isZipUri() || sourceUri.isContentZipUri())) {
+            val readyUri = if (sourceUri.isZipUri() || sourceUri.isContentZipUri()) {
                 withContext(Dispatchers.IO) {
                     try {
+                        if (!preparedSrRuntime.readable) return@withContext null
                         val session = preparedSession.value
                         if (session?.hasCandidate(sourceUri) != true) null else {
                             srManager.preparedRecipe(modelId, noise, quality)?.let { recipe ->

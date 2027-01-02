@@ -28,6 +28,7 @@ internal class PreparedSrStore(
     private val lock = Any()
     private val active = mutableMapOf<String, Manifest>()
     private val archiveOwners = mutableMapOf<String, MutableSet<String>>()
+    private var clearingAll = false
     private val stages = mutableMapOf<String, Transaction>()
     private val leases = mutableMapOf<String, Int>()
     private var reserved = 0L
@@ -96,6 +97,21 @@ internal class PreparedSrStore(
         for (manifest in active.values) generationCharges[manifest.generation] = generationBytes(manifest.generation)
     }
 
+    fun committedOwners(): Set<String> = synchronized(lock) { active.keys.toSet() }
+
+    /** A running transaction must not republish after the settings screen reports success. */
+    fun clearCommitted(): Int {
+        val owners = synchronized(lock) {
+            check(!clearingAll && stages.isEmpty()) { "Chapter preparation is still running" }
+            clearingAll = true
+            active.keys.toList()
+        }
+        return try { owners.count(::remove) }
+        finally { synchronized(lock) { clearingAll = false } }
+    }
+
+    fun committedKey(owner: String): ChapterKey? = synchronized(lock) { active[owner]?.key }
+
     fun usage(): Usage = synchronized(lock) {
         // In-flight writes are represented by their outstanding reservation until they succeed.
         Usage(accountedBytes, reserved, quotaBytes())
@@ -115,6 +131,7 @@ internal class PreparedSrStore(
         require(orderedPageIds.all { HASH.matches(it) } && orderedPageIds.toSet().size == orderedPageIds.size)
         require(reservationBytes > 0)
         require(locator == null || locator.orderedEntryNames.size == orderedPageIds.size)
+        check(!clearingAll) { "Offline copies are being removed" }
         check(stages[key.owner] == null) { "Chapter preparation already in progress" }
         val remaining = remainingQuota()
         if (reservationBytes > remaining || reservationBytes > availableFree() - reserved) throw NoSpaceException()

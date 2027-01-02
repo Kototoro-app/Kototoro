@@ -102,6 +102,7 @@ fun ChaptersScreenRoot(
     val isImageContent = canTranslateChapters && contentType != ContentType.NOVEL &&
         contentType != ContentType.HENTAI_NOVEL
     val activeTranslationChapterIds by viewModel.activeTranslationChapterIds.collectAsStateWithLifecycle()
+    var srSelection by remember(contentDetails?.id) { mutableStateOf<Set<Long>?>(null) }
     var qualityProbeResult by remember { mutableStateOf<ChaptersPagesViewModel.QualityProbeResult?>(null) }
     var pendingRemoteTranslationConsent by remember { mutableStateOf<PendingRemoteTranslationConsent?>(null) }
 
@@ -353,16 +354,14 @@ fun ChaptersScreenRoot(
                 onTranslate = { startTranslation(selectedIds, false) },
                 onCancelTranslation = { viewModel.cancelTranslation() },
                 onPrepareSuperResolution = {
-                    val chapterIds = selectedIds.toSet()
-                    // Only chapters that still need downloading make the network type matter.
-                    if (downloadableChapterIds.isEmpty()) {
-                        viewModel.prepareSuperResolution(chapterIds, isMeteredNetworkAllowed = true)
+                    if (org.skepsun.kototoro.reader.domain.prepared.preparedSrManagementAvailable) {
+                        srSelection = selectedIds.toSet()
                     } else {
-                        router.askForDownloadOverMeteredNetwork { allow ->
-                            viewModel.prepareSuperResolution(chapterIds, allow)
-                        }
+                        val ids = selectedIds.toSet()
+                        if (downloadableChapterIds.isEmpty()) viewModel.prepareSuperResolution(ids, true)
+                        else router.askForDownloadOverMeteredNetwork { allow -> viewModel.prepareSuperResolution(ids, allow) }
+                        selectedItemIds.clear()
                     }
-                    selectedItemIds.clear()
                 },
             )
         }
@@ -370,6 +369,31 @@ fun ChaptersScreenRoot(
 
     SideEffect {
         onSelectionStateChange(selectionState)
+    }
+
+    srSelection?.let { ids ->
+        val content = contentDetails?.toContent()
+        if (content != null) {
+            val chosen = remember(chapters, ids) { chapters.filter { it.chapter.id in ids }.map { it.chapter } }
+            org.skepsun.kototoro.reader.domain.prepared.PreparedSrSelectionDialog(
+                work = content, chapters = chosen,
+                onDismiss = { srSelection = null },
+                onTemporary = {
+                    srSelection = null
+                    if (ids.none { it in downloadableChapterIds }) {
+                        viewModel.prepareSuperResolution(ids, isMeteredNetworkAllowed = true)
+                    } else {
+                        router.askForDownloadOverMeteredNetwork { allow -> viewModel.prepareSuperResolution(ids, allow) }
+                    }
+                    selectedItemIds.clear()
+                },
+                onPersistent = { eligible ->
+                    srSelection = null
+                    viewModel.prepareOfflineSuperResolution(eligible)
+                    selectedItemIds.clear()
+                },
+            )
+        }
     }
 
     qualityProbeResult?.let { result ->

@@ -873,13 +873,20 @@ class DownloadWorker @AssistedInject constructor(
         check(requested.size == local.size && local.all { isPreparationChapterEligible(it.value) }) {
             applicationContext.getString(R.string.persistent_sr_download_required)
         }
+        // Generic download tasks can rematch renamed chapters heuristically; never retain
+        // a different chapter as an offline derivative of the user's explicit selection.
+        val selected = task.executionChapterIds?.toSet().orEmpty()
+        check(selected.isNotEmpty() && requested.map { it.value.id }.toSet() == selected &&
+            local.zip(requested).all { (archive, original) -> archive.value.id == original.value.id }) {
+            applicationContext.getString(R.string.persistent_sr_download_required)
+        }
         // resolvePreparationChapters preserves requested order. The owner is the original
         // source/work/chapter ID, not a re-keyed local chapter or its archive filename.
         val model = getSuperResolutionModelId()
         val noise = settings.readerSuperResolutionNoiseLevel
         val quality = settings.readerSuperResolutionOutputQuality
         for ((index, chapter) in local.withIndex()) {
-            val pages = loadLocalPages(chapter.value)
+            val pages = LocalContentParser(chapter.value.url.toUri()).getSeekableArchivePages(chapter.value)
             val owner = PreparedSrIdentity.owner(manga.source.name, manga.id, requested[index].value.id)
             preparedSrRuntime.prepare(owner, pages.map { it.url.toUri() }, model, noise, quality) { page ->
                 checkIsPaused()
@@ -3350,6 +3357,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (work.state.isFinished) {
                     continue
                 }
+                if (getTask(work.id)?.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) continue
                 val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                     .setConstraints(constraints)
                     .addTag(TAG)
@@ -3449,7 +3457,7 @@ class DownloadWorker @AssistedInject constructor(
                     isRetranslation = task.isRetranslation,
                 )
                 OneTimeWorkRequestBuilder<DownloadWorker>()
-                    .setConstraints(createConstraints(task.allowMeteredNetwork))
+                    .setConstraints(if (task.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) Constraints.NONE else createConstraints(task.allowMeteredNetwork))
                     .addTag(TAG)
                     .keepResultsForAtLeast(30, TimeUnit.DAYS)
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)

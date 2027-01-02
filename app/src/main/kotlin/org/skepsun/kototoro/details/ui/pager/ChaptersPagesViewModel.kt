@@ -775,6 +775,12 @@ abstract class ChaptersPagesViewModel(
         schedulePreparation(snapshot, DownloadTaskKind.PREPARE_SUPER_RESOLUTION, isMeteredNetworkAllowed)
     }
 
+    fun prepareOfflineSuperResolution(snapshot: Set<Long>) {
+        if (!org.skepsun.kototoro.core.edition.EditionProfile.isPure) {
+            schedulePreparation(snapshot, DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION, isMeteredNetworkAllowed = false)
+        }
+    }
+
     private fun schedulePreparation(
         snapshot: Set<Long>,
         kind: DownloadTaskKind,

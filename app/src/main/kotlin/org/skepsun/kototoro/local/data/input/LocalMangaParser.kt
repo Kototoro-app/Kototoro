@@ -486,6 +486,29 @@ class LocalContentParser {
         }
     }
 
+    /** Explicit offline SR never spools a non-seekable provider into the ordinary cache. */
+    internal suspend fun getSeekableArchivePages(chapter: ContentChapter): List<ContentPage> {
+        val original = chapter.url.toUri()
+        if (!original.isContentZipUri() && original.scheme != "content") {
+            require(original.isZipUri() || original.isFileUri())
+            return getPages(chapter)
+        }
+        val document = original.toUnderlyingZipUri().buildUpon().fragment(null).build()
+        return kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val zip = ContentZipArchive.openIfZip(App.getInstance().contentResolver, document)
+                ?: throw java.io.IOException("A seekable ZIP download is required")
+            zip.use {
+                // A name for the virtual root only. Never reads/writes a physical file here.
+                val virtual = File(cacheDir, "offline-sr-document.cbz")
+                val local = chapter.copy(url = virtual.toUri().withFragmentFrom(original).toString())
+                LocalContentParser(virtual, archive = it).getPages(local).map { page ->
+                    val name = requireNotNull(page.url.toUri().fragment).also { entry -> require(entry.isNotEmpty()) }
+                    page.copy(url = document.toZipUri(name).toString())
+                }
+            }
+        }
+    }
+
     suspend fun getPages(chapter: ContentChapter): List<ContentPage> {
         uniFile?.let { file ->
             if (file.isFile && file.name?.endsWith(".txt", ignoreCase = true) == true) {
