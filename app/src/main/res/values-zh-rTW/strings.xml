@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="reader_translation_service">翻譯服務</string>
+    <string name="reader_translation_group_on_device">本裝置</string>
+    <string name="reader_translation_group_online">免費線上</string>
+    <string name="reader_translation_group_ai">AI 介面</string>
+    <string name="reader_translation_api_used_for_both">「詢問 AI」和翻譯共用。</string>
+    <string name="reader_translation_api_used_for_ask_ai">只給「詢問 AI」用，翻譯在本裝置上進行。</string>
     <string name="reader_translation_caiyun_key_summary">留空時使用彩雲公共測試權杖，僅供測試，可能隨時失效。持續使用請填入自己的權杖。</string>
     <string name="chapters_count_info">%d話</string>
     <string name="show_notification_new_chapters_off">您將不會收到通知，但新的章節將在清單中被凸顯</string>

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +92,8 @@ val LocalSettingsIconResolver = staticCompositionLocalOf<@Composable (Int) -> Pa
 data class SettingsChoiceOption<T>(
     val value: T,
     val label: String,
+    /** Heading over the first of the neighbouring options that share it, for lists too long to scan. */
+    val group: String? = null,
 )
 
 enum class SettingsIconTone(val iosColor: Color) {
@@ -615,6 +618,14 @@ fun <T> SettingsChoiceDialog(
     onValueChange: (T) -> Unit,
 ) {
     val isIosStyle = LocalIsIosInterfaceStyle.current
+    // A grouped list is a long one: open it where the current answer is, with the option before it still in view.
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (options.any { it.group != null }) {
+            (options.indexOfFirst { it.value == value } - 1).coerceAtLeast(0)
+        } else {
+            0
+        },
+    )
     SettingsAlertDialog(
         title = title,
         onDismissRequest = onDismissRequest,
@@ -623,9 +634,18 @@ fun <T> SettingsChoiceDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp),
+                state = listState,
             ) {
                 itemsIndexed(options, contentType = { _, _ -> "radio_option" }) { index, option ->
                     val selected = option.value == value
+                    if (option.group != null && option.group != options.getOrNull(index - 1)?.group) {
+                        Text(
+                            text = option.group,
+                            modifier = Modifier.padding(top = if (index == 0) 0.dp else 12.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = settingsSectionLabelColor(),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
