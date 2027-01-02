@@ -126,26 +126,6 @@ class VideoCompanionSecondaryDisplayTest {
         }
         fun activeCompanionOnSecondary(): Boolean = onMain { actualCompanion() != null }
 
-        fun findVisibleAction(root: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
-            // Compose may merge Text into the button or expose it only as a virtual child.
-            // Carry the clickable ancestor down the actual accessibility child tree.
-            var remaining = 250
-            fun visit(node: AccessibilityNodeInfo?, parentAction: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
-                if (node == null || remaining-- <= 0 || depth > 25) return null
-                val action = if (node.isClickable) node else parentAction
-                val actualLabel = node.text?.toString()?.takeIf { it == label }
-                    ?: node.contentDescription?.toString()?.takeIf { it == label }
-                if (actualLabel != null && node.isVisibleToUser && action?.isVisibleToUser == true && action.isEnabled) {
-                    val textBounds = Rect().also(node::getBoundsInScreen)
-                    val actionBounds = Rect().also(action::getBoundsInScreen)
-                    if (actionBounds.contains(textBounds) && !actionBounds.isEmpty) return action
-                }
-                for (i in 0 until node.childCount) visit(node.getChild(i), action, depth + 1)?.let { return it }
-                return null
-            }
-            return visit(root, null, 0)
-        }
-
         fun recordUiState(reason: String, session: VideoCompanionSession) {
             var secondaryWindow: Window? = null
             runCatching {
@@ -225,35 +205,35 @@ class VideoCompanionSecondaryDisplayTest {
             }
         }
 
-        fun control(stringId: Int, session: VideoCompanionSession): AccessibilityNodeInfo {
-            var label = context.getString(stringId)
-            instrumentation.runOnMainSync { actualCompanion()?.getString(stringId)?.let { label = it } }
-            var result: AccessibilityNodeInfo? = null
+        fun inspectComposeControl(stringId: Int): CompanionComposeInspection.Inspection? {
+            var inspection: CompanionComposeInspection.Inspection? = null
+            instrumentation.runOnMainSync {
+                val activity = actualCompanion() ?: return@runOnMainSync
+                inspection = CompanionComposeInspection.inspect(activity, displayId, activity.getString(stringId))
+            }
+            return inspection
+        }
+        fun recordComposeState(reason: String, inspection: CompanionComposeInspection.Inspection?) {
+            Log.i(TAG, "COMPOSE_DIAGNOSTIC $reason actualDisplay=${inspection?.displayId}" +
+                " root=${inspection?.rootWidth}x${inspection?.rootHeight} windowFocus=${inspection?.windowFocused}" +
+                " target=${inspection?.control} focus=${inspection?.focused}")
+            inspection?.trace.orEmpty().forEach { Log.i(TAG, "COMPOSE_NODE $it") }
+        }
+        fun control(stringId: Int, session: VideoCompanionSession): CompanionComposeInspection.Control {
+            var latest: CompanionComposeInspection.Inspection? = null
+            val label = context.getString(stringId)
             try {
-                await("accessible real secondary-display control '$label'", timeoutMs = 35_000L) {
-                    val windows = automation.windowsOnAllDisplays.get(displayId).orEmpty()
-                    result = windows.asSequence().filter { it.displayId == displayId }
-                        .firstNotNullOfOrNull { window ->
-                            val root = window.root
-                            if (root?.packageName?.toString() == context.packageName) findVisibleAction(root, label) else null
-                        }
-                    if (result == null) {
-                        // Some services only expose the currently active window, but never accept
-                        // a root from the owner/default screen as evidence of secondary UI.
-                        val active = automation.rootInActiveWindow
-                        if (active?.window?.displayId == displayId &&
-                            active.packageName?.toString() == context.packageName) result = findVisibleAction(active, label)
-                    }
-                    result != null
+                await("real placed Compose secondary-display control '$label'", timeoutMs = 35_000L) {
+                    latest = inspectComposeControl(stringId)
+                    latest?.control != null && latest?.windowFocused == true
                 }
             } catch (failure: IllegalStateException) {
+                recordComposeState("missing $label", latest)
                 recordUiState("missing control $label", session)
                 throw failure
             }
-            return requireNotNull(result).also {
-                Log.i(TAG, "SECONDARY_CONTROL label='$label' window=${it.windowId}" +
-                    " display=${it.window?.displayId} bounds=${Rect().also(it::getBoundsInScreen)}")
-            }
+            recordComposeState("located $label", latest)
+            return requireNotNull(latest?.control)
         }
         fun input(command: String) {
             // Official Android shell input interface: unlike undirected Instrumentation.sendPointerSync,
@@ -262,6 +242,32 @@ class VideoCompanionSecondaryDisplayTest {
                 automation.executeShellCommand("input -d $displayId $command"),
             ).bufferedReader().use { it.readText() }
             assertFalse("Android input rejected command: $output", output.contains("Error", ignoreCase = true))
+        }
+
+        fun focusUsingDpad(stringId: Int, session: VideoCompanionSession) {
+            // Only public per-display key events change focus. Semantics is an observer,
+            // never an invocation shortcut such as RequestFocus or OnClick.
+            repeat(10) {
+                val inspection = inspectComposeControl(stringId)
+                val target = inspection?.control
+                val focused = inspection?.focused
+                if (target?.focused == true || (target != null && target.semanticsId == focused?.semanticsId)) return
+                val direction = if (target != null && focused != null) {
+                    val dx = target.bounds.centerX() - focused.bounds.centerX()
+                    val dy = target.bounds.centerY() - focused.bounds.centerY()
+                    if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+                        if (dy > 0) "KEYCODE_DPAD_DOWN" else "KEYCODE_DPAD_UP"
+                    } else {
+                        if (dx > 0) "KEYCODE_DPAD_RIGHT" else "KEYCODE_DPAD_LEFT"
+                    }
+                } else "KEYCODE_DPAD_DOWN"
+                Log.i(TAG, "SECONDARY_DPAD direction=$direction from=$focused target=$target")
+                input("keyevent $direction")
+                SystemClock.sleep(250)
+            }
+            recordComposeState("DPAD could not reach target", inspectComposeControl(stringId))
+            recordUiState("DPAD could not reach target", session)
+            error("Actual secondary DPAD navigation could not focus ${context.getString(stringId)}")
         }
 
         try {
@@ -342,7 +348,7 @@ class VideoCompanionSecondaryDisplayTest {
 
                 // Touch play on the secondary display. The real owner, not a fake command sink,
                 // must resume its existing Media3 engine and publish the new playing state.
-                val playBounds = Rect().also { control(R.string.video_play, first).getBoundsInScreen(it) }
+                val playBounds = control(R.string.video_play, first).bounds
                 input("tap ${playBounds.centerX()} ${playBounds.centerY()}")
                 await("real owner playing after secondary touch") {
                     onMain {
@@ -353,11 +359,8 @@ class VideoCompanionSecondaryDisplayTest {
                     }
                 }
 
-                val pause = control(R.string.video_pause, first)
-                var focusedControl: AccessibilityNodeInfo? = pause
-                while (focusedControl != null && !focusedControl.isFocusable) focusedControl = focusedControl.parent
-                val focusTarget = requireNotNull(focusedControl) { "Secondary pause has no keyboard focus target" }
-                assertTrue("Secondary pause must accept input focus", focusTarget.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+                control(R.string.video_pause, first)
+                focusUsingDpad(R.string.video_pause, first)
                 input("keyevent KEYCODE_DPAD_CENTER")
                 await("real owner paused after secondary DPAD center") {
                     onMain {
