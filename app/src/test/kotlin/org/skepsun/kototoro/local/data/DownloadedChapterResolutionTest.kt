@@ -286,7 +286,7 @@ class DownloadedChapterResolutionTest {
         coEvery { localIndex.delete(manga.id) } returns Unit
         val changes = MutableSharedFlow<LocalContent?>(replay = 1)
         val storageManager = mockk<LocalStorageManager> { every { linkedVideoDirectoryUris } returns emptySet() }
-        val repository = LocalMangaRepository(storageManager, mockk(), localIndex, changes, mockk(), ContentLock(), mockk())
+        val repository = LocalMangaRepository(storageManager, mockk(), localIndex, changes, mockk(), ContentLock(), mockk(), mockk())
         val previousApp = App.getInstance()
         object : App() {
             override fun getCacheDir() = tempDir

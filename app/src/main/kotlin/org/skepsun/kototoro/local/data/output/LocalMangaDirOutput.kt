@@ -20,6 +20,7 @@ import org.skepsun.kototoro.local.data.input.LocalContentParser
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrOriginalDeletion
 import java.io.File
 
 class LocalContentDirOutput(
@@ -118,7 +119,9 @@ class LocalContentDirOutput(
         }
     }
 
-    suspend fun deleteChapters(ids: Set<Long>) = mutex.withLock {
+    suspend fun deleteChapters(ids: Set<Long>) = deleteChapters(ids) { null }
+
+    internal suspend fun deleteChapters(ids: Set<Long>, capture: (UniFile) -> PreparedSrOriginalDeletion?) = mutex.withLock {
         val chapters = checkNotNull(
             (index.getContentInfo() ?: LocalContentParser(rootFile, cacheDir).getContent(withDetails = true).manga).chapters,
         ) {
@@ -139,7 +142,7 @@ class LocalContentDirOutput(
                         chapter.id !in targetIds && index.getChapterFileName(chapter.id) == fileName
                     }
                     if (!hasRemainingReferences) {
-                        deleteChapterFile(fileName)
+                        deleteChapterFile(fileName, capture)
                     }
                 }
                 selectedIds.forEach(index::removeChapter)
@@ -151,7 +154,7 @@ class LocalContentDirOutput(
         failure?.let { throw it }
     }
 
-    private fun deleteChapterFile(fileName: String) {
+    private fun deleteChapterFile(fileName: String, capture: (UniFile) -> PreparedSrOriginalDeletion?) {
         if (fileName.isEmpty()) {
             rootFile.listFiles().orEmpty()
                 .filter { child ->
@@ -164,7 +167,9 @@ class LocalContentDirOutput(
         val chapterFile = rootFile.resolveRelative(fileName)?.takeIf { it.exists() } ?: return
         val chapterUri = runCatching { chapterFile.uri }.getOrNull()
         val chapterPath = chapterFile.filePath
+        val receipt = capture(chapterFile)
         check(chapterFile.delete()) { "Failed to delete chapter file: $chapterFile" }
+        receipt?.commit(whole = true)
         chapterUri?.let(LocalPdfPages::evictPdfRenderer)
         chapterPath?.let { path -> LocalPdfPages.evictPdfRenderer(File(path)) }
     }

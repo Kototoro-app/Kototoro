@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prepared_sr_offline">Offline upscaled images</string>
+    <string name="prepared_sr_budget">Storage limit on this device</string>
+    <string name="prepared_sr_read_only">Read only (no new images)</string>
+    <string name="prepared_sr_clear">Remove offline upscaled images</string>
+    <string name="prepared_sr_clear_message">This removes only the selected upscaled copies. Your downloaded originals and reading history stay unchanged. Open pages can release disk space after the reader closes.</string>
+    <string name="prepared_sr_clear_all_message">This removes all offline upscaled copies on this device. Downloaded originals and reading history are kept. Pages in use are released when you close the reader.</string>
+    <string name="prepared_sr_space">%1$s used · %2$s reserved · %3$s available for new images</string>
+    <string name="prepared_sr_failed">Could not update offline upscaled images. Check storage access or wait for running preparations.</string>
+    <string name="prepared_sr_checking">Checking downloaded archives…</string>
+    <string name="prepared_sr_choose">Prepare super-resolution</string>
+    <string name="prepared_sr_choose_summary">Temporary results can be evicted. Offline images use a separate storage limit and can only be prepared from compatible downloaded ZIP chapters.</string>
+    <string name="prepared_sr_temporary">Temporary cache</string>
+    <string name="prepared_sr_counts">Eligible: %1$d of %2$d. Ready: %3$d · Changed: %4$d · Missing output: %5$d · Not prepared: %6$d · Unavailable: %7$d</string>
+    <string name="prepared_sr_enable_hint">Set a nonzero limit in Settings → Storage and network → Cache limits before preparing offline images.</string>
+    <string name="prepared_sr_clear_selected">Remove retained copies (%1$d)</string>
+    <string name="prepared_sr_prepare_count">Prepare / refresh (%1$d)</string>
+    <string name="prepared_sr_available">Space available for new images: %1$s</string>
+</resources>

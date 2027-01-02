@@ -19,6 +19,8 @@ import java.io.IOException
 internal class PreparedSrArchiveCoordinator(
     private val resolver: ContentResolver,
     private val store: PreparedSrStore,
+    private val trustedLocalAuthority: String? = null,
+    private val onArchiveValidation: (PreparedSrStore.ChapterKey) -> Unit = {},
 ) {
     suspend fun prepare(
         owner: String,
@@ -48,13 +50,20 @@ internal class PreparedSrArchiveCoordinator(
 
     fun openReadSession(): ReadSession = ReadSession()
 
+    private data class VerifiedChapter(val fingerprint: String, val pageIds: Map<String, String>)
+
     inner class ReadSession : Closeable {
         private val lock = Any()
         private var closed = false
-        private val leases = mutableMapOf<PreparedSrStore.ChapterKey, PreparedSrStore.Lease>()
+        private var activeReads = 0
+        private val leases = mutableMapOf<String, PreparedSrStore.Lease>()
+        private val chapters = PreparedSrChapterMemo<
+            PreparedSrStore.ChapterKey, VerifiedChapter, PreparedSrArchiveSource.ArchiveRevision,
+        >(capacity = 4)
 
         internal fun hasCandidate(original: Uri): Boolean {
             return try {
+                if (synchronized(lock) { closed }) return false
                 val (archive, name) = PreparedSrArchiveSource.page(original) ?: return false
                 store.hasArchiveCandidate(PreparedSrIdentity.descriptorHash(archive.descriptor), name)
             } catch (_: Exception) {
@@ -67,24 +76,37 @@ internal class PreparedSrArchiveCoordinator(
          * consumers may use its returned file paths, even after their page-load tasks complete.
          */
         suspend fun page(original: Uri, recipe: String): File? = withContext(Dispatchers.IO) {
+            synchronized(lock) {
+                if (closed) return@withContext null
+                activeReads++
+            }
             try {
                 val (archive, name) = PreparedSrArchiveSource.page(original) ?: return@withContext null
                 val descriptor = PreparedSrIdentity.descriptorHash(archive.descriptor)
                 for (candidate in store.candidates(descriptor, name, recipe)) {
                     currentCoroutineContext().ensureActive()
-                    val names = candidate.locator.orderedEntryNames
-                    val snapshot = archive.read(resolver, names)
-                    if (snapshot.fingerprint != candidate.key.archiveFingerprint) continue
-                    val index = names.indexOf(name)
-                    if (index < 0) continue
-                    val result = synchronized(lock) {
-                        if (closed) return@synchronized null
-                        val lease = leases[candidate.key] ?: store.open(candidate.key)?.also {
-                            leases[candidate.key] = it
-                        } ?: return@synchronized null
-                        lease.page(snapshot.orderedPageIds[index])
+                    val revision = archive.revision(resolver, trustedLocalAuthority)
+                    val chapter = chapters.verified(candidate.key, revision) {
+                        onArchiveValidation(candidate.key)
+                        val names = candidate.locator.orderedEntryNames
+                        val snapshot = archive.read(resolver, names)
+                        if (revision != null && archive.revision(resolver, trustedLocalAuthority) != revision) {
+                            throw IOException("Archive changed during fingerprint validation")
+                        }
+                        currentCoroutineContext().ensureActive()
+                        VerifiedChapter(snapshot.fingerprint, names.zip(snapshot.orderedPageIds).toMap())
                     }
-                    if (result != null) return@withContext result
+                    if (chapter.fingerprint != candidate.key.archiveFingerprint) continue
+                    val pageId = chapter.pageIds[name] ?: continue
+                    val lease = leaseFor(candidate.key) ?: continue
+                    // Hash/verify in the store's per-lease lock, never in the session lock.
+                    val result = lease.page(pageId)
+                    currentCoroutineContext().ensureActive()
+                    if (result != null &&
+                        (revision == null || archive.revision(resolver, trustedLocalAuthority) == revision) &&
+                        store.currentGeneration(candidate.key) == lease.generation &&
+                        synchronized(lock) { !closed }
+                    ) return@withContext result
                 }
                 null
             } catch (cancelled: CancellationException) {
@@ -93,14 +115,39 @@ internal class PreparedSrArchiveCoordinator(
                 // Missing/revoked archive permission, corrupt ZIP or invalidated generation:
                 // an unreachable original is not persistent-ready. Do not delete its preparation.
                 null
+            } finally {
+                val released = synchronized(lock) {
+                    activeReads--
+                    drainLocked()
+                }
+                released.forEach { it.close() }
             }
         }
+
+        private fun leaseFor(key: PreparedSrStore.ChapterKey): PreparedSrStore.Lease? {
+            val generation = store.currentGeneration(key) ?: return null
+            synchronized(lock) {
+                if (closed) return null
+                leases[generation]?.let { return it }
+            }
+            // Open verifies manifest/page availability, which may touch many files. Do not perform
+            // it under the shared reader lock. A racing open has its redundant lease released.
+            val opened = store.open(key) ?: return null
+            val retained = synchronized(lock) {
+                if (closed) null else leases.getOrPut(opened.generation) { opened }
+            }
+            if (retained !== opened) opened.close()
+            return retained
+        }
+
+        private fun drainLocked(): List<PreparedSrStore.Lease> =
+            if (closed && activeReads == 0) leases.values.toList().also { leases.clear() } else emptyList()
 
         override fun close() {
             val retained = synchronized(lock) {
                 if (closed) return
                 closed = true
-                leases.values.toList().also { leases.clear() }
+                drainLocked()
             }
             retained.forEach { it.close() }
         }

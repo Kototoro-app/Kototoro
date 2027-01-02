@@ -33,6 +33,43 @@ class PreparedSrStoreTest {
         tx.commit()
     }
 
+    @Test fun `original deletion uses exact archive entries keeps unrelated owners and respects active leases`() {
+        val store = store()
+        fun publish(owner: Char, archive: Char, entry: String): PreparedSrStore.ChapterKey {
+            val k = key.copy(owner = id(owner))
+            store.begin(k, listOf(a), 4096, PreparedSrStore.ArchiveLocator(id(archive), listOf(entry))).use { tx ->
+                tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(7) }
+                tx.commit()
+            }
+            return k
+        }
+        val first = publish('1', 'a', "one")
+        val second = publish('2', 'a', "two")
+        val other = publish('3', 'b', "one")
+        fun receipt() = PreparedSrOriginalDeletion(store, store.deletionTickets(id('a')))
+
+        receipt().skippedEntry("one") // failed ZIP write-back: never commit
+        receipt().apply { skippedEntry("missing"); commit(whole = false) } // successful no-op
+        val lease = store.open(first)!!
+        val page = lease.page(a)!!
+        receipt().apply { skippedEntry("one"); commit(whole = false) }
+        assertNull(store.open(first))
+        assertTrue(page.isFile)
+        lease.close()
+        assertFalse(page.exists())
+        store.open(second)!!.close()
+        store.open(other)!!.close()
+        val stale = receipt()
+        publish('2', 'a', "two") // same key, but a replacement generation
+        stale.commit(whole = true)
+        store.open(second)!!.close()
+        publish('4', 'a', "three")
+        receipt().commit(whole = true)
+        assertNull(store.open(second))
+        assertNull(store.open(key.copy(owner = id('4'))))
+        store.open(other)!!.close()
+    }
+
     @Test fun `staging invisible before complete atomic publish survives restart`() {
         var store = store()
         store.begin(key, listOf(a, b), 4096).use { tx ->

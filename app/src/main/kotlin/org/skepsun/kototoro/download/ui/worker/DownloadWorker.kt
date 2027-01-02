@@ -868,18 +868,37 @@ class DownloadWorker @AssistedInject constructor(
 
     private suspend fun preparePersistentManga(manga: Content, task: DownloadTask) {
         check(preparedSrRuntime.enabled) { applicationContext.getString(R.string.persistent_sr_quota_required) }
-        val requested = getChapters(manga, task)
-        val local = resolvePreparationChapters(manga, task)
-        check(requested.size == local.size && local.all { isPreparationChapterEligible(it.value) }) {
+        // Room deliberately omits the chapter list for local catalogue entries. Reopen the
+        // actual work (not a name/number match or the task's possibly truncated URL hints).
+        val source = if (manga.isLocal && manga.chapters.isNullOrEmpty()) {
+            manga.copy(chapters = LocalContentParser(manga.url.toUri()).getPersistentPreparationCatalogue())
+        } else manga
+        val requested = getChapters(source, task)
+        val local = if (requested.all { isLocalChapterUrl(it.value.url) }) requested else {
+            val matches = if (source.isLocal) emptyMap() else localContentRepository
+                .indexedPersistentPreparationChapters(source.id).groupBy { it.id }
+            requested.map { item ->
+                if (isLocalChapterUrl(item.value.url)) item else {
+                    val archived = matches[item.value.id]?.singleOrNull()?.takeIf { isLocalChapterUrl(it.url) }
+                    checkNotNull(archived) { applicationContext.getString(R.string.persistent_sr_download_required) }
+                    IndexedValue(item.index, archived)
+                }
+            }
+        }
+        // The generic downloader can rematch renamed chapters heuristically. Retained
+        // outputs require the exact IDs selected by the user as well as verified ZIP pages.
+        val selected = task.executionChapterIds?.toSet().orEmpty()
+        check(selected.isNotEmpty() && requested.map { it.value.id }.toSet() == selected &&
+            local.zip(requested).all { (archive, original) -> archive.value.id == original.value.id }) {
             applicationContext.getString(R.string.persistent_sr_download_required)
         }
-        // resolvePreparationChapters preserves requested order. The owner is the original
+        // Preserve the requested order. The owner is the original
         // source/work/chapter ID, not a re-keyed local chapter or its archive filename.
         val model = getSuperResolutionModelId()
         val noise = settings.readerSuperResolutionNoiseLevel
         val quality = settings.readerSuperResolutionOutputQuality
         for ((index, chapter) in local.withIndex()) {
-            val pages = loadLocalPages(chapter.value)
+            val pages = LocalContentParser(chapter.value.url.toUri()).getSeekableArchivePages(chapter.value)
             val owner = PreparedSrIdentity.owner(manga.source.name, manga.id, requested[index].value.id)
             preparedSrRuntime.prepare(owner, pages.map { it.url.toUri() }, model, noise, quality) { page ->
                 checkIsPaused()
@@ -3350,6 +3369,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (work.state.isFinished) {
                     continue
                 }
+                if (getTask(work.id)?.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) continue
                 val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                     .setConstraints(constraints)
                     .addTag(TAG)
@@ -3449,7 +3469,7 @@ class DownloadWorker @AssistedInject constructor(
                     isRetranslation = task.isRetranslation,
                 )
                 OneTimeWorkRequestBuilder<DownloadWorker>()
-                    .setConstraints(createConstraints(task.allowMeteredNetwork))
+                    .setConstraints(if (task.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) Constraints.NONE else createConstraints(task.allowMeteredNetwork))
                     .addTag(TAG)
                     .keepResultsForAtLeast(30, TimeUnit.DAYS)
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)

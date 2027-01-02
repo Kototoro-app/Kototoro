@@ -83,7 +83,7 @@ class LocalDirectoryIndexTest {
         )
         repository = LocalMangaRepository(
             storage, db, index, MutableSharedFlow(), settings, ContentLock(),
-            Provider { error("No remote source in this fixture") },
+            Provider { error("No remote source in this fixture") }, Provider { error("No prepared store in fixture") },
         )
     }
 

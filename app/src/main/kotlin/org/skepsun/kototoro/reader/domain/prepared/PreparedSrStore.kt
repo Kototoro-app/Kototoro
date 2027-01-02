@@ -28,6 +28,7 @@ internal class PreparedSrStore(
     private val lock = Any()
     private val active = mutableMapOf<String, Manifest>()
     private val archiveOwners = mutableMapOf<String, MutableSet<String>>()
+    private var clearingAll = false
     private val stages = mutableMapOf<String, Transaction>()
     private val leases = mutableMapOf<String, Int>()
     private var reserved = 0L
@@ -96,6 +97,21 @@ internal class PreparedSrStore(
         for (manifest in active.values) generationCharges[manifest.generation] = generationBytes(manifest.generation)
     }
 
+    fun committedOwners(): Set<String> = synchronized(lock) { active.keys.toSet() }
+
+    /** A running transaction must not republish after the settings screen reports success. */
+    fun clearCommitted(): Int {
+        val owners = synchronized(lock) {
+            check(!clearingAll && stages.isEmpty()) { "Chapter preparation is still running" }
+            clearingAll = true
+            active.keys.toList()
+        }
+        return try { owners.count(::remove) }
+        finally { synchronized(lock) { clearingAll = false } }
+    }
+
+    fun committedKey(owner: String): ChapterKey? = synchronized(lock) { active[owner]?.key }
+
     fun usage(): Usage = synchronized(lock) {
         // In-flight writes are represented by their outstanding reservation until they succeed.
         Usage(accountedBytes, reserved, quotaBytes())
@@ -115,6 +131,7 @@ internal class PreparedSrStore(
         require(orderedPageIds.all { HASH.matches(it) } && orderedPageIds.toSet().size == orderedPageIds.size)
         require(reservationBytes > 0)
         require(locator == null || locator.orderedEntryNames.size == orderedPageIds.size)
+        check(!clearingAll) { "Offline copies are being removed" }
         check(stages[key.owner] == null) { "Chapter preparation already in progress" }
         val remaining = remainingQuota()
         if (reservationBytes > remaining || reservationBytes > availableFree() - reserved) throw NoSpaceException()
@@ -128,6 +145,11 @@ internal class PreparedSrStore(
 
     fun hasArchiveCandidate(descriptorHash: String, entryName: String): Boolean = synchronized(lock) {
         archiveOwners[descriptorHash].orEmpty().any { owner -> entryName in active[owner]?.entryNames.orEmpty() }
+    }
+
+    /** Non-IO generation token for an already matched owner/recipe/verified archive key. */
+    fun currentGeneration(key: ChapterKey): String? = synchronized(lock) {
+        active[key.owner]?.takeIf { it.key == key }?.generation
     }
 
     /** Index lookup is not proof of freshness: the reader revalidates the archive before opening. */
@@ -168,12 +190,29 @@ internal class PreparedSrStore(
         return null
     }
 
+    /** Capture the actual owner and generation recorded at preparation, not a reconstructed local ID. */
+    internal fun hasPublishedArchives(): Boolean = synchronized(lock) { archiveOwners.isNotEmpty() }
+
+    internal fun deletionTickets(descriptorHash: String): List<DeletionTicket> = synchronized(lock) {
+        archiveOwners[descriptorHash].orEmpty().mapNotNull { owner ->
+            active[owner]?.let { DeletionTicket(owner, it.generation, it.entryNames) }
+        }
+    }
+
+    internal class DeletionTicket(val owner: String, val generation: String, val entries: Set<String>)
+
+    internal fun removeDeleted(ticket: DeletionTicket): Boolean =
+        remove(ticket.owner, ticket.generation)
+
     /** Deletes only the app-owned derived generation. Originals are never passed to this class. */
-    fun remove(owner: String): Boolean {
+    fun remove(owner: String): Boolean = remove(owner, null)
+
+    private fun remove(owner: String, expectedGeneration: String?): Boolean {
         require(HASH.matches(owner))
         val previous = synchronized(lock) {
             check(stages[owner] == null) { "Chapter preparation still running" }
             val manifest = active[owner] ?: return false
+            if (expectedGeneration != null && manifest.generation != expectedGeneration) return false
             Files.delete(pointer(owner).toPath())
             active.remove(owner)
             removeArchiveIndexLocked(manifest)
@@ -334,6 +373,7 @@ internal class PreparedSrStore(
     }
 
     inner class Lease internal constructor(private val manifest: Manifest) : Closeable {
+        internal val generation: String get() = manifest.generation
         private val ioLock = Any()
         private var closed = false
 

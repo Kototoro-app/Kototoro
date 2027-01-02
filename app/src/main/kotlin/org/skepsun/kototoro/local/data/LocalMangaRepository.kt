@@ -56,6 +56,8 @@ import org.skepsun.kototoro.parsers.util.mapToSet
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import java.io.File
 import java.util.EnumSet
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrRuntime
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrOriginalDeletion
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -75,6 +77,7 @@ class LocalMangaRepository @Inject constructor(
     private val settings: AppSettings,
     private val lock: ContentLock,
     private val repositoryFactory: Provider<ContentRepository.Factory>,
+    private val preparedRuntime: Provider<PreparedSrRuntime>,
 ) : ContentRepository {
 
     override val source = LocalMangaSource
@@ -186,6 +189,15 @@ class LocalMangaRepository @Inject constructor(
         return list
     }
 
+    /** Exact registered download root only: persistent preparation must not scan unrelated
+     * providers, materialize their files, or rematch a different work by title. */
+    internal suspend fun indexedPersistentPreparationChapters(workId: Long): List<ContentChapter> {
+        val path = db.getLocalContentIndexDao().findPath(workId) ?: return emptyList()
+        val raw = path.toUri()
+        val uri = if (raw.scheme == null) File(path).toUri() else raw
+        return LocalContentParser(uri).getPersistentPreparationCatalogue()
+    }
+
     override suspend fun getDetails(manga: Content): Content = when {
         !manga.isLocal -> {
             findSavedContent(manga, withDetails = true)?.manga
@@ -249,6 +261,10 @@ class LocalMangaRepository @Inject constructor(
         return super.getChapterContent(chapter, nextChapterUrl)
     }
 
+    private fun deletionStore() = try {
+        if (PreparedSrRuntime.hasOriginalDeletionStore(App.getInstance())) preparedRuntime.get().originalDeletionStore() else null
+    } catch (_: Exception) { null }
+
     suspend fun delete(manga: Content): Boolean {
         val uri = if (manga.isLocal) {
             manga.url.toUri()
@@ -257,6 +273,12 @@ class LocalMangaRepository @Inject constructor(
         }
         // Linked roots contain the user's original files. Unlink them in the directory settings.
         if (uri in storageManager.linkedVideoDirectoryUris) return false
+        val receipt = withContext(Dispatchers.IO) {
+            val store = deletionStore() ?: return@withContext null
+            try {
+                UniFile.fromUri(App.getInstance(), uri)?.let { PreparedSrOriginalDeletion.capture(store, it, tree = true) }
+            } catch (_: Exception) { null }
+        }
         val result = if (uri.scheme == "content") {
             UniFile.fromUri(App.getInstance(), uri)?.delete() == true
         } else {
@@ -268,6 +290,7 @@ class LocalMangaRepository @Inject constructor(
             file.deleteAwait()
         }
         if (result) {
+            if (receipt != null) withContext(Dispatchers.IO) { receipt.commit(whole = true) }
             LocalPdfPages.evictPdfRenderersUnder(uri)
             localContentIndex.delete(manga.id)
             localStorageChanges.emit(null)
@@ -292,7 +315,12 @@ class LocalMangaRepository @Inject constructor(
         }
         var updated: LocalContent? = null
         try {
-            LocalContentUtil(subject.manga, root, App.getInstance().cacheDir).deleteChapters(ids)
+            withContext(Dispatchers.IO) {
+                val store = deletionStore()
+                LocalContentUtil(subject.manga, root, App.getInstance().cacheDir).deleteChapters(ids) { file ->
+                    PreparedSrOriginalDeletion.capture(store, file, tree = false)
+                }
+            }
             updated = readLocalContent(subject)
             if (updated == null) {
                 try {
