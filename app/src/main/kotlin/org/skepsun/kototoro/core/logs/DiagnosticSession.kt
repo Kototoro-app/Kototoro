@@ -12,6 +12,9 @@ internal class DiagnosticSession(private val nowMs: () -> Long) {
     enum class State { IDLE, RECORDING, STOPPED }
     private var state = State.IDLE
     private var sequence = 0L
+    // Zero means off. Publish only after initialization under the monitor.
+    // Reading this snapshot never acquires a lock; active operations recheck it under the lock.
+    @Volatile private var activeToken = 0L
     private var start = 0L
     private val lines = ArrayDeque<String>()
     private var dropped = 0L
@@ -22,38 +25,65 @@ internal class DiagnosticSession(private val nowMs: () -> Long) {
         sequence++
         start = nowMs()
         state = State.RECORDING
+        activeToken = sequence
     }
 
     @Synchronized fun status(): State {
-        if (state == State.RECORDING && nowMs() - start >= MAX_MS) {
-            state = State.STOPPED
-            duration = MAX_MS
-        }
+        if (state == State.RECORDING) elapsedWhileRecording()
         return state
     }
 
-    @Synchronized fun token(): Long? = if (status() == State.RECORDING) sequence else null
-
-    @Synchronized fun record(event: DiagnosticEvent) = record(event, sequence)
-
-    @Synchronized fun record(event: DiagnosticEvent, token: Long?) {
-        if (token != sequence || status() != State.RECORDING) return
-        val delta = (nowMs() - start).coerceIn(0, MAX_MS)
-        if (lines.size == MAX_EVENTS) {
-            lines.removeFirst()
-            dropped++
+    /** Called only under the session monitor while recording. */
+    private fun elapsedWhileRecording(): Long {
+        val elapsed = (nowMs() - start).coerceIn(0, MAX_MS)
+        if (elapsed == MAX_MS) {
+            duration = elapsed
+            state = State.STOPPED
+            activeToken = 0L
         }
-        lines.addLast("+${delta}ms ${event.name}")
+        return elapsed
+    }
+
+    // Capture the generation before entering the monitor. In particular, an event
+    // queued in generation A must never be appended to generation B.
+    fun token(): Long? {
+        val candidate = activeToken
+        if (candidate == 0L) return null
+        synchronized(this) {
+            return candidate.takeIf { it == activeToken && status() == State.RECORDING }
+        }
+    }
+
+    fun record(event: DiagnosticEvent) = recordActive(event, activeToken)
+
+    fun record(event: DiagnosticEvent, token: Long?) {
+        recordActive(event, token ?: return)
+    }
+
+    private fun recordActive(event: DiagnosticEvent, token: Long) {
+        if (token == 0L || token != activeToken) return
+        synchronized(this) {
+            if (token != activeToken) return
+            val delta = elapsedWhileRecording()
+            if (delta == MAX_MS) return
+            if (lines.size == MAX_EVENTS) {
+                lines.removeFirst()
+                dropped++
+            }
+            lines.addLast("+${delta}ms ${event.name}")
+        }
     }
 
     @Synchronized fun stop() {
-        if (status() == State.RECORDING) {
-            duration = (nowMs() - start).coerceIn(0, MAX_MS)
+        if (state == State.RECORDING) {
+            duration = elapsedWhileRecording()
             state = State.STOPPED
+            activeToken = 0L
         }
     }
 
     @Synchronized fun clear() {
+        activeToken = 0L
         lines.clear()
         duration = 0L
         dropped = 0L
