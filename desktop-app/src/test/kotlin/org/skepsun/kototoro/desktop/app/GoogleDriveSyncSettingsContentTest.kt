@@ -59,6 +59,36 @@ class GoogleDriveSyncSettingsContentTest {
         }
 
     @Test
+    fun `a sign-in that would stop the WebDAV backup asks first`() = runDesktopComposeUiTest(width = 700, height = 900) {
+        var signIns = 0
+        setContent {
+            DesktopTheme {
+                GoogleDriveSyncSettingsContent(
+                    state = initial.copy(isSyncEnabledBySignIn = true),
+                    onGoogleDriveSignInClick = { signIns++ },
+                    onGoogleDriveSignOutClick = {}, onGoogleDriveSyncNowClick = {},
+                    onGoogleDriveDeleteRemoteClick = {}, onGoogleDriveImportLegacyClick = {},
+                    onGoogleDriveEnabledChange = {}, onGoogleDriveIntervalChange = {},
+                    onGoogleDriveWifiOnlyChange = {}, onGoogleDriveSyncOnStartChange = {},
+                    onGoogleDriveSettingsSyncEnabledChange = {},
+                )
+            }
+        }
+        val title = AndroidStrings["sync_backend_switch_google_drive_title"]
+        onNodeWithTag("drive-sign-in").performClick()
+        onNodeWithText(title).assertExists()
+        runOnIdle { assertEquals(0, signIns) }
+        onNodeWithText(AndroidStrings["cancel"]).performClick()
+        onNodeWithText(title).assertDoesNotExist()
+        runOnIdle { assertEquals(0, signIns) }
+
+        onNodeWithTag("drive-sign-in").performClick()
+        onNodeWithText(AndroidStrings["enable"]).performClick()
+        onNodeWithText(title).assertDoesNotExist()
+        runOnIdle { assertEquals(1, signIns) }
+    }
+
+    @Test
     fun `shared narrow and wide controls confirm backend switches and respect host capabilities`() {
         for (width in listOf(380, 1000)) runDesktopComposeUiTest(width = width, height = 900) {
             var state by mutableStateOf(initial)

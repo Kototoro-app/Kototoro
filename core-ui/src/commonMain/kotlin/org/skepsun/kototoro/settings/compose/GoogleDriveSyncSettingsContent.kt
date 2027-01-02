@@ -23,7 +23,13 @@ data class SyncSettingsUiState(
     val googleDriveSyncStage: String? = null,
     val isGoogleDriveSettingsSyncEnabled: Boolean = true,
     val googleDriveAuthorizationRequired: Boolean = false,
-)
+    /** Android turns the sync on, and WebDAV off, as soon as the account is connected; desktop waits for the switch. */
+    val isSyncEnabledBySignIn: Boolean = false,
+) {
+    /** Signing in would stop the WebDAV backup, so the user has to agree first. */
+    val isWebDavReplacedBySignIn: Boolean
+        get() = isSyncEnabledBySignIn && isWebDavEnabled
+}
 
 /** The same account, sync controls and confirmations on Android and desktop; hosts declare supported operations. */
 @Composable
@@ -50,6 +56,14 @@ fun GoogleDriveSyncSettingsContent(
     var isDeleteRemoteDialogVisible by rememberSaveable { mutableStateOf(false) }
     var isImportLegacyDialogVisible by rememberSaveable { mutableStateOf(false) }
     var isEnableGoogleDriveConfirmVisible by rememberSaveable { mutableStateOf(false) }
+    var isSignInConfirmVisible by rememberSaveable { mutableStateOf(false) }
+    val onSignInClick: () -> Unit = {
+        if (state.isWebDavReplacedBySignIn) {
+            isSignInConfirmVisible = true
+        } else {
+            onGoogleDriveSignInClick()
+        }
+    }
     SettingsPreferenceGroup(title = uiString("google_drive_sync")) {
         if (state.isGoogleDriveSignedIn || (state.isGoogleDriveEnabled && state.googleDriveAuthorizationRequired)) {
             if (state.googleDriveAuthorizationRequired) item {
@@ -58,7 +72,7 @@ fun GoogleDriveSyncSettingsContent(
                     summary = uiString("google_drive_authorization_required"),
                     enabled = enabled && !state.isGoogleDriveSyncing,
                     modifier = Modifier.testTag("drive-sign-in"),
-                    onClick = onGoogleDriveSignInClick,
+                    onClick = onSignInClick,
                 )
             }
             if (state.isGoogleDriveSignedIn) item {
@@ -190,7 +204,7 @@ fun GoogleDriveSyncSettingsContent(
                         } ?: uiString("sync_sign_in_summary"),
                     enabled = enabled && !state.isGoogleDriveSyncing,
                     modifier = Modifier.testTag("drive-sign-in"),
-                    onClick = onGoogleDriveSignInClick,
+                    onClick = onSignInClick,
                 )
             }
         }
@@ -224,25 +238,15 @@ fun GoogleDriveSyncSettingsContent(
         )
     }
     if (isEnableGoogleDriveConfirmVisible) {
-        SettingsAlertDialog(
-            onDismissRequest = { isEnableGoogleDriveConfirmVisible = false },
-            title = uiString("sync_backend_switch_google_drive_title"),
-            text = { Text(text = uiString("sync_backend_switch_google_drive_confirm")) },
-            confirmButton = {
-                SettingsDialogActionButton(
-                    text = uiString("enable"),
-                    onClick = {
-                        isEnableGoogleDriveConfirmVisible = false
-                        onGoogleDriveEnabledChange(true)
-                    },
-                )
-            },
-            dismissButton = {
-                SettingsDialogActionButton(
-                    text = uiString("cancel"),
-                    onClick = { isEnableGoogleDriveConfirmVisible = false },
-                )
-            },
+        SwitchToGoogleDriveDialog(
+            onDismiss = { isEnableGoogleDriveConfirmVisible = false },
+            onConfirm = { onGoogleDriveEnabledChange(true) },
+        )
+    }
+    if (isSignInConfirmVisible) {
+        SwitchToGoogleDriveDialog(
+            onDismiss = { isSignInConfirmVisible = false },
+            onConfirm = onGoogleDriveSignInClick,
         )
     }
     if (isImportLegacyDialogVisible) {
@@ -267,4 +271,28 @@ fun GoogleDriveSyncSettingsContent(
             },
         )
     }
+}
+
+@Composable
+private fun SwitchToGoogleDriveDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    SettingsAlertDialog(
+        onDismissRequest = onDismiss,
+        title = uiString("sync_backend_switch_google_drive_title"),
+        text = { Text(text = uiString("sync_backend_switch_google_drive_confirm")) },
+        confirmButton = {
+            SettingsDialogActionButton(
+                text = uiString("enable"),
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+            )
+        },
+        dismissButton = {
+            SettingsDialogActionButton(
+                text = uiString("cancel"),
+                onClick = onDismiss,
+            )
+        },
+    )
 }
