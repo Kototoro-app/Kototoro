@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.mangaupdates.data
 
+import org.skepsun.kototoro.scrobbling.common.data.readerToken
+import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
 import okhttp3.Interceptor
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -25,7 +27,7 @@ class MangaUpdatesInterceptor(
 
         val isAuthRequest = sourceRequest.url.pathSegments.contains("account") && sourceRequest.url.pathSegments.contains("login")
         if (!isAuthRequest) {
-            storage.accessToken?.let {
+            sourceRequest.readerToken(storage)?.let {
                 request.header(CommonHeaders.AUTHORIZATION, "Bearer $it")
             }
         }
@@ -33,6 +35,10 @@ class MangaUpdatesInterceptor(
         val response = chain.proceed(request.build())
 
         if (!isAuthRequest && response.code == HttpURLConnection.HTTP_UNAUTHORIZED) {
+            if (sourceRequest.tag(ProgressRequest::class.java) != null) {
+                response.closeQuietly()
+                throw ScrobblerAuthRequiredException(ScrobblerService.MANGAUPDATES)
+            }
             storage.accessToken = null
             storage.user = null
             cookieJar.removeCookies(MANGAUPDATES_API_ROOT.toHttpUrl(), null)

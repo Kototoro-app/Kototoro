@@ -14,7 +14,7 @@ import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentRating
 import org.skepsun.kototoro.parsers.model.ContentType
-import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
+import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.space.domain.BuiltInSpaces
 import org.skepsun.kototoro.space.domain.SpaceContentPolicy
 import org.skepsun.kototoro.tracker.domain.CheckNewChaptersUseCase
@@ -30,7 +30,7 @@ class HistoryRepositoryResumeFilterTest {
 			every { getHistoryDao() } returns historyDao
 		},
 		settings = mockk<AppSettings>(relaxed = true),
-		scrobblers = emptySet<Scrobbler>(),
+		progressReporter = mockk<ReadingProgressReporter>(relaxed = true),
 		mangaRepository = mockk<ContentDataRepository>(relaxed = true),
 		localObserver = mockk<HistoryLocalObserver>(relaxed = true),
 		newChaptersUseCaseProvider = mockk<Provider<CheckNewChaptersUseCase>>(relaxed = true),

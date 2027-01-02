@@ -96,6 +96,14 @@ data class ContentDetails(
         return manga.source.getLocale()
     }
 
+    /** The work with the chapters as the source lists them, without the downloads in their place. */
+    internal val listedContent: Content
+        get() = manga
+
+    /** The chapter shown where the source lists [chapterId]. A download can stand there under an ID of its own. */
+    internal fun chapterInPlaceOf(chapterId: Long): ContentChapter? =
+        allChapters.getOrNull(manga.chapters.orEmpty().indexOfFirst { it.id == chapterId })
+
     internal fun withLocalContent(content: LocalContent?): ContentDetails = if (isLocal) {
         copy(
             manga = (content?.manga ?: manga.copy(chapters = emptyList())).copy(id = id),

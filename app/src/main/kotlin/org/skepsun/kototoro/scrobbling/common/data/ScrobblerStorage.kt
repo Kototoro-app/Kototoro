@@ -2,6 +2,7 @@ package org.skepsun.kototoro.scrobbling.common.data
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.coroutines.Job
 import org.jsoup.internal.StringUtil.StringJoiner
 import org.skepsun.kototoro.parsers.util.nullIfEmpty
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -15,9 +16,45 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
 
     private val prefs = context.getSharedPreferences(service.name, Context.MODE_PRIVATE)
 
+    // The storage is a per-service singleton. Even logging back in with the same token starts a new generation.
+    @Volatile
+    internal var generation: Job = Job()
+        private set
+
+    private fun invalidateReports() {
+        generation.cancel()
+        generation = Job()
+    }
+
+    /** A late OAuth refresh must not restore credentials after logout or replace a subsequent login. */
+    @Synchronized
+    internal fun replaceTokens(expected: Job, access: String, refresh: String?, isRefresh: Boolean) {
+        check(expected === generation) { "Tracker account changed during authorization" }
+        invalidateReports()
+        prefs.edit(commit = true) {
+            putString(KEY_ACCESS_TOKEN, access)
+            putString(KEY_REFRESH_TOKEN, refresh)
+            if (!isRefresh) remove(KEY_USER)
+        }
+    }
+
+    @Synchronized
+    internal fun reportSession(service: ScrobblerService): ReportSession? {
+        val token = accessToken?.takeIf { it.isNotBlank() } ?: return null
+        val account = user?.takeIf { it.service == service } ?: return null
+        return ReportSession(account.id, token, generation)
+    }
+
+    @Synchronized
+    internal fun matches(session: ReportSession): Boolean =
+        session.generation === generation && session.token == accessToken && session.userId == user?.id
+
     var accessToken: String?
         get() = prefs.getString(KEY_ACCESS_TOKEN, null)
-        set(value) = prefs.edit(commit = true) { putString(KEY_ACCESS_TOKEN, value) }
+        @Synchronized set(value) {
+            invalidateReports()
+            prefs.edit(commit = true) { putString(KEY_ACCESS_TOKEN, value) }
+        }
 
     var refreshToken: String?
         get() = prefs.getString(KEY_REFRESH_TOKEN, null)
@@ -36,18 +73,21 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
                 service = ScrobblerService.valueOf(lines[3]),
             )
         }
-        set(value) = prefs.edit {
-            if (value == null) {
-                remove(KEY_USER)
-                return@edit
+        @Synchronized set(value) {
+            if (user?.id != value?.id) invalidateReports()
+            prefs.edit {
+                if (value == null) {
+                    remove(KEY_USER)
+                    return@edit
+                }
+                val str = StringJoiner("\n")
+                    .add(value.id)
+                    .add(value.nickname)
+                    .add(value.avatar.orEmpty())
+                    .add(value.service.name)
+                    .complete()
+                putString(KEY_USER, str)
             }
-            val str = StringJoiner("\n")
-                .add(value.id)
-                .add(value.nickname)
-                .add(value.avatar.orEmpty())
-                .add(value.service.name)
-                .complete()
-            putString(KEY_USER, str)
         }
 
     operator fun get(key: String): String? = prefs.getString(key, null)
@@ -59,7 +99,9 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
         check(prefs.edit().putString(key, value).commit()) { "Could not persist tracker session" }
     }
 
-    fun clear() = prefs.edit {
-        clear()
+    @Synchronized
+    fun clear() {
+        invalidateReports()
+        prefs.edit { clear() }
     }
 }

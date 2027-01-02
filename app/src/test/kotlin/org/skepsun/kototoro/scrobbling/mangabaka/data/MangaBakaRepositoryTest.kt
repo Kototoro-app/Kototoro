@@ -60,6 +60,18 @@ class MangaBakaRepositoryTest {
             val repository = repository(server)
             assertThrows(MangaBakaHttpException::class.java) { runBlocking { repository.updateRate(92, 55, 13) } }
             coVerify(exactly = 0) { dao.upsert(any<ScrobblingEntity>()) }
+            coVerify(exactly = 0) { dao.updateCachedChapter(any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `confirmed progress does not write the whole link back`() = runBlocking {
+        MockWebServer().use { server ->
+            coEvery { dao.findByLocalManga(8, 55) } returns ScrobblingEntity(8, 92, 55, 377, "reading", 12, null, 0.75f)
+            server.enqueue(MockResponse().setBody("""{"status":200,"data":true}"""))
+            repository(server).updateRate(92, 55, 13)
+            coVerify(exactly = 1) { dao.updateCachedChapter(match { it.mangaId == 55L && it.chapter == 12 }, 13, null) }
+            coVerify(exactly = 0) { dao.upsert(any<ScrobblingEntity>()) }
         }
     }
 

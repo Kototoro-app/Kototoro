@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mangabaka.data
 
+import org.skepsun.kototoro.scrobbling.common.data.forReaderProgress
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -36,6 +37,8 @@ class MangaBakaApi(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl = "https://api.mangabaka.org/".toHttpUrl(),
 ) {
+    internal fun forReports() = MangaBakaApi(client.forReaderProgress(), baseUrl)
+
     internal suspend fun request(
         path: String,
         token: String? = null,

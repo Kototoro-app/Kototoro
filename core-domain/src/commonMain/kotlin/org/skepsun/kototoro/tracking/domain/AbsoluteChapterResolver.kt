@@ -8,6 +8,13 @@ data class TrackingChapter(
     val url: String,
 )
 
+private val seasonPatterns = listOf(
+    Regex("""\bS(?:eason)?\s*(\d+)\b""", RegexOption.IGNORE_CASE),
+    Regex("""\bPart\s*(\d+)\b""", RegexOption.IGNORE_CASE),
+    Regex("""/s(\d+)(?:[/-]|$)""", RegexOption.IGNORE_CASE),
+    Regex("""[/-]s(\d+)(?:[/-]|$)""", RegexOption.IGNORE_CASE)
+)
+
 fun resolveAbsoluteChapterNumber(
     chapters: List<TrackingChapter>,
     targetChapter: TrackingChapter
@@ -41,19 +48,13 @@ fun resolveAbsoluteChapterNumber(
     var targetAbsoluteNumber = -1
 
     fun extractSeason(title: String?, url: String?): Int? {
-        val patterns = listOf(
-            Regex("""\bS(?:eason)?\s*(\d+)\b""", RegexOption.IGNORE_CASE),
-            Regex("""\bPart\s*(\d+)\b""", RegexOption.IGNORE_CASE),
-            Regex("""/s(\d+)(?:[/-]|$)""", RegexOption.IGNORE_CASE),
-            Regex("""[/-]s(\d+)(?:[/-]|$)""", RegexOption.IGNORE_CASE)
-        )
         title?.let { t ->
-            for (pattern in patterns) {
+            for (pattern in seasonPatterns) {
                 pattern.find(t)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
             }
         }
         url?.let { u ->
-            for (pattern in patterns) {
+            for (pattern in seasonPatterns) {
                 pattern.find(u)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
             }
         }
@@ -68,10 +69,10 @@ fun resolveAbsoluteChapterNumber(
             val prevCh = chronologicalChapters[i - 1]
             val prevChNum = if (prevCh.number > 0f) prevCh.number else prevValidNumber
 
-            val prevSeason = extractSeason(prevCh.title, prevCh.url)
-            val currSeason = extractSeason(ch.title, ch.url)
+            val prevSeason = if (chNum <= prevChNum) extractSeason(prevCh.title, prevCh.url) else null
+            val currSeason = if (prevSeason != null) extractSeason(ch.title, ch.url) else null
 
-            val hasExplicitSeasonChange = currSeason != null && prevSeason != null && currSeason > prevSeason && chNum <= prevChNum
+            val hasExplicitSeasonChange = currSeason != null && prevSeason != null && currSeason > prevSeason
             val hasNumberReset = chNum < prevChNum && chNum <= 5f && (
                 i == chronologicalChapters.size - 1 ||
                 (i + 1 < chronologicalChapters.size &&

@@ -68,6 +68,13 @@ private suspend fun rebindScrobblingToManga(
     return rebound
 }
 
+/** Notes the progress a tracker has confirmed for [entity], unless it was unlinked or changed while the site answered. */
+suspend fun MangaDatabase.updateScrobblingProgress(
+    entity: ScrobblingEntity,
+    progress: Int,
+    status: String? = null,
+) = getScrobblingDao().updateCachedChapter(entity, progress, status)
+
 suspend fun MangaDatabase.upsertScrobblingForManga(
     entity: ScrobblingEntity,
     mangaId: Long = entity.mangaId,
@@ -99,7 +106,11 @@ suspend fun MangaDatabase.upsertScrobblingPreview(
         remoteCoverUrl = coverUrl ?: entity.remoteCoverUrl,
         remoteUrl = url ?: entity.remoteUrl,
     )
-    return upsertScrobbling(normalized)
+    getScrobblingDao().updatePreview(
+        entity.scrobbler, entity.id, entity.mangaId, entity.targetId, entity.mediaType,
+        normalized.remoteTitle, normalized.remoteCoverUrl, normalized.remoteUrl, normalized.remoteTitleVariantsJson,
+    )
+    return normalized
 }
 
 fun ScrobblingDao.observeByMangaCandidates(

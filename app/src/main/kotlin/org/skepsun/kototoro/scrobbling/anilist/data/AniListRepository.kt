@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.anilist.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -86,6 +87,7 @@ class AniListRepository @Inject constructor(
     private val shrinkRegex = Regex("\\t+")
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         val body = FormBody.Builder()
         body.add("client_id", clientId)
         body.add("client_secret", clientSecret)
@@ -101,8 +103,10 @@ class AniListRepository @Inject constructor(
             .post(body.build())
             .url("${BASE_URL}oauth/token")
         val response = okHttp.newCall(request.build()).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.getString("refresh_token")
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.getString("refresh_token"),
+            isRefresh = code == null,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -282,10 +286,11 @@ class AniListRepository @Inject constructor(
         saveRate(response.getJSONObject("data").getJSONObject("SaveMediaListEntry"), mangaId)
     }
 
-    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
-        progressGateway.reportChapterProgress(entry, chapter)
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.ANILIST) { report ->
+        progressGateway.reportChapterProgress(report)
+    }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
         val response = doRequest(
             REQUEST_MUTATION,
             """
@@ -302,7 +307,9 @@ class AniListRepository @Inject constructor(
         saveRate(response.getJSONObject("data").getJSONObject("SaveMediaListEntry"), mangaId)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
         val scoreRaw = (rating * 100f).roundToInt()
         val statusString = status?.let { ", status: $it" }.orEmpty()
         val notesString = comment?.let { ", notes: ${JSONObject.quote(it)}" }.orEmpty()

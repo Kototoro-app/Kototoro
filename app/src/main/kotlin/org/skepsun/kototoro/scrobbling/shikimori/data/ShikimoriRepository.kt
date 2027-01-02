@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.shikimori.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
 import androidx.room.withTransaction
@@ -69,6 +70,7 @@ class ShikimoriRepository @Inject constructor(
         get() = storage.accessToken != null
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         val body = FormBody.Builder()
         body.add("client_id", clientId)
         body.add("client_secret", clientSecret)
@@ -84,8 +86,10 @@ class ShikimoriRepository @Inject constructor(
             .post(body.build())
             .url("${BASE_URL}oauth/token")
         val response = okHttp.newCall(request.build()).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.getString("refresh_token")
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.getString("refresh_token"),
+            isRefresh = code == null,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -182,15 +186,25 @@ class ShikimoriRepository @Inject constructor(
         saveRate(response, mangaId)
     }
 
-    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
-        progressGateway.reportChapterProgress(entry, chapter, video = entry.mediaType.equals(TARGET_TYPE_ANIME, ignoreCase = true))
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.SHIKIMORI) { report ->
+        val video = isAnimeRate(report.entry.mediaType, report.entry.mangaId)
+        progressGateway.reportChapterProgress(report, video)
+    }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
+    private suspend fun isAnimeRate(mediaType: String?, workId: Long) = when {
+        mediaType.equals(TARGET_TYPE_ANIME, ignoreCase = true) -> true
+        mediaType.equals(TARGET_TYPE_MANGA, ignoreCase = true) -> false
+        else -> isAnimeContent(workId)
+    }
+
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
+        val binding = db.getScrobblingDao().findByLocalManga(ScrobblerService.SHIKIMORI.id, mangaId)
+        val video = isAnimeRate(binding?.mediaType, mangaId)
         val payload = JSONObject()
         payload.put(
             "user_rate",
             JSONObject().apply {
-                put("chapters", chapter)
+                put(if (video) "episodes" else "chapters", chapter)
             },
         )
         val url = BASE_URL.toHttpUrl().newBuilder()
@@ -204,7 +218,9 @@ class ShikimoriRepository @Inject constructor(
         saveRate(response, mangaId)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
         val payload = JSONObject()
         payload.put(
             "user_rate",
@@ -368,7 +384,7 @@ class ShikimoriRepository @Inject constructor(
                         mangaId = mappedContentId,
                         targetId = targetId,
                         status = json.getString("status"),
-                        chapter = json.getInt("chapters"),
+                        chapter = json.getInt(if (targetType == TARGET_TYPE_ANIME) "episodes" else "chapters"),
                         comment = json.optString("text", ""),
                         rating = (json.getDouble("score").toFloat() / 10f).coerceIn(0f, 1f),
                         mediaType = targetType,
@@ -1113,7 +1129,7 @@ class ShikimoriRepository @Inject constructor(
             mangaId = mangaId,
             targetId = json.getLong("target_id"),
             status = json.getString("status"),
-            chapter = json.getInt("chapters"),
+            chapter = json.getInt(if (json.optString("target_type") == TARGET_TYPE_ANIME) "episodes" else "chapters"),
             comment = json.getString("text"),
             rating = (json.getDouble("score").toFloat() / 10f).coerceIn(0f, 1f),
             mediaType = json.getStringOrNull("target_type").orEmpty(),

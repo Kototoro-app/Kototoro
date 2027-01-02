@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.bookmarks.domain.Bookmark
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
@@ -203,9 +205,17 @@ class ReaderViewModel @Inject constructor(
     private val intent = ContentIntent(savedStateHandle)
 
     private var loadingJob: Job? = null
+
+    /** Opens the title. Stays active while the pages are shown already and the source has not sent its details. */
+    @Volatile
+    private var openingJob: Job? = null
+
+    /** Held while the loaded chapters and the pages made of them change together. */
+    private val windowMutex = Mutex()
     private var pageSaveJob: Job? = null
     private var bookmarkJob: Job? = null
-    private var stateChangeJob: Job? = null
+    internal var stateChangeJob: Job? = null
+        private set
     private var readerModeDetectionJob: Job? = null
     @Volatile
     private var readerWindowGeneration = 0L
@@ -490,6 +500,7 @@ class ReaderViewModel @Inject constructor(
 
     fun reload() {
         loadingJob?.cancel()
+        openingJob?.cancel()
         loadImpl()
     }
 
@@ -908,16 +919,18 @@ class ReaderViewModel @Inject constructor(
                 LOG_TAG,
                 "switchChapter: targetChapterId=$id, targetPage=$page, previousState=${readingState.value}",
             )
-            content.value = ReaderContent(emptyList(), null)
-            readerWindowGeneration++
-            chaptersLoader.loadSingleChapter(id)
-            val newState = ReaderState(id, page, 0)
-            content.value = ReaderContent(getSplitPagesSnapshot(id), newState)
-            Log.d(
-                LOG_TAG,
-                "switchChapter: loaded targetChapterId=$id, pages=${content.value.pages.size}, newState=$newState",
-            )
-            saveCurrentState(newState)
+            windowMutex.withLock {
+                content.value = ReaderContent(emptyList(), null)
+                readerWindowGeneration++
+                chaptersLoader.loadSingleChapter(id)
+                val newState = ReaderState(id, page, 0)
+                content.value = ReaderContent(getSplitPagesSnapshot(id), newState)
+                Log.d(
+                    LOG_TAG,
+                    "switchChapter: loaded targetChapterId=$id, pages=${content.value.pages.size}, newState=$newState",
+                )
+                saveCurrentState(newState)
+            }
         }
     }
 
@@ -959,26 +972,28 @@ class ReaderViewModel @Inject constructor(
                 LOG_TAG,
                 "switchChapterBy: delta=$delta, prevState=$prevState, newChapterId=$newChapterId",
             )
-            content.value = ReaderContent(emptyList(), null)
-            readerWindowGeneration++
-            chaptersLoader.loadSingleChapter(newChapterId)
-            val pages = getSplitPagesSnapshot(newChapterId)
-            val newState = ReaderState(
-                chapterId = newChapterId,
-                page = when {
-                    delta == 0 -> prevState.page
-                    openLastPage -> pages.lastOrNull { it.chapterId == newChapterId }?.index ?: 0
-                    else -> 0
-                },
-                scroll = if (delta == 0) prevState.scroll else 0,
-            )
-            skipBoundaryLoadOnce.set(true)
-            content.value = ReaderContent(pages, newState)
-            Log.d(
-                LOG_TAG,
-                "switchChapterBy: applied newState=$newState, pages=${content.value.pages.size}",
-            )
-            saveCurrentState(newState)
+            windowMutex.withLock {
+                content.value = ReaderContent(emptyList(), null)
+                readerWindowGeneration++
+                chaptersLoader.loadSingleChapter(newChapterId)
+                val pages = getSplitPagesSnapshot(newChapterId)
+                val newState = ReaderState(
+                    chapterId = newChapterId,
+                    page = when {
+                        delta == 0 -> prevState.page
+                        openLastPage -> pages.lastOrNull { it.chapterId == newChapterId }?.index ?: 0
+                        else -> 0
+                    },
+                    scroll = if (delta == 0) prevState.scroll else 0,
+                )
+                skipBoundaryLoadOnce.set(true)
+                content.value = ReaderContent(pages, newState)
+                Log.d(
+                    LOG_TAG,
+                    "switchChapterBy: applied newState=$newState, pages=${content.value.pages.size}",
+                )
+                saveCurrentState(newState)
+            }
         }
     }
 
@@ -1030,8 +1045,11 @@ class ReaderViewModel @Inject constructor(
         stateChangeJob = launchJob(Dispatchers.Default) {
             prevJob?.cancelAndJoin()
             val continuousWebtoon = readerMode.value?.isContinuous == true && !isWebtoonPullGestureEnabled.value
-            if (!continuousWebtoon) {
-                if (pages !== content.value.pages) {
+            // Details may have removed the selected chapter while the viewport callback was waiting.
+            // Commit selection and promotion together, without joining any network job under this lock.
+            windowMutex.withLock {
+                ensureActive()
+                if (!continuousWebtoon && pages !== content.value.pages) {
                     Log.d(
                         READER_WINDOW_LOG_TAG,
                         "drop stale paged callback captured=${pages.windowSummary()} " +
@@ -1039,128 +1057,174 @@ class ReaderViewModel @Inject constructor(
                     )
                     return@launchJob
                 }
-                // Visible-page state must not wait for an adjacent chapter's network load. The pager can
-                // continue settling while that request is in flight, especially when short chapters put
-                // every page inside the preload boundary. Waiting here freezes the page label and progress
-                // even though the reader has already moved to another page.
-                ensureActive()
-            }
-            val selectedPos = if (selectedPageKey != null) {
-                resolveWebtoonVisiblePageSelection(
-                    pages = pages,
-                    lowerPos = lowerPos,
-                    upperPos = upperPos,
-                    currentChapterId = readingState.value?.chapterId,
-                    activePageKey = selectedPageKey,
-                    boundsPageOffset = BOUNDS_PAGE_OFFSET,
-                )
-            } else {
-                resolveVisiblePageSelection(
-                    pages = pages,
-                    lowerPos = lowerPos,
-                    upperPos = upperPos,
-                    currentChapterId = readingState.value?.chapterId,
-                    boundsPageOffset = BOUNDS_PAGE_OFFSET,
-                )
-            }
-            val selectedPage = pages.getOrNull(selectedPos)?.takeUnless { it.isChapterBreak }
-            if (selectedPageKey == null) {
-                Log.d(
-                    LOG_TAG,
-                    "onCurrentPageChanged: lower=$lowerPos, upper=$upperPos, selected=$selectedPos, " +
-                        "selectedPage=${selectedPage?.chapterId}:${selectedPage?.index}, " +
-                        "currentState=${readingState.value}, pages=${pages.size}, " +
-                        "skipBoundary=${skipBoundaryLoadOnce.get()}, anchorState=$transientRestoreAnchorState, " +
-                        "suppressTransientCrossChapter=${suppressTransientCrossChapterUpdates.get()}",
-                )
-            }
-            val currentState = readingState.value
-            val anchorState = transientRestoreAnchorState ?: currentState
-            if (
-                suppressTransientCrossChapterUpdates.get() &&
-                anchorState != null &&
-                selectedPage != null &&
-                pages.any { it.chapterId == anchorState.chapterId && it.index == anchorState.page } &&
-                (
-                    selectedPage.chapterId != anchorState.chapterId ||
-                        kotlin.math.abs(selectedPage.index - anchorState.page) > 1
+                val selectedPos = if (selectedPageKey != null) {
+                    resolveWebtoonVisiblePageSelection(
+                        pages = pages,
+                        lowerPos = lowerPos,
+                        upperPos = upperPos,
+                        currentChapterId = readingState.value?.chapterId,
+                        activePageKey = selectedPageKey,
+                        boundsPageOffset = BOUNDS_PAGE_OFFSET,
                     )
-            ) {
-                Log.d(
-                    LOG_TAG,
-                    "onCurrentPageChanged: ignore transient restore update " +
-                        "selected=${selectedPage.chapterId}:${selectedPage.index}, " +
-                        "anchor=${anchorState.chapterId}:${anchorState.page}",
-                )
-                return@launchJob
-            }
-            val promotedChapter = selectedPage?.chapterId?.takeIf { activeChapterId ->
-                currentState != null &&
-                    activeChapterId != currentState.chapterId &&
-                    (continuousWebtoon || readerMode.value?.isPaged == true)
-            }
-            selectedPage?.let { page ->
-                readingState.update { cs ->
-                    cs?.copy(chapterId = page.chapterId, page = page.index)
+                } else {
+                    resolveVisiblePageSelection(
+                        pages = pages,
+                        lowerPos = lowerPos,
+                        upperPos = upperPos,
+                        currentChapterId = readingState.value?.chapterId,
+                        boundsPageOffset = BOUNDS_PAGE_OFFSET,
+                    )
                 }
-                updateTranslationStateForCurrentPage()
+                val selectedPage = pages.getOrNull(selectedPos)?.takeUnless { it.isChapterBreak }
+                if (pages !== content.value.pages && content.value.pages.indexOfSamePage(selectedPage) < 0) {
+                    return@launchJob
+                }
+                if (selectedPageKey == null) {
+                    Log.d(
+                        LOG_TAG,
+                        "onCurrentPageChanged: lower=$lowerPos, upper=$upperPos, selected=$selectedPos, " +
+                            "selectedPage=${selectedPage?.chapterId}:${selectedPage?.index}, " +
+                            "currentState=${readingState.value}, pages=${pages.size}, " +
+                            "skipBoundary=${skipBoundaryLoadOnce.get()}, anchorState=$transientRestoreAnchorState, " +
+                            "suppressTransientCrossChapter=${suppressTransientCrossChapterUpdates.get()}",
+                    )
+                }
+                val currentState = readingState.value
+                val anchorState = transientRestoreAnchorState ?: currentState
                 if (
                     suppressTransientCrossChapterUpdates.get() &&
                     anchorState != null &&
-                    page.chapterId == anchorState.chapterId &&
-                    kotlin.math.abs(page.index - anchorState.page) <= 1
+                    selectedPage != null &&
+                    pages.any { it.chapterId == anchorState.chapterId && it.index == anchorState.page } &&
+                    (
+                        selectedPage.chapterId != anchorState.chapterId ||
+                            kotlin.math.abs(selectedPage.index - anchorState.page) > 1
+                        )
                 ) {
-                    clearTransientCrossChapterSuppression()
+                    Log.d(
+                        LOG_TAG,
+                        "onCurrentPageChanged: ignore transient restore update " +
+                            "selected=${selectedPage.chapterId}:${selectedPage.index}, " +
+                            "anchor=${anchorState.chapterId}:${anchorState.page}",
+                    )
+                    return@launchJob
+                }
+                val promotedChapter = selectedPage?.chapterId?.takeIf { activeChapterId ->
+                    currentState != null &&
+                        activeChapterId != currentState.chapterId &&
+                        (continuousWebtoon || readerMode.value?.isPaged == true)
+                }
+                selectedPage?.let { page ->
+                    readingState.update { cs ->
+                        cs?.copy(chapterId = page.chapterId, page = page.index)
+                    }
+                    updateTranslationStateForCurrentPage()
+                    if (
+                        suppressTransientCrossChapterUpdates.get() &&
+                        anchorState != null &&
+                        page.chapterId == anchorState.chapterId &&
+                        kotlin.math.abs(page.index - anchorState.page) <= 1
+                    ) {
+                        clearTransientCrossChapterSuppression()
+                    }
+                }
+                notifyStateChanged()
+                if (promotedChapter != null) {
+                    readerWindowGeneration++
+                    val promotedPages = getSplitPagesSnapshot()
+                    content.value = ReaderContent(promotedPages, null)
+                    val promotedForward = pages.indexOfFirst { it.chapterId == promotedChapter } >
+                        pages.indexOfFirst { it.chapterId == currentState?.chapterId }
+                    Log.d(
+                        READER_WINDOW_LOG_TAG,
+                        "promote chapter=$promotedChapter forward=$promotedForward " +
+                            "generation=$readerWindowGeneration window=${promotedPages.windowSummary()}",
+                    )
+                    return@launchJob
                 }
             }
-            notifyStateChanged()
-            if (promotedChapter != null) {
-                readerWindowGeneration++
-                val promotedPages = getSplitPagesSnapshot()
-                content.value = ReaderContent(promotedPages, null)
-                val promotedForward = pages.indexOfFirst { it.chapterId == promotedChapter } >
-                    pages.indexOfFirst { it.chapterId == currentState?.chapterId }
-                Log.d(
-                    READER_WINDOW_LOG_TAG,
-                    "promote chapter=$promotedChapter forward=$promotedForward generation=$readerWindowGeneration " +
-                        "window=${promotedPages.windowSummary()}",
-                )
-                return@launchJob
+            val isAwaitingDetails = openingJob?.isActive == true
+            if (isAwaitingDetails && pages.isNotEmpty()) {
+                if (!continuousWebtoon && skipBoundaryLoadOnce.getAndSet(false)) {
+                    return@launchJob
+                }
+                loadDownloadedNeighbours(neighboursInReach(pages, lowerPos, upperPos, continuousWebtoon))
             }
             loadingJob?.join()
-            if (pages !== content.value.pages) return@launchJob
-            if (pages.isEmpty() || loadingJob?.isActive == true) {
+            val shownPages = content.value.pages
+            var shownLowerPos = lowerPos
+            var shownUpperPos = upperPos
+            if (pages !== shownPages) {
+                if (!isAwaitingDetails) return@launchJob
+                // The pages were published again in the meantime. No new call follows while the same ones are on screen.
+                shownLowerPos = shownPages.indexOfSamePage(pages.getOrNull(lowerPos))
+                shownUpperPos = shownPages.indexOfSamePage(pages.getOrNull(upperPos))
+                if (shownLowerPos < 0 || shownUpperPos < shownLowerPos) return@launchJob
+            }
+            if (shownPages.isEmpty() || loadingJob?.isActive == true) {
                 return@launchJob
             }
             if (skipBoundaryLoadOnce.getAndSet(false) && !continuousWebtoon) {
                 return@launchJob
             }
             ensureActive()
-            val autoLoadAllowed = readerMode.value?.isPaged == true || !isWebtoonPullGestureEnabled.value
-            if (autoLoadAllowed) {
-                val currentChapterId = readingState.value?.chapterId
-                val chapterStart = pages.indexOfFirst { it.chapterId == currentChapterId }
-                val chapterEnd = pages.indexOfLast { it.chapterId == currentChapterId }
-                val chapterPreloadOffset = if (continuousWebtoon) {
-                    WEBTOON_CHAPTER_PRELOAD_OFFSET
-                } else {
-                    BOUNDS_PAGE_OFFSET
-                }
-                if (chapterEnd >= 0 && upperPos >= chapterEnd - chapterPreloadOffset) {
-                    if (currentChapterId != null) {
-                        loadReaderAdjacentChapter(currentChapterId, isNext = true)
-                    }
-                }
-                if (chapterStart >= 0 && lowerPos <= chapterStart + chapterPreloadOffset) {
-                    if (currentChapterId != null) {
-                        loadReaderAdjacentChapter(currentChapterId, isNext = false)
-                    }
-                }
-            }
+            val neighbours = neighboursInReach(shownPages, shownLowerPos, shownUpperPos, continuousWebtoon)
+            neighbours.forEach { (chapterId, isNext) -> loadReaderAdjacentChapter(chapterId, isNext) }
             if (pageLoader.isPrefetchApplicable()) {
-                pageLoader.prefetch(pages.trySublist(upperPos + 1, upperPos + PREFETCH_LIMIT).filterNot { it.isChapterBreak })
+                pageLoader.prefetch(
+                    shownPages.trySublist(shownUpperPos + 1, shownUpperPos + PREFETCH_LIMIT)
+                        .filterNot { it.isChapterBreak },
+                )
             }
         }
+    }
+
+    private fun List<ReaderPage>.indexOfSamePage(page: ReaderPage?): Int =
+        if (page == null) -1 else indexOfFirst { it.readerKey == page.readerKey }
+
+    /** The chapter being read with each side (`true` is next) on which the pages on screen are close to its end. */
+    private fun neighboursInReach(
+        pages: List<ReaderPage>,
+        lowerPos: Int,
+        upperPos: Int,
+        continuousWebtoon: Boolean,
+    ): List<Pair<Long, Boolean>> {
+        val isAutoLoadAllowed = readerMode.value?.isPaged == true || !isWebtoonPullGestureEnabled.value
+        val chapterId = readingState.value?.chapterId
+        if (!isAutoLoadAllowed || chapterId == null) return emptyList()
+        val chapterStart = pages.indexOfFirst { it.chapterId == chapterId }
+        val chapterEnd = pages.indexOfLast { it.chapterId == chapterId }
+        if (chapterStart < 0) return emptyList()
+        val offset = if (continuousWebtoon) WEBTOON_CHAPTER_PRELOAD_OFFSET else BOUNDS_PAGE_OFFSET
+        return buildList {
+            if (upperPos >= chapterEnd - offset) add(chapterId to true)
+            if (lowerPos <= chapterStart + offset) add(chapterId to false)
+        }
+    }
+
+    /**
+     * Adds downloaded chapters next to the one being read while the source has not sent its details yet, which can
+     * take a minute. Anything else waits for the details.
+     */
+    private suspend fun loadDownloadedNeighbours(neighbours: List<Pair<Long, Boolean>>) {
+        for ((chapterId, isNext) in neighbours) {
+            windowMutex.withLock {
+                if (openingJob?.isActive != true || readingState.value?.chapterId != chapterId) return
+                val details = mangaDetails.value ?: return
+                val isLoaded = runCatchingCancellable {
+                    chaptersLoader.loadDownloadedNeighbour(details, chapterId, isNext)
+                }.onFailure { it.printStackTraceDebug() }.getOrDefault(false)
+                if (isLoaded) publishWindow()
+            }
+        }
+    }
+
+    /** Shows the chapters that are loaded now. Returns false if they are on screen already. */
+    private fun publishWindow(): Boolean {
+        val updatedPages = getSplitPagesSnapshot()
+        if (updatedPages == content.value.pages) return false
+        content.value = ReaderContent(updatedPages, null)
+        return true
     }
 
     fun toggleBookmark() {
@@ -1262,12 +1326,13 @@ class ReaderViewModel @Inject constructor(
     }
 
     private fun loadImpl() {
-        loadingJob = launchLoadingJob(Dispatchers.Default + EventExceptionHandler(onLoadingError)) {
+        val job = launchLoadingJob(Dispatchers.Default + EventExceptionHandler(onLoadingError)) {
             var exception: Exception? = null
             var loadedDetails: ContentDetails? = null
             var unreadableDownloadId: Long? = null
+            var shownManga: Content? = null
             try {
-                val collector = FlowCollector<ContentDetails> { details ->
+                val showDetails = FlowCollector<ContentDetails> { details ->
                         loadedDetails = details
                         val manga = details.toContent()
                         val bookKey = manga.glossaryBook().key
@@ -1300,7 +1365,7 @@ class ReaderViewModel @Inject constructor(
                         }
                         // obtain state
                         if (readingState.value == null) {
-                            val newState = getStateFromIntent(manga)
+                            val newState = getStateFromIntent(manga, details)
                             if (newState == null) {
                                 return@FlowCollector // manga not loaded yet if cannot get state
                             }
@@ -1377,21 +1442,29 @@ class ReaderViewModel @Inject constructor(
                                     }
                                 }
                             }
-                        }
-                        mangaDetails.value = details
-
-                        // save state
-                        if (isIncognitoMode.value == false) {
-                            readingState.value?.let {
-                                if (chaptersLoader.peekChapter(it.chapterId) != null) {
-                                    val percent = computePercent(it.chapterId, it.page)
-                                    historyUpdateUseCase(manga, it, percent, finishedChapterIds(it.chapterId, it.page))
-                                }
+                            if (chaptersLoader.dropDetachedChapters(details, state.chapterId)) {
+                                synchronized(readerAdjacentLoadLock) { completedReaderAdjacentLoads.clear() }
                             }
                         }
+                        mangaDetails.value = details
                         notifyStateChanged()
-                        skipBoundaryLoadOnce.set(true)
-                        content.value = ReaderContent(getSplitPagesSnapshot(), readingState.value)
+                        val state = readingState.value
+                        val updatedPages = getSplitPagesSnapshot()
+                        val currentPage = updatedPages.find {
+                            it.chapterId == state?.chapterId && it.index == state.page
+                        }
+                        // Details that arrive while a page is being read must not hold back the next chapter.
+                        if (content.value.pages.indexOfSamePage(currentPage) < 0) {
+                            skipBoundaryLoadOnce.set(true)
+                        }
+                        content.value = ReaderContent(updatedPages, state)
+                        shownManga = manga
+                }
+                val collector = FlowCollector<ContentDetails> { details ->
+                    shownManga = null
+                    windowMutex.withLock { showDetails.emit(details) }
+                    // The pages are on screen by now and do not have to wait for this.
+                    shownManga?.let { saveOpenedState(it) }
                 }
                 // A damaged download must not keep the chapter from being read online, nor make it wait for details.
                 detailsLoadUseCase(
@@ -1454,6 +1527,20 @@ class ReaderViewModel @Inject constructor(
                 errorEvent.call(e)
             }
         }
+        openingJob = job
+        loadingJob = job
+    }
+
+    private suspend fun saveOpenedState(manga: Content) {
+        if (isIncognitoMode.value != false) return
+        val state = readingState.value ?: return
+        if (chaptersLoader.peekChapter(state.chapterId) == null) return
+        historyUpdateUseCase(
+            manga = manga,
+            readerState = state,
+            percent = computePercent(state.chapterId, state.page),
+            finishedChapterIds = finishedChapterIds(state.chapterId, state.page),
+        )
     }
 
     @AnyThread
@@ -1491,13 +1578,17 @@ class ReaderViewModel @Inject constructor(
                 )
                 return@launchLoadingJob
             }
-            val updatedPages = getSplitPagesSnapshot()
-            if (updatedPages != content.value.pages) {
-                content.value = ReaderContent(updatedPages, null)
+            val published = windowMutex.withLock {
+                if (generation != readerWindowGeneration || readingState.value?.chapterId != currentId) {
+                    return@launchLoadingJob
+                }
+                publishWindow()
+            }
+            if (published) {
                 Log.d(
                     READER_WINDOW_LOG_TAG,
                     "publish adjacent chapter=$currentId next=$isNext loaded=$loaded generation=$generation " +
-                        "window=${updatedPages.windowSummary()}",
+                        "window=${content.value.pages.windowSummary()}",
                 )
             } else {
                 Log.d(
@@ -1800,7 +1891,7 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private suspend fun getStateFromIntent(manga: Content): ReaderState? {
+    private suspend fun getStateFromIntent(manga: Content, details: ContentDetails): ReaderState? {
         // check if we have at least some chapters loaded
         if (manga.chapters.isNullOrEmpty()) {
             return null
@@ -1808,7 +1899,7 @@ class ReaderViewModel @Inject constructor(
         // specific state is requested
         val requestedState: ReaderState? = savedStateHandle[ReaderIntent.EXTRA_STATE]
         if (requestedState != null) {
-            val matched = findChapterOrLegacy(manga, requestedState.chapterId)
+            val matched = findShownChapter(manga, details, requestedState.chapterId)
             return matched?.let {
                 if (it.id == requestedState.chapterId) requestedState else requestedState.copy(chapterId = it.id)
             }
@@ -1816,9 +1907,10 @@ class ReaderViewModel @Inject constructor(
 
         val requestedBranch: String? = savedStateHandle[ReaderIntent.EXTRA_BRANCH]
         // continue reading
-        val history = historyRepository.getOne(manga)
+        val listedChapterIds = details.listedContent.chapters.orEmpty().mapTo(HashSet()) { it.id }
+        val history = historyRepository.getOne(manga, listedChapterIds)
         if (history != null) {
-            val chapter = findChapterOrLegacy(manga, history.chapterId)
+            val chapter = findShownChapter(manga, details, history.chapterId)
             val resolvedState = chapter?.let {
                 val base = ReaderState(history)
                 if (it.id == base.chapterId) base else base.copy(chapterId = it.id)
@@ -1843,6 +1935,11 @@ class ReaderViewModel @Inject constructor(
         val preferredBranch = requestedBranch ?: manga.getPreferredBranch(null)
         return ReaderState(manga, preferredBranch)
     }
+
+    /** Finds [chapterId] in the list, or else the download that stands there in its place. */
+    private fun findShownChapter(manga: Content, details: ContentDetails, chapterId: Long): ContentChapter? =
+        findChapterOrLegacy(manga, chapterId)
+            ?: findChapterOrLegacy(details.listedContent, chapterId)?.let { details.chapterInPlaceOf(it.id) }
 
     private fun findChapterOrLegacy(manga: Content, chapterId: Long): ContentChapter? {
         manga.findChapterById(chapterId)?.let { return it }

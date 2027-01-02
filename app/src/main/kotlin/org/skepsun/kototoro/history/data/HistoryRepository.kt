@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.db.TABLE_CHAPTERS
 import org.skepsun.kototoro.core.db.TABLE_HISTORY
 import org.skepsun.kototoro.core.db.TABLE_MANGA
@@ -39,10 +40,9 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.findById
-import org.skepsun.kototoro.scrobbling.common.domain.Scrobbler
-import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
-import org.skepsun.kototoro.scrobbling.common.domain.tryScrobble
 import org.skepsun.kototoro.search.domain.SearchKind
 import org.skepsun.kototoro.search.domain.AdvancedSearchParams
 import org.skepsun.kototoro.search.domain.LocalContentSearchQuery
@@ -75,7 +75,7 @@ data class ResumeHistoryMetadata(
 class HistoryRepository @Inject constructor(
     private val db: MangaDatabase,
     private val settings: AppSettings,
-    private val scrobblers: Set<@JvmSuppressWildcards Scrobbler>,
+    private val progressReporter: ReadingProgressReporter,
     private val mangaRepository: ContentDataRepository,
     private val localObserver: HistoryLocalObserver,
     private val newChaptersUseCaseProvider: Provider<CheckNewChaptersUseCase>,
@@ -255,8 +255,7 @@ class HistoryRepository @Inject constructor(
             return
         }
         assert(manga.chapters != null)
-        val guardedServices = setOf(ScrobblerService.ANILIST, ScrobblerService.MAL)
-        val storedWork = db.withTransaction {
+        val (storedWork, reports) = db.withTransaction {
             val storedManga = mangaRepository.storeContentAndReturn(manga, replaceExisting = true)
             val branch = manga.chapters?.findById(chapterId)?.branch
             val now = System.currentTimeMillis()
@@ -286,13 +285,13 @@ class HistoryRepository @Inject constructor(
             )
             // The history row and tracked updates must use the same persisted work identity.
             newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
-            scrobblers.filterNot { it.scrobblerService in guardedServices }
-                .forEach { it.tryScrobble(manga, chapterId) }
-            storedManga
+            // Bind reports to this exact save. A rollback must never publish a report.
+            val reports = runCatchingCancellable { progressReporter.snapshot(db, storedManga.id) }
+                .onFailure { it.printStackTraceDebug() }.getOrDefault(emptyList())
+            storedManga to reports
         }
-        // Do not take the tracker progress lock while holding a Room transaction.
-        scrobblers.filter { it.scrobblerService in guardedServices }
-            .forEach { it.tryScrobble(manga.copy(id = storedWork.id), chapterId) }
+        runCatchingCancellable { progressReporter.report(reports, manga, chapterId) }
+            .onFailure { it.printStackTraceDebug() }
         applyAutoCompletedStatus(storedWork.id, percent)
     }
 
@@ -315,9 +314,13 @@ class HistoryRepository @Inject constructor(
         mangaRepository.setReadingStatus(mangaId, target)
     }
 
-    suspend fun getOne(manga: Content): ContentHistory? {
+    /**
+     * A position whose chapter is missing from [manga] is guessed anew from the progress, except for a chapter in
+     * [listedChapterIds]: the source still has that one, and a download stands in its place.
+     */
+    suspend fun getOne(manga: Content, listedChapterIds: Set<Long> = emptySet()): ContentHistory? {
         val entity = db.getHistoryDao().find(manga.id)?.takeIf { it.deletedAt == 0L }
-        val recovered = entity?.recoverIfNeeded(manga)
+        val recovered = entity?.let { if (it.chapterId in listedChapterIds) it else it.recoverIfNeeded(manga) }
         return recovered?.toContentHistory()
     }
 

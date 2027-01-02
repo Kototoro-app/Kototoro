@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.mangabaka.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
+import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
 import org.skepsun.kototoro.tracking.domain.encodeTrackerTitles
 import androidx.room.withTransaction
 import kotlinx.coroutines.sync.Mutex
@@ -16,6 +18,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
+import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
@@ -39,6 +42,7 @@ class MangaBakaRepository(
     override val cachedUser: ScrobblerUser? get() = storage.user
 
     override suspend fun authorize(code: String?) = mutex.withLock {
+        val generation = storage.generation
         require(!code.isNullOrBlank())
         val tokens = if (code.startsWith("mb-")) MangaBakaAuth.Tokens(code.trim(), null) else {
             // Only our auth Activity supplies this internal code/state pair.
@@ -63,8 +67,7 @@ class MangaBakaRepository(
         require(previousUserId == null || previousUserId == remoteUserId) {
             "Sign out of the previous MangaBaka account before switching accounts"
         }
-        storage.refreshToken = tokens.refreshToken
-        storage.accessToken = candidate
+        storage.replaceTokens(generation, candidate, tokens.refreshToken, isRefresh = false)
         storeProfile(profile)
         Unit
     }
@@ -123,34 +126,48 @@ class MangaBakaRepository(
         Unit
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = mutex.withLock {
-        val entity = requireNotNull(db.findScrobblingByManga(service.id, mangaId))
-        authenticated { token ->
-            api.patch(entity.targetId, token, mangaBakaProgressPatch(chapter))
-            db.upsertScrobblingForManga(entity.copy(chapter = chapter))
+    private val reportApi by lazy { api.forReports() }
+
+    override val readerProgress = ReaderProgress(db, storage, service) { report ->
+        mutex.withLock {
+            if (!report.isCurrent()) return@withLock null
+            reportApi.patch(report.entry.targetId, report.session.token, mangaBakaProgressPatch(report.chapter))
+            ConfirmedProgress(report.chapter)
         }
-        Unit
+    }
+
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
+        mutex.withLock {
+            val entity = requireNotNull(db.findScrobblingByManga(service.id, mangaId))
+            authenticated { token ->
+                api.patch(entity.targetId, token, mangaBakaProgressPatch(chapter))
+                db.updateScrobblingProgress(entity, chapter)
+            }
+        }
     }
 
     override suspend fun updateRate(
         rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
-    ) = mutex.withLock {
-        val entity = requireNotNull(db.findScrobblingByManga(service.id, mangaId))
-        val previous = MangaBakaLibraryEntry(
-            entity.id, entity.targetId, entity.status, entity.chapter, entity.rating, entity.comment,
-        )
-        val changes = mangaBakaInfoPatch(previous, rating, status, comment, storage["rating_step"]?.toIntOrNull() ?: 1)
-        authenticated { token ->
-            api.patch(entity.targetId, token, changes)
-            val confirmed = api.entry(entity.targetId, token)
-                ?: throw IOException("MangaBaka library entry disappeared")
-            db.upsertScrobblingForManga(confirmed.toEntity(mangaId).copy(
-                mediaType = entity.mediaType, remoteTitle = entity.remoteTitle,
-                remoteTitleVariantsJson = entity.remoteTitleVariantsJson,
-                remoteCoverUrl = entity.remoteCoverUrl, remoteUrl = entity.remoteUrl,
-            ))
+    ) = readerProgress.manual(mangaId) {
+        mutex.withLock {
+            val entity = requireNotNull(db.findScrobblingByManga(service.id, mangaId))
+            val previous = MangaBakaLibraryEntry(
+                entity.id, entity.targetId, entity.status, entity.chapter, entity.rating, entity.comment,
+            )
+            val changes = mangaBakaInfoPatch(
+                previous, rating, status, comment, storage["rating_step"]?.toIntOrNull() ?: 1,
+            )
+            authenticated { token ->
+                api.patch(entity.targetId, token, changes)
+                val confirmed = api.entry(entity.targetId, token)
+                    ?: throw IOException("MangaBaka library entry disappeared")
+                db.upsertScrobblingForManga(confirmed.toEntity(mangaId).copy(
+                    mediaType = entity.mediaType, remoteTitle = entity.remoteTitle,
+                    remoteTitleVariantsJson = entity.remoteTitleVariantsJson,
+                    remoteCoverUrl = entity.remoteCoverUrl, remoteUrl = entity.remoteUrl,
+                ))
+            }
         }
-        Unit
     }
 
     suspend fun syncLibraryFromRemote(): Int = mutex.withLock {

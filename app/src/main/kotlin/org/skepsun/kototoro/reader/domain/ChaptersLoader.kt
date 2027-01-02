@@ -1,9 +1,9 @@
 package org.skepsun.kototoro.reader.domain
 
-import android.util.LongSparseArray
 import android.util.Log
-import androidx.core.net.toUri
 import androidx.annotation.CheckResult
+import androidx.collection.LongSparseArray
+import androidx.core.net.toUri
 import dagger.hilt.android.scopes.ViewModelScoped
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,9 +32,15 @@ import org.skepsun.kototoro.core.model.mergeRepeated
 import org.skepsun.kototoro.core.model.isManga
 import org.skepsun.kototoro.core.model.getContentType
 import javax.inject.Inject
+import kotlin.math.abs
 
 private const val PAGES_TRIM_THRESHOLD = 120
 private const val READER_WINDOW_LOG_TAG = "ReaderWindow"
+
+class LocalChapterPages @Inject constructor() {
+    suspend fun load(chapter: ContentChapter): List<ContentPage> =
+        org.skepsun.kototoro.local.data.input.LocalContentParser(chapter.url.toUri()).getPages(chapter)
+}
 
 @ViewModelScoped
 class ChaptersLoader @Inject constructor(
@@ -43,6 +49,7 @@ class ChaptersLoader @Inject constructor(
     private val epubStorageManager: EpubStorageManager,
     private val networkState: NetworkState,
     private val pageTextHistory: PageTextHistory,
+    private val localPages: LocalChapterPages = LocalChapterPages(),
 ) {
 
     @Volatile
@@ -130,6 +137,10 @@ class ChaptersLoader @Inject constructor(
 
         val targetPages = loadChapter(targetChapter.id)
         mutex.withLock {
+            // A details refresh or an explicit jump may have replaced the window during the fetch.
+            if (currentId !in chapterPages || chapters[targetChapter.id] != targetChapter) {
+                return AdjacentChapterLoad.DEFERRED
+            }
             if (targetChapter.id !in chapterPages) {
                 if (isNext) {
                     chapterPages.addLast(targetChapter.id, targetPages)
@@ -146,10 +157,44 @@ class ChaptersLoader @Inject constructor(
         return AdjacentChapterLoad.AVAILABLE
     }
 
-    suspend fun keepOnlyChapter(chapterId: Long) = mutex.withLock {
+    /**
+     * Adds the chapter next to [currentId] if it is downloaded; the source is not asked for anything. Until the source
+     * has sent its details, the list can consist of downloads only. A chapter may then be missing in between, so this
+     * leaves out neighbours whose numbers do not follow each other. Such a list is not sure to be in order either, so
+     * there the numbers must also rise in the direction of reading.
+     */
+    internal suspend fun loadDownloadedNeighbour(manga: ContentDetails, currentId: Long, isNext: Boolean): Boolean {
+        val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId, isNext)
+        val current = chaptersList.getOrNull(currentIndex) ?: return false
+        val neighbour = chaptersList.getOrNull(if (isNext) currentIndex + 1 else currentIndex - 1) ?: return false
+        val isInOrder = !manga.listedContent.chapters.isNullOrEmpty() ||
+            if (isNext) neighbour.number > current.number else neighbour.number < current.number
+        return isInOrder && current.isNumberedNextTo(neighbour) && isChapterLocal(neighbour.id) &&
+            loadReaderAdjacentChapter(manga, currentId, isNext) == AdjacentChapterLoad.AVAILABLE
+    }
+
+    /**
+     * Drops the chapters loaded around [currentId] when they are not its neighbours in the list of [manga]. Returns true
+     * if it did.
+     */
+    internal suspend fun dropDetachedChapters(manga: ContentDetails, currentId: Long): Boolean = mutex.withLock {
+        val loadedIds = snapshot().map { it.chapterId }.distinct()
+        val loadedIndex = loadedIds.indexOf(currentId)
+        val (chaptersList, listIndex) = resolveChapterPosition(manga, currentId, isNext = true)
+        if (loadedIndex == -1 || listIndex == -1) return false
+        val areNeighbours = loadedIds.withIndex().all { (i, id) ->
+            i == loadedIndex || chaptersList.getOrNull(listIndex + i - loadedIndex)?.id == id
+        }
+        if (!areNeighbours) retainChapter(currentId)
+        !areNeighbours
+    }
+
+    suspend fun keepOnlyChapter(chapterId: Long) = mutex.withLock { retainChapter(chapterId) }
+
+    private fun retainChapter(chapterId: Long) {
         if (chapterId !in chapterPages) {
             chapterPages.clear()
-            return@withLock
+            return
         }
         while (chapterPages.chaptersSize > 1) {
             if (chapterPages.first().chapterId != chapterId) {
@@ -250,11 +295,7 @@ class ChaptersLoader @Inject constructor(
     private suspend fun loadChapter(chapterId: Long): List<ReaderPage> {
         val chapter = checkNotNull(chapters[chapterId]) { "Requested chapter not found" }
         val basePages = when {
-            chapter.isLocalPageSource() -> {
-                org.skepsun.kototoro.local.data.input.LocalContentParser(
-                    android.net.Uri.parse(chapter.url),
-                ).getPages(chapter)
-            }
+            chapter.isLocalPageSource() -> localPages.load(chapter)
 
             else -> {
                 val localPageEbook = findPageEbookFile(chapter)
@@ -325,6 +366,9 @@ internal inline fun adjacentChapterLoadBeforeFetching(
     offlineOrRestricted && !isLocal() -> AdjacentChapterLoad.DEFERRED
     else -> null
 }
+
+internal fun ContentChapter.isNumberedNextTo(other: ContentChapter): Boolean =
+    number > 0f && other.number > 0f && volume == other.volume && abs(number - other.number) <= 1f
 
 internal fun resolveReaderChapterCatalog(
     manga: ContentDetails,

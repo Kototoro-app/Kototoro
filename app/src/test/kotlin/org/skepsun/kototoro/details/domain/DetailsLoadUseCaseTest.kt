@@ -153,14 +153,26 @@ class DetailsLoadUseCaseTest {
     }
 
     @Test
-    fun `a download that hides a listed chapter is not part of the first details`() = runTest {
-        // The source gave the chapter another ID since: matched by number, the download takes its place in the list.
-        val seed = content(id = 11L, title = "Seed")
-        online(seed, downloads(seed, seed.chapters.orEmpty().single().copy(id = 111L, url = "file:///11/111.cbz")))
+    fun `a replaced chapter does not hold back the other downloads`() = runTest {
+        // The source gave chapter 2 another ID since it was downloaded. That download takes the place of the listed one.
+        val seed = content(id = 11L, title = "Seed").let {
+            val chapter = it.chapters.orEmpty().single()
+            it.copy(chapters = listOf(chapter, chapter.copy(id = 112L, number = 2f, title = "Two", url = "/chapter/112")))
+        }
+        val (one, two) = seed.chapters.orEmpty()
+        val saved = listOf(one.copy(url = "file:///11/1.cbz"), two.copy(id = 111L, url = "file:///11/2.cbz"))
+        online(seed, LocalContent(seed.copy(chapters = saved), File("downloads")))
 
         val first = useCase(ContentIntent.of(seed), force = false, preferDownloads = true).first()
 
-        assertEquals(seed.chapters, first.toContent().chapters)
+        assertEquals(
+            listOf(one.id to "file:///11/1.cbz", 111L to "file:///11/2.cbz"),
+            first.toContent().chapters?.map { it.id to it.url },
+        )
+        // A reading position in the listed chapter must still be found, or the reader would start over.
+        assertEquals(111L, first.chapterInPlaceOf(112L)?.id)
+        assertEquals(one.id, first.chapterInPlaceOf(one.id)?.id)
+        assertEquals(null, first.chapterInPlaceOf(999L))
     }
 
     @Test

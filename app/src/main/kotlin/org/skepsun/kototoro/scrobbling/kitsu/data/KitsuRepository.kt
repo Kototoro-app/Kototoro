@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.kitsu.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -104,6 +105,7 @@ class KitsuRepository(
         }
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         val body = FormBody.Builder()
         if (code != null) {
             body.add("grant_type", "password")
@@ -117,8 +119,10 @@ class KitsuRepository(
             .post(body.build())
             .url("$BASE_WEB_URL/api/oauth/token")
         val response = okHttp.newCall(request.build()).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.getString("refresh_token")
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.getString("refresh_token"),
+            isRefresh = code == null,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -982,11 +986,20 @@ class KitsuRepository(
         saveRate(response, mangaId, typeKey)
     }
 
-    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) =
-        progressGateway.reportChapterProgress(entry, chapter, video = isAnimeContent(entry.mangaId))
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.KITSU) { report ->
+        val entry = report.entry
+        progressGateway.reportChapterProgress(report, typeFor(entry.mediaType, entry.mangaId) == "anime")
+    }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
-        val typeKey = if (isAnimeContent(mangaId)) "anime" else "manga"
+    private suspend fun typeFor(mediaType: String?, workId: Long) = when (mediaType?.lowercase()) {
+        "anime" -> "anime"
+        "manga" -> "manga"
+        else -> if (isAnimeContent(workId)) "anime" else "manga"
+    }
+
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
+        val binding = db.getScrobblingDao().findByLocalManga(ScrobblerService.KITSU.id, mangaId)
+        val typeKey = typeFor(binding?.mediaType, mangaId)
         val payload = JSONObject()
         payload.putJO("data") {
             put("type", "libraryEntries")
@@ -1002,8 +1015,11 @@ class KitsuRepository(
         saveRate(response, mangaId, typeKey)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
-        val typeKey = if (isAnimeContent(mangaId)) "anime" else "manga"
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
+        val binding = db.getScrobblingDao().findByLocalManga(ScrobblerService.KITSU.id, mangaId)
+        val typeKey = typeFor(binding?.mediaType, mangaId)
         val payload = JSONObject()
         payload.putJO("data") {
             put("type", "libraryEntries")

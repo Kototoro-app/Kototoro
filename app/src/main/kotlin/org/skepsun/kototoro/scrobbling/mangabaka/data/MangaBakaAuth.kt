@@ -61,14 +61,13 @@ class MangaBakaAuth(
     }
 
     internal suspend fun refresh(failedToken: String): String = refreshMutex.withLock {
-        storage.accessToken?.takeIf { it != failedToken }?.let { return@withLock it }
+        val generation = storage.generation
+        if (storage.accessToken != failedToken) throw MangaBakaHttpException(401)
         val refreshToken = storage.refreshToken ?: throw MangaBakaHttpException(401)
         val tokens = exchangeToken(FormBody.Builder().add("grant_type", "refresh_token")
             .add("client_id", clientId).add("refresh_token", refreshToken)
             .add("redirect_uri", MANGABAKA_REDIRECT_URI).build())
-        if (storage.accessToken != failedToken) throw MangaBakaHttpException(401)
-        storage.accessToken = tokens.accessToken
-        storage.refreshToken = tokens.refreshToken ?: refreshToken
+        storage.replaceTokens(generation, tokens.accessToken, tokens.refreshToken ?: refreshToken, isRefresh = true)
         tokens.accessToken
     }
 

@@ -63,17 +63,6 @@ internal fun Content.hasLegacyExtensionChapterIds(): Boolean {
     }
 }
 
-/**
- * True when every chapter of [content] can still be found by its ID after the downloads were merged in. Downloads are
- * also matched by number and title, and such a match takes the place of a listed chapter under another ID.
- */
-private fun ContentDetails.keepsChaptersOf(content: Content): Boolean {
-    val listed = content.chapters
-    if (listed.isNullOrEmpty()) return false
-    val mergedIds = allChapters.mapTo(HashSet(), ContentChapter::id)
-    return listed.all { it.id in mergedIds }
-}
-
 private const val DETAILS_TRACE_TAG = "DetailsTrace"
 
 /** How long an online chapter waits for its download to be found. Usually that takes a fraction of a second. */
@@ -195,8 +184,9 @@ class DetailsLoadUseCase @Inject constructor(
                     isLoaded = false,
                 )
                 // The reading position is looked up in these chapters: without its chapter the reader would start over.
-                val withDownloads = savedContent?.let(details::withLocalContent)?.takeIf { it.keepsChaptersOf(manga) }
-                emit(withDownloads ?: details)
+                // So downloads are left out as long as there is no list in which they can stand in for its chapters.
+                val downloads = savedContent?.takeUnless { manga.chapters.isNullOrEmpty() }
+                emit(downloads?.let(details::withLocalContent) ?: details)
             }
             if (manga.isLocal) {
                 loadLocal(manga, override, force, request)
