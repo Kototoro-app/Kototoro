@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.space.ui
 
+import android.view.InputDevice
+import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
@@ -69,10 +71,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -174,6 +179,21 @@ fun BoxScope.SpaceSidekick(
     val isCentered = position == SpaceSwitcherPosition.CENTER_LEFT ||
         position == SpaceSwitcherPosition.CENTER_RIGHT
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
+    val inputMode = LocalInputModeManager.current.inputMode
+    // Choose the input window at the moment the panel opens. A handheld with a
+    // physical controller is not necessarily in TV presentation; it still needs
+    // an isolated focus tree so Back cannot pop the page behind the panel.
+    // Keep that choice stable until dismissal (a touch must not replace the window).
+    val modalInput = remember(state.switcherVisible, isTvPresentation) {
+        isTvPresentation || inputMode == InputMode.Keyboard ||
+            (state.switcherVisible && InputDevice.getDeviceIds().any { id ->
+                InputDevice.getDevice(id)?.let { device ->
+                    !device.isVirtual &&
+                        (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                            device.supportsSource(InputDevice.SOURCE_DPAD))
+                } == true
+            })
+    }
 
     val drawer: @Composable BoxScope.() -> Unit = {
         AnimatedVisibility(
@@ -212,13 +232,14 @@ fun BoxScope.SpaceSidekick(
                     onDismiss = { onAction(SpaceAction.DismissSwitcher) },
                     isLeft = isLeft,
                     width = spacePanelWidth(maxWidth),
+                    remoteFocus = modalInput,
                 )
             }
         }
     }
 
     Box(modifier = modifier.zIndex(20f)) {
-        if (isTvPresentation) {
+        if (modalInput) {
             if (state.switcherVisible) {
                 Dialog(
                     onDismissRequest = { onAction(SpaceAction.DismissSwitcher) },
@@ -227,7 +248,26 @@ fun BoxScope.SpaceSidekick(
                         decorFitsSystemWindows = false,
                     ),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), content = drawer)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onPreviewKeyEvent { event ->
+                                val key = event.nativeKeyEvent
+                                // Android handles system Back in the Dialog window. Some
+                                // controllers send BUTTON_B or Escape instead of BACK.
+                                // Consume the full key press; dismiss once on uncancelled up.
+                                when (key.keyCode) {
+                                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
+                                        if (key.action == KeyEvent.ACTION_UP && !key.isCanceled) {
+                                            onAction(SpaceAction.DismissSwitcher)
+                                        }
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            },
+                        content = drawer,
+                    )
                 }
             }
         } else {
@@ -235,8 +275,8 @@ fun BoxScope.SpaceSidekick(
         }
 
         AnimatedVisibility(
-            // Keep the TV opener attached so the modal window can restore its focus on close.
-            visible = visible && (!state.switcherVisible || isTvPresentation),
+            // Keep the controller opener attached so the modal window can restore its focus on close.
+            visible = visible && (!state.switcherVisible || modalInput),
             modifier = Modifier
                 .align(
                     when {
@@ -258,7 +298,7 @@ fun BoxScope.SpaceSidekick(
         }
     }
 
-    BackHandler(enabled = state.switcherVisible) {
+    BackHandler(enabled = state.switcherVisible && !modalInput) {
         onAction(SpaceAction.DismissSwitcher)
     }
 }
@@ -361,16 +401,16 @@ private fun SpaceSidekickPanel(
     onDismiss: () -> Unit,
     isLeft: Boolean,
     width: Dp,
+    remoteFocus: Boolean,
 ) {
     var horizontalDragOffset by remember(isLeft) { mutableFloatStateOf(0f) }
-    val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val defaultFocusRequester = remember { FocusRequester() }
     val defaultFocusIndex = remember(state.spaces, state.activeSpaceId) {
         state.spaces.indexOfFirst { it.id == state.activeSpaceId }.takeIf { it >= 0 } ?: 0
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(isTvPresentation, state.switcherVisible, defaultFocusIndex, state.switchInProgress) {
-        if (isTvPresentation && state.switcherVisible && !state.switchInProgress && state.spaces.isNotEmpty()) {
+    LaunchedEffect(remoteFocus, state.switcherVisible, defaultFocusIndex, state.switchInProgress) {
+        if (remoteFocus && state.switcherVisible && !state.switchInProgress && state.spaces.isNotEmpty()) {
             listState.scrollToItem(defaultFocusIndex)
             withFrameNanos { }
             defaultFocusRequester.requestFocus()
@@ -470,7 +510,7 @@ private fun SpaceSidekickPanel(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (isTvPresentation) Modifier.focusGroup() else Modifier)
+                    .then(if (remoteFocus) Modifier.focusGroup() else Modifier)
                     .selectableGroup(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
             ) {
