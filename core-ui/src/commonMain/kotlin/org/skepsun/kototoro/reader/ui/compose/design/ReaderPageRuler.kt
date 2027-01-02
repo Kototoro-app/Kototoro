@@ -131,7 +131,7 @@ internal fun readerRulerLayout(
 @Composable
 internal fun ReaderRulerSurface(backdrop: Backdrop?, modifier: Modifier, content: @Composable () -> Unit) {
     if (LocalReaderChromeSurfaces.current != null || backdrop == null) {
-        ReaderTopControlSurface(Capsule(), modifier = modifier, content = content)
+        ReaderTopControlSurface(ReaderRailShape, modifier = modifier, content = content)
     } else {
         SharedLiquidGlassSurface(
             backdrop = backdrop,

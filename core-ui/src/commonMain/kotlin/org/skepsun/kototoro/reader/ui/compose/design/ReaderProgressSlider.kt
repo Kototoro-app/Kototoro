@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -346,13 +347,13 @@ internal fun ReaderLiquidProgressSlider(
                 Modifier
                     .then(fullLength)
                     .then(trackThickness)
-                    .clip(Capsule())
+                    .clip(ReaderRailShape)
                     .background(trackColor),
             )
             Box(
                 Modifier
                     .then(trackThickness)
-                    .clip(Capsule())
+                    .clip(ReaderRailShape)
                     .background(activeColor)
                     .layout { measurable, boxConstraints ->
                         val placeable = measurable.measure(boxConstraints)
@@ -436,7 +437,9 @@ internal fun ReaderLiquidProgressSlider(
                     }
                 },
             )
-            Box(
+            // The resting pill is fully transparent, but its glass would still be drawn for every frame of a scroll.
+            val isPillShown by remember(damped) { derivedStateOf { damped.pressProgress > 0f } }
+            if (isPillShown) Box(
                 modifier = thumbOffsetModifier
                     .drawBackdrop(
                         backdrop = combinedBackdrop,

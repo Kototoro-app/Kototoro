@@ -77,6 +77,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -88,6 +89,10 @@ import org.skepsun.kototoro.core.ui.compose.LocalLiquidGlassBackdrop
 import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 private val ReaderPillCapsuleShape = Capsule()
+
+/** Plain round ends clip without a mask; a long continuous capsule needs a new one for every frame. */
+internal val ReaderRailShape = Capsule(RoundedCornerStyle.Circular)
+
 private val ReaderChapterTitleChipShape = RoundedRectangle(24.dp)
 private val ReaderFloatingLabelShape = RoundedRectangle(22.dp)
 
