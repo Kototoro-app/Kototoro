@@ -80,4 +80,12 @@ class UiPresentationModeResolverTest {
         assertTrue(config.isManualTv)
         assertTrue(config.canRestoreStandard)
     }
+    @Test
+    fun `verified dual screen handheld auto tv never overrides explicit presentation`() {
+        val handheld = UiDeviceCharacteristics(isDualScreenHandheld = true)
+        assertEquals(UiPresentationMode.TV, resolvePresentationMode(UiPresentationMode.AUTO, handheld))
+        assertEquals(UiPresentationMode.STANDARD, resolvePresentationMode(UiPresentationMode.STANDARD, handheld))
+        assertEquals(UiPresentationMode.TV, resolvePresentationMode(UiPresentationMode.TV, handheld))
+        assertFalse(handheld.isTvDevice)
+    }
 }

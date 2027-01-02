@@ -86,6 +86,7 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
+import org.skepsun.kototoro.core.ui.adaptive.observeUiPresentationConfig
 import org.skepsun.kototoro.core.ui.util.SystemUiController
 import org.skepsun.kototoro.core.ui.util.MenuInvalidator
 import org.skepsun.kototoro.core.util.IdlingDetector
@@ -319,6 +320,9 @@ class ReaderActivity :
         super.onCreate(savedInstanceState)
         appDiagnostics.record(DiagnosticEvent.COMIC_READER_OPEN)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
+        observeUiPresentationConfig(this, settings)
+            .onEach { tvPresentationEnabled = it.isTv }
+            .launchIn(lifecycleScope)
         remindToTakeReadingBreaks(settings)
         if (checkAndRedirectMedia(intent)) {
             return

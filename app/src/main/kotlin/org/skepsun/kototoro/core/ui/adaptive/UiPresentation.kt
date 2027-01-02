@@ -4,18 +4,24 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.core.prefs.observeAsFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Platform facts used by the pure presentation-mode decision. */
 data class UiDeviceCharacteristics(
     val isTelevision: Boolean = false,
     val hasLeanbackFeature: Boolean = false,
     val uiModeType: Int = Configuration.UI_MODE_TYPE_UNDEFINED,
+    val isDualScreenHandheld: Boolean = false,
 ) {
     val isTvDevice: Boolean
         get() = isTelevision ||
@@ -23,13 +29,18 @@ data class UiDeviceCharacteristics(
             uiModeType == Configuration.UI_MODE_TYPE_TELEVISION
 
     companion object {
-        fun from(context: Context): UiDeviceCharacteristics {
+        fun from(
+            context: Context,
+            dualScreen: DualScreenSnapshot = DualScreenCoordinator.snapshot(context),
+        ): UiDeviceCharacteristics {
             val configuration = context.resources.configuration
             val uiModeType = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
             return UiDeviceCharacteristics(
                 isTelevision = uiModeType == Configuration.UI_MODE_TYPE_TELEVISION,
                 hasLeanbackFeature = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
                 uiModeType = uiModeType,
+                isDualScreenHandheld = dualScreen.isDualScreenHandheld &&
+                    (dualScreen.currentDisplayId == null || dualScreen.role == DualScreenRole.HANDHELD_SCREEN),
             )
         }
     }
@@ -44,7 +55,7 @@ object UiPresentationModeResolver {
     ): UiPresentationMode = when (requestedMode) {
         UiPresentationMode.TV -> UiPresentationMode.TV
         UiPresentationMode.STANDARD -> UiPresentationMode.STANDARD
-        UiPresentationMode.AUTO -> if (device.isTvDevice) {
+        UiPresentationMode.AUTO -> if (device.isTvDevice || device.isDualScreenHandheld) {
             UiPresentationMode.TV
         } else {
             UiPresentationMode.STANDARD
@@ -73,11 +84,12 @@ fun rememberUiPresentationConfig(settings: AppSettings): UiPresentationConfig {
     val requestedMode by settings.observeAsState(AppSettings.KEY_UI_PRESENTATION_MODE) {
         uiPresentationMode
     }
-    val device = remember(
-        context,
-        configuration.uiMode,
-    ) {
-        UiDeviceCharacteristics.from(context)
+    val topologyFlow = remember(context, configuration) { DualScreenCoordinator.observe(context) }
+    val topology by topologyFlow.collectAsState(
+        initial = remember(context, configuration) { DualScreenCoordinator.snapshot(context) },
+    )
+    val device = remember(context, configuration.uiMode, topology) {
+        UiDeviceCharacteristics.from(context, topology)
     }
     return remember(requestedMode, device) {
         UiPresentationModeResolver.resolveConfig(requestedMode, device)
@@ -91,3 +103,12 @@ fun resolveUiPresentationConfig(
     requestedMode = settings.uiPresentationMode,
     device = UiDeviceCharacteristics.from(context),
 )
+
+/** Legacy key/gesture hosts can use the same live policy as composed chrome. */
+fun observeUiPresentationConfig(context: Context, settings: AppSettings): Flow<UiPresentationConfig> =
+    combine(
+        DualScreenCoordinator.observe(context),
+        settings.observeAsFlow(AppSettings.KEY_UI_PRESENTATION_MODE) { uiPresentationMode },
+    ) { displays, requestedMode ->
+        UiPresentationModeResolver.resolveConfig(requestedMode, UiDeviceCharacteristics.from(context, displays))
+    }.distinctUntilChanged()
