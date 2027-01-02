@@ -5340,4 +5340,15 @@
     <string name="bubble_lookup_latin">Latin</string>
     <string name="details_alternate_titles">Alternate titles</string>
     <string name="details_copy_alternate_title">Copy %1$s</string>
+    <string name="diag_title">Diagnostic session</string>
+    <string name="diag_short">Record and export a short app event report</string>
+    <string name="diag_summary">Records reader open/close events and content-network outcomes, not URLs, account details, or reading content. The last 256 events stay in memory for this session. Recording stops after 10 minutes. Nothing is sent automatically; closing the app process discards the report.</string>
+    <string name="diag_start">Start recording</string>
+    <string name="diag_reproduce">Recording. Leave this screen, reproduce the issue, then return here to stop and preview.</string>
+    <string name="diag_stop">Stop and preview</string>
+    <string name="diag_preview">Report preview</string>
+    <string name="diag_save">Save .txt file</string>
+    <string name="diag_discard">Discard report</string>
+    <string name="diag_saved">Report saved</string>
+    <string name="diag_failed">Could not save report</string>
 </resources>
