@@ -28,7 +28,7 @@ class PreparedSrRuntime @Inject constructor(
     }
 
     private val coordinator by lazy {
-        PreparedSrArchiveCoordinator(context.contentResolver, store)
+        PreparedSrArchiveCoordinator(context.contentResolver, store, "${context.packageName}.files")
     }
 
     private fun quotaBytes() = settings.readerPreparedSuperResolutionQuotaMb * 1024L * 1024L
