@@ -70,6 +70,7 @@ fun SyncSettingsRoute(
             isGoogleDriveSyncing = googleDriveState.isSyncing,
             googleDriveSyncStage = googleDriveState.syncStage,
             isGoogleDriveSettingsSyncEnabled = googleDriveState.isSettingsSyncEnabled,
+            isSyncEnabledBySignIn = true,
         ),
         snackbarHostState = snackbarHostState,
         onGoogleDriveSignInClick = { googleDriveSyncViewModel.requestSignIn() },

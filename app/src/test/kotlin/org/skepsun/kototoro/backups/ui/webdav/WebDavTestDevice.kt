@@ -42,6 +42,8 @@ internal class WebDavTestDevice(
     var retention: Int = 1,
     var isAutoRestoreEnabled: Boolean = true,
     var isUploadEnabled: Boolean = true,
+    /** Whether the interval of the periodical backup has passed when the test starts and after every [nextDay]. */
+    var isUploadDue: Boolean = true,
     keepsLocalCopy: Boolean = false,
     sendsToTelegram: Boolean = false,
 ) {
@@ -70,7 +72,7 @@ internal class WebDavTestDevice(
     /** Runs while a backup is being merged. */
     var onRestore: suspend () -> Unit = {}
 
-    var lastUploadTime = System.currentTimeMillis() - 30 * DAY
+    var lastUploadTime = previousUploadTime()
     var lastCheckTime = 0L
     private var lastLocalCopy: Date? = null
 
@@ -177,12 +179,14 @@ internal class WebDavTestDevice(
         }
     }
 
-    /** The next calendar day, with the periodical backup due again. */
+    /** The next calendar day, with the periodical backup due again unless [isUploadDue] says otherwise. */
     fun nextDay() {
         lastCheckTime = 0L
         state.lastSyncUploadTime = 0L
-        lastUploadTime = System.currentTimeMillis() - 30 * DAY
+        lastUploadTime = previousUploadTime()
     }
+
+    private fun previousUploadTime() = System.currentTimeMillis() - if (isUploadDue) 30 * DAY else 0L
 
     companion object {
         const val DAY = 24L * 60 * 60 * 1000

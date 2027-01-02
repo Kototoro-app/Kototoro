@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.settings.DataCleanupContent
 import org.skepsun.kototoro.core.ui.settings.DataCleanupRow
 import org.skepsun.kototoro.core.ui.settings.DataCleanupSection
@@ -183,7 +184,9 @@ fun DataCleanupSettingsScreen(
             }
         },
     )
-    val chaptersClearAuto = settings.prefs.getBoolean(AppSettings.KEY_CHAPTERS_CLEAR_AUTO, false)
+    val chaptersClearAuto = settings.observeAsState(AppSettings.KEY_CHAPTERS_CLEAR_AUTO) {
+        isAutoLocalChaptersCleanupEnabled
+    }.value
     val chapters = DataCleanupSection(
         key = "chapters",
         title = stringResource(R.string.chapters),
