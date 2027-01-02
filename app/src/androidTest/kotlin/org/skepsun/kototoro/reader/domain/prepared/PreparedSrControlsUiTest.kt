@@ -91,7 +91,7 @@ class PreparedSrControlsUiTest {
                 waitFor { persistent.get() == setOf(downloaded.id) }
                 assertEquals(1, temp.get())
             }
-        } finally { bridge.set(null, old); manager.release(); files.deleteRecursively() }
+        } finally { bridge.set(null, old); runBlocking { manager.release() }; files.deleteRecursively() }
     }
 
     private fun find(text: String): AccessibilityNodeInfo? {
