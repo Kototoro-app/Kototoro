@@ -61,7 +61,6 @@
     "操作失败，请稍后重试": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Operation failed. Try again later."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "操作失敗，請稍後重試"}}}},
     "名字与术语": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Names and terms"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "名字與術語"}}}},
     "接口与模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "API and model"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "介面與模型"}}}},
-    "下载与管理离线模型": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Download and manage offline models"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "下載與管理離線模型"}}}},
     "%@（未下载）": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%@ (not downloaded)"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "%@（未下載）"}}}},
     "系统识别": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "System recognition"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "系統識別"}}}},
     "文字识别": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Text recognition"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "文字識別"}}}},
@@ -95,22 +94,6 @@
     "建议保留原译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Keep the current translation."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "建議保留原譯。"}}}},
     "证据不足，无法确定译名。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not enough evidence to decide on a name."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "證據不足，無法確定譯名。"}}}},
     "检查这处译名": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Check this name"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "檢查這處譯名"}}}},
-    "下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download a language model to translate on this device, with glossaries. PLaMo 3 Translate comes in two sizes."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下載語言模型後在本機翻譯，並使用作品詞庫。可選兩種大小的 PLaMo 3 Translate。"
-          }
-        }
-      }
-    },
     "选择模型": {
       "localizations": {
         "en": {
@@ -123,22 +106,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇模型"
-          }
-        }
-      }
-    },
-    "Built with PLaMo。整页一起翻译。个人与非商业用途免费。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built with PLaMo. Translates the lines of a page together. Free for personal and non-commercial use."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built with PLaMo。整頁一起翻譯。個人與非商業用途免費。"
           }
         }
       }
@@ -591,38 +558,6 @@
         }
       }
     },
-    "使用离线模型翻译": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate with the offline model"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用離線模型翻譯"
-          }
-        }
-      }
-    },
-    "漫画和小说的文字只在本机翻译，不会发送到网络。开启后不再使用系统翻译或 AI 接口；作品词库同样生效。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manga and novel text is translated on this device only and is never sent over the network. When on, the system translator and the AI interface are not used. Glossaries work here too."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "漫畫和小說的文字只在本機翻譯，不會傳送到網路。開啟後不再使用系統翻譯或 AI 介面；作品詞庫同樣生效。"
-          }
-        }
-      }
-    },
     "模型": {
       "localizations": {
         "en": {
@@ -752,6 +687,13 @@
       }
     },
     "已关联 %@。当前账号仅允许读取，未写入网站。" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. This account is read-only; nothing was written to the site."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。目前帳號僅允許讀取，未寫入網站。"}}}},
+    "同意并使用": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Agree and use it"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "同意並使用"}}}},
+    "接口还没有填好，暂时使用系统翻译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The API is not set up yet, so the system translates for now."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "介面還沒有填好，暫時使用系統翻譯。"}}}},
+    "模型还没有下载好，暂时使用系统翻译。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The model is not downloaded yet, so the system translates for now."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "模型還沒有下載好，暫時使用系統翻譯。"}}}},
+    "Built with PLaMo。文字只在本机翻译，不会发送到网络。整页一起翻译，并使用作品词库。个人与非商业用途免费。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Built with PLaMo. Text is translated on this device only and is never sent over the network. Whole pages are translated together, with glossaries. Free for personal and non-commercial use."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "Built with PLaMo。文字只在本機翻譯，不會傳送到網路。整頁一起翻譯，並使用作品詞庫。個人與非商業用途免費。"}}}},
+    "支持 OpenAI 兼容的 chat/completions 接口，要翻译的文字会发送到这里。API Key 只保存在本机钥匙串里。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Works with OpenAI-compatible chat/completions interfaces; the text to translate is sent there. The API key is kept only in this device’s keychain."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "支援 OpenAI 相容的 chat/completions 介面，要翻譯的文字會傳送到這裡。API Key 只儲存在本機鑰匙圈裡。"}}}},
+    "小说与漫画共用。系统翻译下载语言包后可离线使用；AI 接口要用自己的 API Key；离线模型下载后在本机翻译，并使用作品词库。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Shared by novels and manga. The system translator works offline once its language packs are downloaded; an AI interface needs your own API key; an offline model is downloaded, then translates on this device with glossaries."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "小說與漫畫共用。系統翻譯下載語言包後可離線使用；AI 介面要用自己的 API Key；離線模型下載後在本機翻譯，並使用作品詞庫。"}}}},
+    "小说译文按章节缓存在本机。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Novel translations are cached per chapter on this device."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "小說譯文按章節快取在本機。"}}}},
     "卷数" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Volume"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "卷數"}}}},
     "已关联 %@，可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Progress can be edited manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@，可手動編輯進度"}}}},
     "已关联 %@。连接账号后可手动编辑进度" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Linked to %@. Connect your account to edit progress manually."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "已關聯 %@。連線帳號後可手動編輯進度"}}}},
@@ -8860,34 +8802,18 @@
         }
       }
     },
-    "使用 iOS 系统翻译。首次翻译某种语言时会提示下载语言包，之后可离线翻译；译文按章节缓存在本机。原文语言默认按每章正文自动识别，识别不准时可手动指定。": {
+    "系统翻译首次翻译某种语言时会提示下载语言包，之后可离线使用；译文按章节缓存在本机。原文语言默认按每章正文自动识别，识别不准时可手动指定。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses iOS system translation. The first translation into a language asks to download its language pack; after that it works offline. Translations are cached per chapter on this device. The original language is recognized from each chapter unless you choose one."
+            "value": "The system translator asks to download a language pack the first time it translates a language; after that it works offline. Translations are cached per chapter on this device. The original language is recognized from each chapter unless you choose one."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 iOS 系統翻譯。首次翻譯某種語言時會提示下載語言包，之後可離線翻譯；譯文按章節快取在本機。原文語言預設按每章正文自動識別，識別不準時可手動指定。"
-          }
-        }
-      }
-    },
-    "使用 iOS 系统翻译，语言包下载后可离线使用。小说译文按章节缓存在本机。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses iOS system translation; language packs work offline once downloaded. Novel translations are cached per chapter on this device."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 iOS 系統翻譯，語言包下載後可離線使用。小說譯文按章節快取在本機。"
+            "value": "系統翻譯首次翻譯某種語言時會提示下載語言包，之後可離線使用；譯文按章節快取在本機。原文語言預設按每章正文自動識別，識別不準時可手動指定。"
           }
         }
       }
@@ -15554,22 +15480,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "小說"
-          }
-        }
-      }
-    },
-    "小说与漫画共用目标语言。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Novels and manga share the target language."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "小說與漫畫共用目標語言。"
           }
         }
       }
@@ -40563,38 +40473,6 @@
         }
       }
     },
-    "使用 AI 接口翻译": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate with an AI interface"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 AI 介面翻譯"
-          }
-        }
-      }
-    },
-    "开启后，漫画页面识别出的文字和小说章节正文会发送到下方配置的接口翻译，不再使用系统翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When on, text recognized on manga pages and novel chapter text is sent to the interface set up below instead of being translated by the system."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "開啟後，漫畫頁面識別出的文字和小說章節正文會傳送到下方配置的介面翻譯，不再使用系統翻譯。"
-          }
-        }
-      }
-    },
     "提供商": {
       "localizations": {
         "en": {
@@ -40687,22 +40565,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name: value，每行一個"
-          }
-        }
-      }
-    },
-    "支持 OpenAI 兼容的 chat/completions 接口。API Key 只保存在本机钥匙串里。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Works with OpenAI-compatible chat/completions interfaces. The API key is kept only in this device's Keychain."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "支援 OpenAI 相容的 chat/completions 介面。API Key 只儲存在本機鑰匙串裡。"
           }
         }
       }
@@ -41055,22 +40917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未開啟"
-          }
-        }
-      }
-    },
-    "用自己的 API Key 通过 OpenAI 兼容接口翻译漫画与小说，并可自定义提示词风格；默认使用系统翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate manga and novels through an OpenAI-compatible interface with your own API key, with customizable prompt styles. The system translator is used by default."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用自己的 API Key 透過 OpenAI 相容介面翻譯漫畫與小說，並可自定義提示詞風格；預設使用系統翻譯。"
           }
         }
       }

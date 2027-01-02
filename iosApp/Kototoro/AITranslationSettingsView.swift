@@ -3,15 +3,11 @@ import SwiftUI
 /// Settings → Translation → AI interface: the provider, key and model of the chat API that translates manga pages and
 /// novels instead of the system translator.
 struct AITranslationSettingsView: View {
-    @AppStorage(AITranslationSettings.enabledKey) private var enabled = false
-    @AppStorage(AITranslationSettings.consentKey) private var consented = false
-    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @AppStorage(AITranslationSettings.providerKey) private var provider = AITranslationSettings.defaultProvider
     @AppStorage(AITranslationSettings.customEndpointKey) private var endpoint = ""
     @AppStorage(AITranslationSettings.retryKey) private var retryEnabled = false
     @AppStorage(AITranslationSettings.headersKey) private var headers = ""
     @AppStorage(AITranslationSettings.styleKey) private var styleID = AITranslationStyle.standardID
-    @State private var confirming = false
     @State private var test: TestState = .idle
     @State private var models: [String] = []
     @State private var fetchingModels = false
@@ -25,16 +21,6 @@ struct AITranslationSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("使用 AI 接口翻译", isOn: Binding(
-                    get: { enabled && consented && !offlineEnabled },
-                    set: { on in
-                        if on && !consented { confirming = true } else { ModelTranslation.engine = on ? .api : .system }
-                    }))
-                    .accessibilityIdentifier("settings.translation.ai.enabled")
-            } footer: {
-                Text("开启后，漫画页面识别出的文字和小说章节正文会发送到下方配置的接口翻译，不再使用系统翻译。")
-            }
             Section {
                 Picker("提供商", selection: $provider) {
                     ForEach(AITranslationProvider.all) { Text($0.name).tag($0.id) }
@@ -61,7 +47,7 @@ struct AITranslationSettingsView: View {
             } header: {
                 Text("接口")
             } footer: {
-                Text("支持 OpenAI 兼容的 chat/completions 接口。API Key 只保存在本机钥匙串里。")
+                Text("支持 OpenAI 兼容的 chat/completions 接口，要翻译的文字会发送到这里。API Key 只保存在本机钥匙串里。")
             }
             Section {
                 Toggle("自动重试翻译", isOn: $retryEnabled)
@@ -97,12 +83,6 @@ struct AITranslationSettingsView: View {
         }
         .navigationTitle("AI 接口")
         .navigationBarTitleDisplayMode(.inline)
-        .alert("发送文字到第三方接口？", isPresented: $confirming) {
-            Button("取消", role: .cancel) {}
-            Button("同意并开启") { consented = true; ModelTranslation.engine = .api }
-        } message: {
-            Text("翻译时，页面上识别出的文字或章节正文，以及作品词库中的相关词条，会发送到你所配置的接口，由其服务商按其条款处理。")
-        }
     }
 
     private func runTest() {

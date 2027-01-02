@@ -935,13 +935,11 @@ struct PageTranslationSettingsView: View {
     }
 }
 
-/// Settings → Translation: the shared target language, each kind's original language, then the cache. The page
-/// recognition sliders sit one level down, where only someone fixing a page goes.
+/// Settings → Translation: the shared engine and target language, each kind's original language, then the cache. The
+/// page recognition sliders sit one level down, where only someone fixing a page goes.
 struct TranslationSettingsView: View {
     @AppStorage(NovelTranslationSettings.bilingualKey) private var bilingual = false
     @AppStorage(NovelTranslationSettings.sourceKey) private var novelSource = ""
-    @AppStorage(AITranslationSettings.enabledKey) private var aiEnabled = false
-    @AppStorage(OfflineTranslationSettings.enabledKey) private var offlineEnabled = false
     @ObservedObject private var comicText = DownloadedModelStore.comicText
     @ObservedObject private var hayaiText = DownloadedModelStore.hayaiText
     private let options = PageTranslationOptionControls()
@@ -950,9 +948,10 @@ struct TranslationSettingsView: View {
     var body: some View {
         Form {
             Section {
+                TranslationEngineControls()
                 TranslationTargetPicker().accessibilityIdentifier("settings.translation.target")
             } footer: {
-                Text("小说与漫画共用目标语言。")
+                Text("小说与漫画共用。系统翻译下载语言包后可离线使用；AI 接口要用自己的 API Key；离线模型下载后在本机翻译，并使用作品词库。")
             }
             Section("小说") {
                 TranslationLanguagePicker(title: "原文语言", selection: $novelSource,
@@ -963,22 +962,6 @@ struct TranslationSettingsView: View {
                     Text("双语对照").tag(true)
                 }
                 .accessibilityIdentifier("novel.settings.translationMode")
-            }
-            Section {
-                NavigationLink { AITranslationSettingsView() } label: {
-                    LabeledContent("AI 接口") { Text(ModelTranslation.engine == .api ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
-                }
-                .accessibilityIdentifier("settings.translation.ai")
-            } footer: {
-                Text("用自己的 API Key 通过 OpenAI 兼容接口翻译漫画与小说，并可自定义提示词风格；默认使用系统翻译。")
-            }
-            Section {
-                NavigationLink { OfflineTranslationSettingsView() } label: {
-                    LabeledContent("离线模型") { Text(ModelTranslation.engine == .offline ? LocalizedStringKey("已开启") : LocalizedStringKey("未开启")) }
-                }
-                .accessibilityIdentifier("settings.translation.offline")
-            } footer: {
-                Text("下载语言模型后在本机翻译，并使用作品词库。可选两种大小的 PLaMo 3 Translate。")
             }
             Section {
                 NavigationLink { ComicTextSettingsView() } label: {
@@ -1013,7 +996,7 @@ struct TranslationSettingsView: View {
                 }
                 .disabled(cleared)
             } footer: {
-                Text("使用 iOS 系统翻译，语言包下载后可离线使用。小说译文按章节缓存在本机。")
+                Text("小说译文按章节缓存在本机。")
             }
         }
         .navigationTitle("翻译")
