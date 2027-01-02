@@ -157,7 +157,7 @@ class TrackingSnapshotTest {
             storage,
         )
         localRepository = LocalMangaRepository(
-            storage, db, index, MutableSharedFlow(), isolatedSettings, ContentLock(), Provider { repositoryFactory },
+            storage, db, index, MutableSharedFlow(), isolatedSettings, ContentLock(), Provider { repositoryFactory }, Provider { error("No prepared store in fixture") },
         )
         val snapshot = FeedSnapshotStore(db, sourceGroupManager).observe().first()
         val card = FeedCardMapper(context).map(snapshot.rows, FeedCardMapper.Request("Broken")).single()

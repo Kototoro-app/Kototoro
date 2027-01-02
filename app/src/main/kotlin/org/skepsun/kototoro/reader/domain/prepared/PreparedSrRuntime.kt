@@ -36,7 +36,7 @@ class PreparedSrRuntime @Inject constructor(
     internal data class State(val status: Status, val eligible: Boolean, val retained: Boolean)
     internal data class Space(val quotaMb: Int, val occupied: Long, val reserved: Long, val available: Long)
     private val budget = PreparedSrQuota(File(context.noBackupFilesDir, "prepared-sr-quota-mb"))
-    private val root = File(context.noBackupFilesDir, "prepared_sr/v1")
+    private val root = File(context.noBackupFilesDir, STORE_PATH)
     private val store by lazy {
         PreparedSrStore(root, ::quotaBytes, FREE_SPACE_FLOOR)
     }
@@ -134,10 +134,18 @@ class PreparedSrRuntime @Inject constructor(
         Unit
     }
 
+    internal fun originalDeletionStore(): PreparedSrStore? =
+        if (!EditionProfile.isPure && root.isDirectory && store.hasPublishedArchives()) store else null
+
     internal fun openReadSession(): PreparedSrArchiveCoordinator.ReadSession? =
         if (readable) coordinator.openReadSession() else null
 
     companion object {
+        private const val STORE_PATH = "prepared_sr/v1"
+
+        internal fun hasOriginalDeletionStore(context: Context): Boolean =
+            !EditionProfile.isPure && File(context.noBackupFilesDir, STORE_PATH).isDirectory
+
         private const val FREE_SPACE_FLOOR = 64L * 1024L * 1024L
     }
 }

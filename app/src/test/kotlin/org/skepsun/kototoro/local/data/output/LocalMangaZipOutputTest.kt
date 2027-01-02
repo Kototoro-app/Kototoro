@@ -41,13 +41,16 @@ class LocalMangaZipOutputTest {
 			output.finish()
 		}
 
+		val skipped = mutableListOf<String>()
 		LocalContentZipOutput.filterChapters(
 			file = checkNotNull(UniFile.fromFile(archive)),
 			manga = manga,
 			idsToRemove = setOf(chapters.first().id),
 			cacheDir = root,
+			onSkippedEntry = { skipped += it },
 		)
 
+		assertEquals(listOf(firstPage), skipped)
 		val updated = ZipFile(archive).use { zip ->
 			assertFalse(zip.entries().asSequence().any { it.name == firstPage })
 			assertTrue(zip.entries().asSequence().any { it.name == secondPage })

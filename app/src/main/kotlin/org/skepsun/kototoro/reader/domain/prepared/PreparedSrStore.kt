@@ -185,12 +185,29 @@ internal class PreparedSrStore(
         return null
     }
 
+    /** Capture the actual owner and generation recorded at preparation, not a reconstructed local ID. */
+    internal fun hasPublishedArchives(): Boolean = synchronized(lock) { archiveOwners.isNotEmpty() }
+
+    internal fun deletionTickets(descriptorHash: String): List<DeletionTicket> = synchronized(lock) {
+        archiveOwners[descriptorHash].orEmpty().mapNotNull { owner ->
+            active[owner]?.let { DeletionTicket(owner, it.generation, it.entryNames) }
+        }
+    }
+
+    internal class DeletionTicket(val owner: String, val generation: String, val entries: Set<String>)
+
+    internal fun removeDeleted(ticket: DeletionTicket): Boolean =
+        remove(ticket.owner, ticket.generation)
+
     /** Deletes only the app-owned derived generation. Originals are never passed to this class. */
-    fun remove(owner: String): Boolean {
+    fun remove(owner: String): Boolean = remove(owner, null)
+
+    private fun remove(owner: String, expectedGeneration: String?): Boolean {
         require(HASH.matches(owner))
         val previous = synchronized(lock) {
             check(stages[owner] == null) { "Chapter preparation still running" }
             val manifest = active[owner] ?: return false
+            if (expectedGeneration != null && manifest.generation != expectedGeneration) return false
             Files.delete(pointer(owner).toPath())
             active.remove(owner)
             removeArchiveIndexLocked(manifest)
