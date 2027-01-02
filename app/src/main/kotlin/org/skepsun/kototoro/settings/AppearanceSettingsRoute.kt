@@ -40,7 +40,6 @@ import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
 import org.skepsun.kototoro.core.prefs.HomeHeroMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
-import org.skepsun.kototoro.core.prefs.NavIndicatorStyle
 import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.CardProgressStyle
 import org.skepsun.kototoro.core.prefs.FavoritesTabsPosition
@@ -86,6 +85,7 @@ import org.skepsun.kototoro.settings.compose.PanoramaLayoutMode
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.resolvePanoramaEffectPreset
 import org.skepsun.kototoro.settings.protect.ProtectSetupActivity
+import org.skepsun.kototoro.settings.support.NavigationBarLook
 
 @Composable
 fun AppearanceSettingsRoute(
@@ -390,7 +390,6 @@ fun AppearanceSettingsRoute(
         detailsTabs = coordinator.buildDetailsTabOptions(),
         searchSuggestionTypes = coordinator.buildSearchSuggestionTypeOptions(),
         listToDetailsTransitionOptions = listToDetailsTransitionOptions,
-        navIndicatorStyleOptions = coordinator.buildNavIndicatorStyleOptions(),
         startupPageOptions = coordinator.buildStartupPageOptions(mainNavItems),
         languagePresets = languagePresetOptions,
         contentTypes = coordinator.buildContentTypeOptions(),
@@ -398,15 +397,19 @@ fun AppearanceSettingsRoute(
         screenshotsPolicies = coordinator.buildScreenshotsPolicyOptions(),
     )
 
+    val navigationBarLook = NavigationBarLook(
+        isFloating = isNavFloating,
+        isFullWidth = isNavFullWidth,
+        indicatorStyle = navIndicatorStyle,
+        isLabelsVisible = isNavLabelsVisible,
+        isLabelsAlwaysVisible = isNavLabelsAlwaysVisible,
+    )
     val uiState = AppearanceSettingsUiState(
         navSummary = coordinator.buildNavSummary(mainNavItems),
         navigationGroupSummary = buildString {
-            append(context.getString(R.string.appearance_navigation_group_summary))
+            append(context.getString(navigationBarLook.style.titleRes))
             append(" · ")
-            append(navHeight)
-            append(" dp bar / ")
-            append(navFloatingHeight)
-            append(" dp floating")
+            append(context.getString(navigationBarLook.text.titleRes))
         },
         interfaceStyle = interfaceStyle,
         colorScheme = colorScheme,
@@ -467,12 +470,8 @@ fun AppearanceSettingsRoute(
         isMainFabEnabled = isMainFabEnabled,
         isNavBarPinned = isNavBarPinned,
         startupPage = startupPage,
-        isNavLabelsVisible = isNavLabelsVisible,
-        isNavLabelsAlwaysVisible = isNavLabelsAlwaysVisible,
-        isNavFloating = isNavFloating,
+        navigationBarLook = navigationBarLook,
         isNavLayeredSurface = isNavLayeredSurface,
-        navIndicatorStyle = navIndicatorStyle,
-        isNavFullWidth = isNavFullWidth,
         isNavCapsuleEnabled = isNavCapsuleEnabled,
         isSampleBlueNavAccentEnabled = isSampleBlueNavAccentEnabled,
         navHeight = navHeight,
@@ -573,15 +572,8 @@ fun AppearanceSettingsRoute(
         onMainFabChange = { settings.isMainFabEnabled = it },
         onNavPinnedChange = { settings.isNavBarPinned = it },
         onStartupPageChange = { settings.startupPage = it },
-        onNavLabelsVisibleChange = {
-            settings.isNavLabelsVisible = it
-            if (!it) settings.isNavLabelsAlwaysVisible = false
-        },
-        onNavLabelsAlwaysVisibleChange = { settings.isNavLabelsAlwaysVisible = it },
-        onNavFloatingChange = { settings.isNavFloating = it },
+        onNavigationBarLookChange = { it.saveTo(settings) },
         onNavLayeredSurfaceChange = { settings.isNavLayeredSurface = it },
-        onNavIndicatorStyleChange = { settings.navIndicatorStyle = it },
-        onNavFullWidthChange = { settings.isNavFullWidth = it },
         onNavCapsuleChange = { settings.isNavCapsuleEnabled = it },
         onNavHeightChange = { settings.navHeight = it },
         onNavFloatingHeightChange = { settings.navFloatingHeight = it },
@@ -891,12 +883,6 @@ private class AppearanceSettingsCoordinator(
     fun buildStartupPageOptions(items: List<NavItem>): List<SettingsChoiceOption<String>> = buildList {
         add(SettingsChoiceOption(AppSettings.STARTUP_PAGE_RESTORE, context.getString(R.string.startup_page_restore)))
         items.forEach { add(SettingsChoiceOption(it.name, context.getString(it.title))) }
-    }
-
-    fun buildNavIndicatorStyleOptions(): List<SettingsChoiceOption<NavIndicatorStyle>> {
-        return NavIndicatorStyle.entries.map { style ->
-            SettingsChoiceOption(value = style, label = context.getString(style.titleResId))
-        }
     }
 
     fun buildHomeHeroModeOptions(): List<SettingsChoiceOption<HomeHeroMode>> {

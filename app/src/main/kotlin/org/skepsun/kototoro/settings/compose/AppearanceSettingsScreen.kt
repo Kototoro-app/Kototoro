@@ -5,9 +5,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.kyant.backdrop.isRenderEffectSupported
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,7 +41,6 @@ import org.skepsun.kototoro.core.prefs.HomeHeroMode
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
-import org.skepsun.kototoro.core.prefs.NavIndicatorStyle
 import org.skepsun.kototoro.core.ui.theme.tokens
 import org.skepsun.kototoro.core.prefs.CardProgressStyle
 import org.skepsun.kototoro.core.prefs.FavoritesTabsPosition
@@ -61,6 +63,7 @@ import org.skepsun.kototoro.settings.compose.glass.GlassBlurQualityRow
 import org.skepsun.kototoro.settings.compose.glass.GlassEdgeBlurSlider
 import org.skepsun.kototoro.settings.compose.glass.GlassImmersiveSlider
 import org.skepsun.kototoro.settings.compose.glass.GlassMasterSwitch
+import org.skepsun.kototoro.settings.support.NavigationBarLook
 
 data class AppearanceSettingsUiState(
     val navSummary: String,
@@ -122,12 +125,8 @@ data class AppearanceSettingsUiState(
     val navigationGroupSummary: String,
     val isNavBarPinned: Boolean,
     val startupPage: String,
-    val isNavLabelsVisible: Boolean,
-    val isNavLabelsAlwaysVisible: Boolean,
-    val isNavFloating: Boolean,
+    val navigationBarLook: NavigationBarLook,
     val isNavLayeredSurface: Boolean,
-    val navIndicatorStyle: NavIndicatorStyle,
-    val isNavFullWidth: Boolean,
     val isNavCapsuleEnabled: Boolean,
     val isSampleBlueNavAccentEnabled: Boolean,
     val navHeight: Int,
@@ -173,7 +172,6 @@ data class AppearanceSettingsOptions(
     val detailsTabs: List<SettingsChoiceOption<Int>>,
     val searchSuggestionTypes: List<SettingsChoiceOption<SearchSuggestionType>>,
     val listToDetailsTransitionOptions: List<SettingsChoiceOption<ListToDetailsTransition>>,
-    val navIndicatorStyleOptions: List<SettingsChoiceOption<NavIndicatorStyle>>,
     val startupPageOptions: List<SettingsChoiceOption<String>>,
     val languagePresets: List<SettingsChoiceOption<String>>,
     val contentTypes: List<SettingsChoiceOption<String>>,
@@ -256,11 +254,8 @@ fun AppearanceSettingsScreen(
     onMainFabChange: (Boolean) -> Unit,
     onNavPinnedChange: (Boolean) -> Unit,
     onStartupPageChange: (String) -> Unit,
-    onNavLabelsVisibleChange: (Boolean) -> Unit,
-    onNavLabelsAlwaysVisibleChange: (Boolean) -> Unit,
-    onNavFloatingChange: (Boolean) -> Unit,
+    onNavigationBarLookChange: (NavigationBarLook) -> Unit,
     onNavLayeredSurfaceChange: (Boolean) -> Unit,
-    onNavIndicatorStyleChange: (NavIndicatorStyle) -> Unit,
     onNavHeightChange: (Int) -> Unit,
     onNavFloatingHeightChange: (Int) -> Unit,
     onExitConfirmationChange: (Boolean) -> Unit,
@@ -285,7 +280,6 @@ fun AppearanceSettingsScreen(
     onGlassTuningDeleteCustomPreset: (GlassCustomPreset) -> Unit = {},
     onGlassTuningExportCustomPresets: () -> Unit = {},
     onGlassTuningImportCustomPresets: () -> Unit = {},
-    onNavFullWidthChange: (Boolean) -> Unit,
     onSampleBlueNavAccentChange: (Boolean) -> Unit,
     onNavCapsuleChange: (Boolean) -> Unit,
     onGlassSettingsClick: () -> Unit = {},
@@ -359,12 +353,8 @@ fun AppearanceSettingsScreen(
                 onNavConfigClick = onNavConfigClick,
                 onNavPinnedChange = onNavPinnedChange,
                 onStartupPageChange = onStartupPageChange,
-                onNavLabelsVisibleChange = onNavLabelsVisibleChange,
-                onNavLabelsAlwaysVisibleChange = onNavLabelsAlwaysVisibleChange,
-                onNavFloatingChange = onNavFloatingChange,
+                onNavigationBarLookChange = onNavigationBarLookChange,
                 onNavLayeredSurfaceChange = onNavLayeredSurfaceChange,
-                onNavIndicatorStyleChange = onNavIndicatorStyleChange,
-                onNavFullWidthChange = onNavFullWidthChange,
                 onSampleBlueNavAccentChange = onSampleBlueNavAccentChange,
                 onNavCapsuleChange = onNavCapsuleChange,
                 onNavHeightChange = onNavHeightChange,
@@ -1240,6 +1230,7 @@ private fun AppearanceGlassSettingsScreen(
 
 @Composable
 private fun AppearanceSubpage(
+    advanced: (@Composable () -> Unit)? = null,
     content: SettingsItemGroupScope.() -> Unit,
 ) {
     Surface(
@@ -1260,6 +1251,12 @@ private fun AppearanceSubpage(
         ) {
             item {
                 SettingsPreferenceGroup(title = "", content = content)
+            }
+            if (advanced != null) {
+                item {
+                    Spacer(Modifier.height(12.dp))
+                    advanced()
+                }
             }
         }
     }
@@ -1365,158 +1362,121 @@ private fun AppearanceNavigationSettingsScreen(
     onNavConfigClick: () -> Unit,
     onNavPinnedChange: (Boolean) -> Unit,
     onStartupPageChange: (String) -> Unit,
-    onNavLabelsVisibleChange: (Boolean) -> Unit,
-    onNavLabelsAlwaysVisibleChange: (Boolean) -> Unit,
-    onNavFloatingChange: (Boolean) -> Unit,
+    onNavigationBarLookChange: (NavigationBarLook) -> Unit,
     onNavLayeredSurfaceChange: (Boolean) -> Unit,
-    onNavIndicatorStyleChange: (NavIndicatorStyle) -> Unit,
-    onNavFullWidthChange: (Boolean) -> Unit,
     onSampleBlueNavAccentChange: (Boolean) -> Unit,
     onNavCapsuleChange: (Boolean) -> Unit,
     onNavHeightChange: (Int) -> Unit,
     onNavFloatingHeightChange: (Int) -> Unit,
     onMainFabChange: (Boolean) -> Unit,
-) = AppearanceSubpage {
-    item {
-        SettingsActionPreference(
-            title = stringResource(R.string.main_screen_sections),
-            iconRes = R.drawable.ic_home,
-            summary = state.navSummary,
-            onClick = onNavConfigClick,
-        )
-    }
-    item {
-        SettingsChoicePreference(
-            title = stringResource(R.string.pref_startup_page),
-            iconRes = R.drawable.ic_home,
-            value = state.startupPage,
-            options = options.startupPageOptions,
-            summary = stringResource(R.string.pref_startup_page_summary),
-            onValueChange = onStartupPageChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pin_navigation_ui),
-            iconRes = R.drawable.ic_pin,
-            checked = state.isNavBarPinned,
-            summary = stringResource(R.string.pin_navigation_ui_summary),
-            onCheckedChange = onNavPinnedChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.show_labels_in_navbar),
-            iconRes = R.drawable.ic_list_detailed,
-            checked = state.isNavLabelsVisible,
-            onCheckedChange = onNavLabelsVisibleChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_labels_always_visible),
-            iconRes = R.drawable.ic_list_detailed,
-            checked = state.isNavLabelsAlwaysVisible,
-            summary = stringResource(R.string.pref_nav_labels_always_visible_summary),
-            enabled = state.isNavLabelsVisible && state.navIndicatorStyle == NavIndicatorStyle.LABELS_BELOW,
-            onCheckedChange = onNavLabelsAlwaysVisibleChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_floating),
-            iconRes = R.drawable.ic_move_horizontal,
-            checked = state.isNavFloating,
-            summary = stringResource(R.string.pref_nav_floating_summary),
-            onCheckedChange = onNavFloatingChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_layered_surface),
-            iconRes = R.drawable.ic_view_column,
-            checked = state.isNavLayeredSurface,
-            summary = stringResource(R.string.pref_nav_layered_surface_summary),
-            onCheckedChange = onNavLayeredSurfaceChange,
-        )
-    }
-    item {
-        SettingsChoicePreference(
-            title = stringResource(R.string.pref_nav_indicator_style),
-            iconRes = R.drawable.ic_aspect_ratio,
-            value = state.navIndicatorStyle,
-            options = options.navIndicatorStyleOptions,
-            summary = stringResource(R.string.pref_nav_indicator_style_summary),
-            enabled = state.isNavFloating,
-            onValueChange = onNavIndicatorStyleChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_full_width),
-            iconRes = R.drawable.ic_drawer_menu,
-            checked = state.isNavFullWidth,
-            summary = stringResource(R.string.pref_nav_full_width_summary),
-            styleHint = stringResource(
-                R.string.appearance_recommended_for_style,
-                stringResource(InterfaceStyle.IOS.titleResId),
-            ),
-            enabled = state.isNavFloating,
-            onCheckedChange = onNavFullWidthChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_capsule),
-            iconRes = R.drawable.ic_toggle,
-            checked = state.isNavCapsuleEnabled,
-            summary = stringResource(R.string.pref_nav_capsule_summary),
-            enabled = state.isNavFloating,
-            onCheckedChange = onNavCapsuleChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.pref_nav_accent_sample_blue),
-            iconRes = R.drawable.ic_auto_fix,
-            checked = state.isSampleBlueNavAccentEnabled,
-            summary = stringResource(R.string.pref_nav_accent_sample_blue_summary),
-            onCheckedChange = onSampleBlueNavAccentChange,
-        )
-    }
-    item {
-        SettingsSliderPreference(
-            title = stringResource(R.string.pref_nav_height),
-            iconRes = R.drawable.ic_size_large,
-            value = state.navHeight,
-            valueRange = 48..88,
-            step = 4,
-            summary = stringResource(R.string.pref_nav_height_summary),
-            valueText = { "$it" + "dp" },
-            enabled = !state.isNavFloating,
-            onValueChange = onNavHeightChange,
-        )
-    }
-    item {
-        SettingsSliderPreference(
-            title = stringResource(R.string.pref_nav_floating_height),
-            iconRes = R.drawable.ic_split_horizontal,
-            value = state.navFloatingHeight,
-            valueRange = 48..84,
-            step = 4,
-            summary = stringResource(R.string.pref_nav_floating_height_summary),
-            valueText = { "$it" + "dp" },
-            enabled = state.isNavFloating,
-            onValueChange = onNavFloatingHeightChange,
-        )
-    }
-    item {
-        SettingsSwitchPreference(
-            title = stringResource(R.string.main_screen_fab),
-            iconRes = R.drawable.ic_shortcut,
-            checked = state.isMainFabEnabled,
-            summary = stringResource(R.string.main_screen_fab_summary),
-            onCheckedChange = onMainFabChange,
-        )
+) {
+    val look = state.navigationBarLook
+    // Kept for those who have it on; the iOS color scheme gives nearly the same blue.
+    val hasSampleBlue = remember { state.isSampleBlueNavAccentEnabled }
+    val styleOptions = look.styles.map { SettingsChoiceOption(it, stringResource(it.titleRes)) }
+    val textOptions = look.texts.map { SettingsChoiceOption(it, stringResource(it.titleRes)) }
+    AppearanceSubpage(
+        advanced = {
+            SettingsCollapsiblePreferenceGroup(title = stringResource(R.string.advanced)) {
+                item("nav_height") {
+                    // Each bar keeps a height of its own.
+                    SettingsSliderPreference(
+                        title = stringResource(R.string.pref_nav_height),
+                        iconRes = R.drawable.ic_size_large,
+                        value = if (look.isFloating) state.navFloatingHeight else state.navHeight,
+                        valueRange = if (look.isFloating) 48..84 else 48..88,
+                        step = 4,
+                        valueText = { "$it" + "dp" },
+                        onValueChange = if (look.isFloating) onNavFloatingHeightChange else onNavHeightChange,
+                    )
+                }
+                if (look.isFloating) {
+                    item("nav_capsule") {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.pref_nav_capsule),
+                            iconRes = R.drawable.ic_toggle,
+                            checked = state.isNavCapsuleEnabled,
+                            summary = stringResource(R.string.pref_nav_capsule_summary),
+                            onCheckedChange = onNavCapsuleChange,
+                        )
+                    }
+                }
+                item("nav_layered_surface") {
+                    SettingsSwitchPreference(
+                        title = stringResource(R.string.pref_nav_layered_surface),
+                        iconRes = R.drawable.ic_view_column,
+                        checked = state.isNavLayeredSurface,
+                        summary = stringResource(R.string.pref_nav_layered_surface_summary),
+                        onCheckedChange = onNavLayeredSurfaceChange,
+                    )
+                }
+                if (hasSampleBlue) {
+                    item {
+                        SettingsSwitchPreference(
+                            title = stringResource(R.string.pref_nav_accent_sample_blue),
+                            iconRes = R.drawable.ic_auto_fix,
+                            checked = state.isSampleBlueNavAccentEnabled,
+                            summary = stringResource(R.string.pref_nav_accent_sample_blue_summary),
+                            onCheckedChange = onSampleBlueNavAccentChange,
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        item {
+            SettingsActionPreference(
+                title = stringResource(R.string.main_screen_sections),
+                iconRes = R.drawable.ic_home,
+                summary = state.navSummary,
+                onClick = onNavConfigClick,
+            )
+        }
+        item {
+            SettingsChoicePreference(
+                title = stringResource(R.string.pref_startup_page),
+                iconRes = R.drawable.ic_home,
+                value = state.startupPage,
+                options = options.startupPageOptions,
+                summary = stringResource(R.string.pref_startup_page_summary),
+                onValueChange = onStartupPageChange,
+            )
+        }
+        item {
+            SettingsChoicePreference(
+                title = stringResource(R.string.nav_bar_style),
+                iconRes = R.drawable.ic_drawer_menu,
+                value = look.style,
+                options = styleOptions,
+                onValueChange = { onNavigationBarLookChange(look.withStyle(it)) },
+            )
+        }
+        item {
+            SettingsChoicePreference(
+                title = stringResource(R.string.nav_bar_text),
+                iconRes = R.drawable.ic_list_detailed,
+                value = look.text,
+                options = textOptions,
+                onValueChange = { onNavigationBarLookChange(look.withText(it)) },
+            )
+        }
+        item {
+            SettingsSwitchPreference(
+                title = stringResource(R.string.pin_navigation_ui),
+                iconRes = R.drawable.ic_pin,
+                checked = state.isNavBarPinned,
+                summary = stringResource(R.string.pin_navigation_ui_summary),
+                onCheckedChange = onNavPinnedChange,
+            )
+        }
+        item {
+            SettingsSwitchPreference(
+                title = stringResource(R.string.main_screen_fab),
+                iconRes = R.drawable.ic_shortcut,
+                checked = state.isMainFabEnabled,
+                summary = stringResource(R.string.main_screen_fab_summary),
+                onCheckedChange = onMainFabChange,
+            )
+        }
     }
 }

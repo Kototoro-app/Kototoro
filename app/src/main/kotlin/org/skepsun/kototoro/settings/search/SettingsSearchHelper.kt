@@ -156,16 +156,19 @@ class SettingsSearchHelper @Inject constructor(
             "nav_main" to R.string.main_screen_sections,
             "main_fab" to R.string.main_screen_fab,
             "nav_pinned" to R.string.pin_navigation_ui,
-            "nav_labels" to R.string.show_labels_in_navbar,
-            "nav_labels_always_visible" to R.string.pref_nav_labels_always_visible,
-            "nav_floating" to R.string.pref_nav_floating,
-            "nav_layered_surface" to R.string.pref_nav_layered_surface,
-            "nav_indicator_style" to R.string.pref_nav_indicator_style,
-            "nav_full_width" to R.string.pref_nav_full_width,
-            "nav_capsule" to R.string.pref_nav_capsule,
-            "nav_accent_sample_blue" to R.string.pref_nav_accent_sample_blue,
+            "nav_bar_style" to R.string.nav_bar_style,
+            "nav_labels" to R.string.nav_bar_text,
             "nav_height" to R.string.pref_nav_height,
-            "nav_floating_height" to R.string.pref_nav_floating_height,
+            "nav_capsule" to R.string.pref_nav_capsule,
+            "nav_layered_surface" to R.string.pref_nav_layered_surface,
+        )
+        // What the rows that became one choice used to be called.
+        val navigationAliases = mapOf(
+            "nav_bar_style" to listOf(
+                R.string.pref_nav_floating, R.string.pref_nav_full_width, R.string.pref_nav_indicator_style,
+            ),
+            "nav_labels" to listOf(R.string.show_labels_in_navbar, R.string.pref_nav_labels_always_visible),
+            "nav_height" to listOf(R.string.pref_nav_floating_height),
         )
         navigationKeys.forEach { (key, titleRes) ->
             result.add(
@@ -174,6 +177,7 @@ class SettingsSearchHelper @Inject constructor(
                     title = context.getString(titleRes),
                     breadcrumbs = navigationBreadcrumbs,
                     destination = SettingsDestination.AppearanceNavigationSettings,
+                    aliases = navigationAliases[key].orEmpty().map(context::getString),
                 ),
             )
         }
