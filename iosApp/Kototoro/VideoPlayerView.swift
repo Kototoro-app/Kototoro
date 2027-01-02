@@ -1127,6 +1127,9 @@ struct VideoPlayerView: View {
             if let text = model.subtitleText {
                 SubtitleOverlay(text: text, bottomInset: VideoPlayerLayout.subtitleBottomInset(
                     bottomBarHeight: bottomBarHeight, controlsVisible: controlsVisible))
+                    // Both subtitles and the scrub preview are above the timeline. Keep the selected frame legible
+                    // during a drag, then restore subtitles immediately without changing the selected track.
+                    .opacity(isScrubbing ? 0 : 1)
             }
             // Progress probe for UI tests; VoiceOver reads the same value from the video surface instead.
             VideoPlaybackProgressText(clock: model.clock)
@@ -1448,7 +1451,8 @@ struct VideoPlayerView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            VideoProgressRow(clock: model.clock, focus: $focusedControl) { editing in
+            VideoProgressRow(clock: model.clock, asset: model.player?.currentItem?.asset,
+                             interactive: canUseTimeline, focus: $focusedControl) { editing in
                 isScrubbing = editing
                 if editing { hideTask?.cancel() } else { scheduleHide() }
             } onCommit: { model.seek(to: $0) }
@@ -1715,10 +1719,18 @@ struct VideoPlayerView: View {
             })
     }
 
-    private var canUseSurfaceGestures: Bool {
-        !screenLocked && !voiceOver && model.player != nil && model.error == nil &&
+    private var playerInteractionAvailable: Bool {
+        !screenLocked && model.player != nil && model.error == nil &&
         scenePhase == .active && !showingTracks && !showingEpisodes && streamPicker == nil &&
         subtitleSearch == nil && subtitleTiming == nil && !noting && downloadError == nil && noteMessage == nil
+    }
+
+    private var canUseSurfaceGestures: Bool {
+        playerInteractionAvailable && !voiceOver && !isScrubbing
+    }
+
+    private var canUseTimeline: Bool {
+        playerInteractionAvailable && !model.temporarilyFast
     }
 
     private func handleDoubleTap(_ fraction: CGFloat) {
@@ -2014,30 +2026,106 @@ private struct VideoPlaybackProgressText: View {
 /// rebuild the top bar, center controls, or bottom tool rows.
 private struct VideoProgressRow: View {
     let clock: VideoPlaybackClock
-    @State private var preview: Double?
+    let asset: AVAsset?
+    let interactive: Bool
+    @State private var preview: VideoTimelinePoint?
+    @State private var thumbnails = VideoScrubPreviewSession()
     let focus: AccessibilityFocusState<PlayerControlFocus?>.Binding
     let onEditingChanged: (Bool) -> Void
     let onCommit: (Double) -> Void
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
+    private var enabled: Bool { interactive && clock.duration > 0 }
+
     var body: some View {
-        let current = preview ?? clock.position
+        let current = preview?.seconds ?? clock.position
         HStack(spacing: 10) {
             Text(VideoPlayerView.time(current)).font(.caption.monospacedDigit()).fixedSize()
-            VideoTimelineSlider(position: current, duration: clock.duration, onPreview: { value in
-                // Redraw just the small progress row; rebuilding the whole glass control layer mid-touch
-                // can replace a UIKit tracking view before it receives the release.
-                let wasEditing = preview != nil
-                preview = value
-                if wasEditing != (value != nil) { onEditingChanged(value != nil) }
-            }, onCommit: onCommit)
+            VideoTimelineSlider(position: current, duration: clock.duration, enabled: enabled, onPreview: { value in
+                // The native slider is never replaced mid-touch. Only this small progress row observes previews.
+                if let value {
+                    guard enabled else { return }
+                    let starting = preview == nil
+                    preview = value
+                    thumbnails.preview(asset: asset, position: value.seconds, duration: clock.duration)
+                    if starting { onEditingChanged(true) }
+                } else {
+                    finishPreview()
+                }
+            }, onCommit: { value in
+                guard enabled else { return }
+                onCommit(value)
+            })
                 .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .topLeading) {
+                    // The overlay never enlarges the hit area or consumes the active touch. Centre it on the
+                    // native thumb, clamping at the track's edges in both portrait and landscape.
+                    GeometryReader { geometry in
+                        if let preview, enabled, geometry.size.width > 0 {
+                            let width = min(thumbnails.frame == nil ? 100.0 : 160.0, geometry.size.width)
+                            let center = min(geometry.size.width - width / 2,
+                                             max(width / 2, geometry.size.width * preview.anchor))
+                            VideoScrubPreviewCard(frame: thumbnails.frame, time: preview.seconds,
+                                                  loading: thumbnails.loading, width: width)
+                                .frame(width: width, height: 122, alignment: .bottom)
+                                .offset(x: center - width / 2, y: -128)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
                 // Seconds for VoiceOver only: UI tests adjust the slider through its default percentage value.
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
                 .accessibilityIdentifier("player.scrubber")
                 .accessibilityFocused(focus, equals: .scrubber)
             Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize()
         }
+        .onChange(of: enabled) { _, available in if !available { finishPreview() } }
+        .onDisappear { thumbnails.reset() }
+    }
+
+    private func finishPreview() {
+        let wasEditing = preview != nil
+        preview = nil
+        thumbnails.end()
+        if wasEditing { onEditingChanged(false) }
+    }
+}
+
+/// One compact card, expanding only when an actual, current frame is available. No fake video image, no
+/// dependency on stream support; the time-only capsule is also the fallback for slow or inaccessible media.
+private struct VideoScrubPreviewCard: View {
+    let frame: VideoScrubPreviewSession.Frame?
+    let time: Double
+    let loading: Bool
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let frame {
+                Image(decorative: frame.image, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: width, height: width * 9 / 16)
+                    .background(.black)
+            }
+            HStack(spacing: 6) {
+                if loading && frame == nil {
+                    ProgressView().tint(.white).controlSize(.mini)
+                }
+                Text(VideoPlayerView.time(time))
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .foregroundStyle(.white)
+        .frame(width: width)
+        .background(.black.opacity(0.78))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+        .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
     }
 }
 

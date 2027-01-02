@@ -24,6 +24,7 @@
   * fixture_reader_text.cbz — speech bubbles with printed text, for page OCR + translation (needs Pillow).
   * fixture_pdf.pdf — a two-page PDF, imported as a comic (needs Pillow).
   * fixture_show/ — a folder with two episodes of the fixture video, imported as one video work.
+  * fixture_scrub_preview.mp4 — 24s of silent synthetic red/blue frames, for player preview QA.
 
 Usage: stage-picker-fixtures.py <simulator id> (ffmpeg is required for the local video fixture)
 """
@@ -122,8 +123,19 @@ if not video.exists():
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
         "-movflags", "+faststart", str(video),
     ], check=True)
+scrub_video = video.with_name("fixture_scrub_preview.mp4")
+if not scrub_video.exists():
+    subprocess.run([
+        shutil.which("ffmpeg") or "ffmpeg", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=red:s=480x270:r=4:d=12",
+        "-f", "lavfi", "-i", "color=c=blue:s=480x270:r=4:d=12",
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(scrub_video),
+    ], check=True)
 for storage in storages:
     shutil.copyfile(video, os.path.join(storage, video.name))
+    shutil.copyfile(scrub_video, os.path.join(storage, scrub_video.name))
+
     show = os.path.join(storage, "fixture_show")
     os.makedirs(show, exist_ok=True)
     for episode in ("第1集.mp4", "第2集.mp4"):
