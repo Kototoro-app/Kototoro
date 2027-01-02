@@ -151,6 +151,34 @@ fun Modifier.tvFocusable(
 }
 
 /**
+ * Foundation clickable handles Enter and D-pad centre, but not the gamepad A button.
+ * Mirror a normal click (press then release on the same focus target), leaving all
+ * other keys and non-TV presentations to their regular handlers.
+ */
+@Composable
+fun Modifier.tvGamepadConfirm(enabled: Boolean, onClick: () -> Unit): Modifier {
+    if (!LocalUiPresentationConfig.current.isTv || !enabled) return this
+    var pressed by remember { mutableStateOf(false) }
+    return onFocusChanged { if (!it.isFocused) pressed = false }
+        .onPreviewKeyEvent { event ->
+            if (event.key != Key.ButtonA) return@onPreviewKeyEvent false
+            when (event.type) {
+                KeyEventType.KeyDown -> {
+                    pressed = true
+                    true
+                }
+                KeyEventType.KeyUp -> {
+                    val click = pressed
+                    pressed = false
+                    if (click) onClick()
+                    true
+                }
+                else -> false
+            }
+        }
+}
+
+/**
  * Outline ring for a tab inside a `TabRow`, a `ScrollableTabRow` or a `SecondaryTabRow`.
  *
  * Material3 tabs are `selectable`, so a remote already stops on them, but the only feedback is a
