@@ -448,7 +448,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var videoPlayer: VideoPlayerEngine? = null
     private var isUiVisible: Boolean = false
     private var playerUiState: PlayerUiState = PlayerUiState.Hidden
-    private var tvPresentationEnabled = false
+    private var tvPresentationEnabled by mutableStateOf(false)
     private var autoNextTriggered: Boolean = false
     // Screen lock state
     private var isScreenLocked by mutableStateOf(false)
@@ -1128,6 +1128,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             val presentationConfig = LocalUiPresentationConfig.current
             val keepControlsVisible = keepTvControlsVisibleForDialog
             LaunchedEffect(presentationConfig.isTv, keepControlsVisible) {
+                // Reuse the single topology/settings flow already consumed by the Compose root.
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    applyLiveTvPresentation(presentationConfig.isTv)
+                }
                 if (presentationConfig.isTv) {
                     if (keepControlsVisible) pauseControlsAutoHide() else restartControlsAutoHide()
                 }
@@ -1495,6 +1499,21 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private val tvKeyDispatcher = VideoPlayerTvKeyDispatcher()
+
+    private fun applyLiveTvPresentation(enabled: Boolean) {
+        if (tvPresentationEnabled == enabled) return
+        tvKeyDispatcher.reset()
+        resetTimelinePreview()
+        hideSeekFeedback()
+        stopLongSeek()
+        tvPresentationEnabled = enabled
+        if (enabled && ::videoZoomController.isInitialized) {
+            videoZoomController.reset()
+            collapsePortraitEpisodes()
+        }
+        if (enabled && !isScreenLocked && !inVideoPip) setUiIsVisible(true)
+        else restartControlsAutoHide()
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!tvPresentationEnabled) return super.dispatchKeyEvent(event)
@@ -2152,54 +2171,52 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 }
             })
 
-            val scaleDetector = if (!tvPresentationEnabled) {
-                ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                        if (isScreenLocked) return false
-                        setUiIsVisible(false)
-                        videoZoomController.onScaleBegin(detector.focusX, detector.focusY)
-                        showZoomOverlay(videoZoomController.scale, durationMs = null)
-                        return true
-                    }
+            // Keep one detector installed so changing presentation cannot strand touch zoom off.
+            val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    if (isScreenLocked || tvPresentationEnabled) return false
+                    setUiIsVisible(false)
+                    videoZoomController.onScaleBegin(detector.focusX, detector.focusY)
+                    showZoomOverlay(videoZoomController.scale, durationMs = null)
+                    return true
+                }
 
-                    override fun onScale(detector: ScaleGestureDetector): Boolean {
-                        if (isScreenLocked) return false
-                        val content = activeVideoSurface()
-                        videoZoomController.onScale(
-                            scaleFactor = detector.scaleFactor,
-                            focusX = detector.focusX,
-                            focusY = detector.focusY,
-                            viewportWidth = pv.width,
-                            viewportHeight = pv.height,
-                            contentWidth = content?.width ?: pv.width,
-                            contentHeight = content?.height ?: pv.height,
-                        )
-                        showZoomOverlay(videoZoomController.scale, durationMs = null)
-                        return true
-                    }
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    if (isScreenLocked || tvPresentationEnabled) return false
+                    val content = activeVideoSurface()
+                    videoZoomController.onScale(
+                        scaleFactor = detector.scaleFactor,
+                        focusX = detector.focusX,
+                        focusY = detector.focusY,
+                        viewportWidth = pv.width,
+                        viewportHeight = pv.height,
+                        contentWidth = content?.width ?: pv.width,
+                        contentHeight = content?.height ?: pv.height,
+                    )
+                    showZoomOverlay(videoZoomController.scale, durationMs = null)
+                    return true
+                }
 
-                    override fun onScaleEnd(detector: ScaleGestureDetector) {
-                        val content = activeVideoSurface()
-                        videoZoomController.onScaleEnd(
-                            viewportWidth = pv.width,
-                            viewportHeight = pv.height,
-                            contentWidth = content?.width ?: pv.width,
-                            contentHeight = content?.height ?: pv.height,
-                            onResetEnd = {
-                                showZoomOverlay(1.0f, durationMs = 600L)
-                            },
-                        )
-                        if (videoZoomController.isZoomed) {
-                            showZoomOverlay(videoZoomController.scale, durationMs = 600L)
-                        }
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (tvPresentationEnabled) return
+                    val content = activeVideoSurface()
+                    videoZoomController.onScaleEnd(
+                        viewportWidth = pv.width,
+                        viewportHeight = pv.height,
+                        contentWidth = content?.width ?: pv.width,
+                        contentHeight = content?.height ?: pv.height,
+                        onResetEnd = {
+                            showZoomOverlay(1.0f, durationMs = 600L)
+                        },
+                    )
+                    if (videoZoomController.isZoomed) {
+                        showZoomOverlay(videoZoomController.scale, durationMs = 600L)
                     }
-                })
-            } else {
-                null
-            }
+                }
+            })
 
             pv.setOnTouchListener { v, event ->
-                if (scaleDetector != null && !isScreenLocked) {
+                if (!tvPresentationEnabled && !isScreenLocked) {
                     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
                         val cancelEvent = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                         detector.onTouchEvent(cancelEvent)
@@ -6101,6 +6118,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     override fun onStart() {
         super.onStart()
+        // Composition may have changed while STOPPED; re-resolve just once on visible re-entry.
+        applyLiveTvPresentation(resolveUiPresentationConfig(this, appSettings).isTv)
         torrentStreamService.resume(currentMediaUrl)
         if (hasCurrentMediaLoaded) {
             updateVideoDiscordRpc()
