@@ -39,8 +39,7 @@ fun StorageAndNetworkSettingsScreen(
     proxyMirrorsTitle: String,
     securityTitle: String,
     storageUsage: StorageUsage?,
-    cacheLimitsSummary: String? = null,
-    onCacheLimitsClick: () -> Unit,
+    cacheLimits: SettingsItemGroupScope.() -> Unit,
     onDataRemovalClick: () -> Unit,
     prefetchContent: SettingsItemGroupScope.() -> Unit,
     preloadPages: SettingsItemGroupScope.() -> Unit,
@@ -95,16 +94,7 @@ fun StorageAndNetworkSettingsScreen(
                 }
             }
             item(key = "cache_limits") {
-                SettingsPreferenceGroup(title = cacheLimitsTitle) {
-                    item {
-                        SettingsActionPreference(
-                            title = cacheLimitsTitle,
-                            iconRes = R.drawable.ic_storage,
-                            summary = cacheLimitsSummary ?: LocalContext.current.getString(R.string.cache_limit_applies_on_restart),
-                            onClick = onCacheLimitsClick,
-                        )
-                    }
-                }
+                SettingsPreferenceGroup(title = cacheLimitsTitle) { cacheLimits() }
             }
             item(key = "data_removal") {
                 SettingsPreferenceGroup(title = dataRemovalTitle) {

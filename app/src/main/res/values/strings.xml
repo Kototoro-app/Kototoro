@@ -1109,6 +1109,12 @@
     <string name="other_cache">Other cache</string>
     <string name="storage_usage">Storage usage</string>
     <string name="cache_limits">Cache limits</string>
+    <string name="cache_limits_adjust">Set the limits one by one</string>
+    <string name="cache_limits_small">Small caches</string>
+    <string name="novel_and_speech_cache_limit">Novel and read-aloud cache limit</string>
+    <string name="video_cache_limit">Video cache limit</string>
+    <string name="cache_limit_each">For each of the two caches</string>
+    <string name="cache_limit_pair_differs">Now %1$s and %2$s. A change sets both.</string>
     <string name="cache_limit_applies_on_restart">Takes full effect after app restart</string>
     <string name="cache_limits_total_quota">Total Quota: %s</string>
     <string name="cache_limits_quick_presets">Quick Presets</string>
@@ -1632,7 +1638,7 @@
     <string name="reader_super_resolution_noise_1">Medium (1)</string>
     <string name="reader_super_resolution_noise_2">High (2)</string>
     <string name="reader_super_resolution_noise_3">Ultra (3)</string>
-    <string name="reader_super_resolution_cache_limit">Cache Buffer Limit</string>
+    <string name="reader_super_resolution_cache_limit">Upscaled image cache limit</string>
     <string name="reader_super_resolution_cache_limit_summary">Limits space for upscaled images (Current setting: %1$s)</string>
     <string name="reader_super_resolution_cache_limit_256">256 MB</string>
     <string name="reader_super_resolution_cache_limit_512">512 MB</string>
