@@ -31,6 +31,9 @@ internal class PreparedSrStore(
     private val leases = mutableMapOf<String, Int>()
     private var reserved = 0L
     private var accountedBytes = 0L
+    private var inFlightBytes = 0L
+    // A generation remains charged until deletion completes, even after losing its owner.
+    private val generationCharges = mutableMapOf<String, Long>()
 
     data class ChapterKey(val owner: String, val archiveFingerprint: String, val recipe: String) {
         init {
@@ -43,7 +46,9 @@ internal class PreparedSrStore(
     class NoSpaceException : IOException("Not enough dedicated prepared-image storage")
 
     internal data class Page(val id: String, val format: Format, val length: Long, val hash: String)
-    internal data class Manifest(val key: ChapterKey, val generation: String, val pages: List<Page>)
+    internal data class Manifest(val key: ChapterKey, val generation: String, val pages: List<Page>) {
+        val byId = pages.associateBy { it.id }
+    }
 
     enum class Format(val extension: String) { JPEG("jpg"), WEBP("webp") }
 
@@ -68,10 +73,11 @@ internal class PreparedSrStore(
             }
         }
         accountedBytes = diskBytes()
+        for (manifest in active.values) generationCharges[manifest.generation] = generationBytes(manifest.generation)
     }
 
     fun usage(): Usage = synchronized(lock) {
-        accountedBytes = diskBytes()
+        // In-flight writes are represented by their outstanding reservation until they succeed.
         Usage(accountedBytes, reserved, quotaBytes())
     }
 
@@ -84,7 +90,6 @@ internal class PreparedSrStore(
         require(orderedPageIds.all { HASH.matches(it) } && orderedPageIds.toSet().size == orderedPageIds.size)
         require(reservationBytes > 0)
         check(stages[key.owner] == null) { "Chapter preparation already in progress" }
-        accountedBytes = diskBytes()
         val remaining = remainingQuota()
         if (reservationBytes > remaining || reservationBytes > availableFree() - reserved) throw NoSpaceException()
         val generation = "gen-${UUID.randomUUID()}"
@@ -96,26 +101,35 @@ internal class PreparedSrStore(
     }
 
     /** Only use an exact, independently verified archive/recipe identity; hold the lease while rendering. */
-    fun open(key: ChapterKey): Lease? = synchronized(lock) {
-        val manifest = active[key.owner]?.takeIf { it.key == key } ?: return@synchronized null
-        if (manifest.pages.any { page ->
-                val file = imageFile(manifest.generation, page)
-                !isFile(file) || file.length() != page.length
-            }) return@synchronized null
-        leases[manifest.generation] = (leases[manifest.generation] ?: 0) + 1
-        Lease(manifest)
+    fun open(key: ChapterKey): Lease? {
+        val lease = synchronized(lock) {
+            val manifest = active[key.owner]?.takeIf { it.key == key } ?: return null
+            leases[manifest.generation] = (leases[manifest.generation] ?: 0) + 1
+            Lease(manifest)
+        }
+        // A replacement can happen during this validation, but the lease pins its generation.
+        try {
+            if (lease.hasAllPages()) return lease
+        } catch (_: Exception) {
+            // Storage became unreadable while opening; let the reader fall back to the original.
+        }
+        lease.close()
+        return null
     }
 
     /** Deletes only the app-owned derived generation. Originals are never passed to this class. */
-    fun remove(owner: String): Boolean = synchronized(lock) {
+    fun remove(owner: String): Boolean {
         require(HASH.matches(owner))
-        check(stages[owner] == null) { "Chapter preparation still running" }
-        val previous = active[owner] ?: return@synchronized false
-        Files.delete(pointer(owner).toPath())
-        active.remove(owner)
+        val previous = synchronized(lock) {
+            check(stages[owner] == null) { "Chapter preparation still running" }
+            val manifest = active[owner] ?: return false
+            Files.delete(pointer(owner).toPath())
+            active.remove(owner)
+            accountedBytes -= GENERATION_LENGTH
+            manifest
+        }
         collect(previous.generation)
-        accountedBytes = diskBytes()
-        true
+        return true
     }
 
     inner class Transaction internal constructor(
@@ -124,16 +138,17 @@ internal class PreparedSrStore(
         private val generation: String,
         private var remaining: Long,
     ) : Closeable {
+        private val ioLock = Any()
         private val pages = mutableListOf<Page>()
+        private var charged = 0L
         private var closed = false
 
         /**
          * Caller must validate actual encoded image/geometry and throw if encoding fails.
          * The store enforces byte limits while streaming, and checks full-file hashes on reads.
          */
-        fun writePage(id: String, format: Format, write: (OutputStream) -> Unit) = synchronized(lock) {
+        fun writePage(id: String, format: Format, write: (OutputStream) -> Unit) = synchronized(ioLock) {
             check(!closed && orderedIds.getOrNull(pages.size) == id)
-            if (remainingQuota() < 0) throw NoSpaceException()
             val file = File(directory(generation), "$id.${format.extension}")
             check(file.createNewFile())
             var written = 0L
@@ -144,13 +159,9 @@ internal class PreparedSrStore(
                         override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
                         override fun write(bytes: ByteArray, offset: Int, length: Int) {
                             require(offset >= 0 && length >= 0 && offset <= bytes.size - length)
-                            checkSpace(length.toLong())
-                            output.write(bytes, offset, length)
+                            chargeWrite(length.toLong()) { output.write(bytes, offset, length) }
                             digest.update(bytes, offset, length)
                             written += length
-                            remaining -= length
-                            reserved -= length
-                            accountedBytes += length
                         }
                     })
                     output.fd.sync()
@@ -164,11 +175,10 @@ internal class PreparedSrStore(
             }
         }
 
-        fun commit() = synchronized(lock) {
+        fun commit() = synchronized(ioLock) {
             check(!closed && pages.map { it.id } == orderedIds) { "Chapter preparation is incomplete" }
-            if (remainingQuota() < 0) throw NoSpaceException()
             val manifest = Manifest(key, generation, pages.toList())
-            try {
+            val previous = try {
                 // Count exact metadata bytes (source/recipe identifiers are fixed-size digests).
                 val bytes = java.io.ByteArrayOutputStream().apply {
                     DataOutputStream(this).use { output ->
@@ -191,39 +201,61 @@ internal class PreparedSrStore(
                 writeMetadata(stagedPointer, generation.toByteArray(Charsets.US_ASCII))
                 // Same-volume, atomic replacement: before it only the old generation is visible;
                 // after it only the newly complete generation is visible (including after restart).
-                Files.move(stagedPointer.toPath(), pointer(key.owner).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                synchronized(lock) {
+                    if (remainingQuota() < 0) throw NoSpaceException()
+                    Files.move(stagedPointer.toPath(), pointer(key.owner).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                    val old = active.put(key.owner, manifest)
+                    // Staged pointer moved out of the generation. Any previous pointer was replaced.
+                    generationCharges[generation] = charged - GENERATION_LENGTH
+                    if (old != null) accountedBytes -= GENERATION_LENGTH
+                    finishLocked()
+                    old
+                }
             } catch (failure: Throwable) {
                 abort()
                 throw failure
             }
-            val previous = active.put(key.owner, manifest)
-            finish()
             previous?.let { collect(it.generation) }
-            accountedBytes = diskBytes()
+            Unit
         }
 
-        override fun close() = synchronized(lock) {
+        override fun close() = synchronized(ioLock) {
             if (!closed) abort()
         }
 
         private fun writeMetadata(file: File, bytes: ByteArray) {
-            checkSpace(bytes.size.toLong())
             check(file.createNewFile())
-            FileOutputStream(file).use {
-                it.write(bytes)
-                it.fd.sync()
+            FileOutputStream(file).use { output ->
+                chargeWrite(bytes.size.toLong()) { output.write(bytes) }
+                output.fd.sync()
             }
-            remaining -= bytes.size
-            reserved -= bytes.size
-            accountedBytes += bytes.size
         }
 
-        private fun checkSpace(length: Long) {
-            check(!closed)
-            if (length > remaining || length > availableFree() || remainingQuota() < 0) throw NoSpaceException()
+        private fun chargeWrite(length: Long, write: () -> Unit) {
+            synchronized(lock) {
+                check(!closed)
+                if (length > remaining || length > availableFree() - inFlightBytes || remainingQuota() < 0) {
+                    throw NoSpaceException()
+                }
+                inFlightBytes += length
+            }
+            // Remain reserved until the I/O finishes. No global lock during encoding, IO or fsync.
+            try {
+                write()
+            } catch (failure: Throwable) {
+                synchronized(lock) { inFlightBytes -= length }
+                throw failure
+            }
+            synchronized(lock) {
+                inFlightBytes -= length
+                remaining -= length
+                reserved -= length
+                charged += length
+                accountedBytes += length
+            }
         }
 
-        private fun finish() {
+        private fun finishLocked() {
             closed = true
             stages.remove(key.owner)
             reserved -= remaining
@@ -231,21 +263,37 @@ internal class PreparedSrStore(
         }
 
         private fun abort() {
-            finish()
-            // Deletion may fail; retained bytes remain included in diskBytes until restart reconciliation.
-            deleteGeneration(generation)
-            accountedBytes = diskBytes()
+            if (closed) return
+            // Keep the reservation until cleanup completes, even if a partially written chunk failed.
+            val retained = cleanGeneration(generation) ?: Math.addExact(charged, remaining)
+            synchronized(lock) {
+                accountedBytes = accountedBytes - charged + retained
+                finishLocked()
+            }
         }
     }
 
     inner class Lease internal constructor(private val manifest: Manifest) : Closeable {
+        private val ioLock = Any()
         private var closed = false
 
-        /** A missing, shortened or corrupted image is not a cache hit. */
-        fun page(id: String): File? = synchronized(lock) {
+        internal fun hasAllPages(): Boolean = synchronized(ioLock) {
             check(!closed)
-            val page = manifest.pages.firstOrNull { it.id == id } ?: return@synchronized null
-            val file = imageFile(manifest.generation, page)
+            manifest.pages.all { page ->
+                val file = imageFile(manifest.generation, page)
+                isFile(file) && file.length() == page.length
+            }
+        }
+
+        /** A missing, shortened or corrupted image is not a cache hit. */
+        fun page(id: String): File? = synchronized(ioLock) {
+            check(!closed)
+            val page = manifest.byId[id] ?: return@synchronized null
+            val file = try {
+                imageFile(manifest.generation, page)
+            } catch (_: Exception) {
+                return@synchronized null
+            }
             if (!isFile(file) || file.length() != page.length) return@synchronized null
             val digest = MessageDigest.getInstance("SHA-256")
             try {
@@ -263,11 +311,13 @@ internal class PreparedSrStore(
             file.takeIf { digest.digest().hex() == page.hash }
         }
 
-        override fun close() = synchronized(lock) {
+        override fun close() = synchronized(ioLock) {
             if (closed) return@synchronized
             closed = true
-            val count = checkNotNull(leases[manifest.generation])
-            if (count == 1) leases.remove(manifest.generation) else leases[manifest.generation] = count - 1
+            synchronized(lock) {
+                val count = checkNotNull(leases[manifest.generation])
+                if (count == 1) leases.remove(manifest.generation) else leases[manifest.generation] = count - 1
+            }
             collect(manifest.generation)
         }
     }
@@ -320,10 +370,32 @@ internal class PreparedSrStore(
         return bytes
     }
 
+    // Called only outside global lock. Claim once so racing remove/lease close cannot double-reclaim.
     private fun collect(generation: String) {
-        if (leases.containsKey(generation) || active.values.any { it.generation == generation }) return
+        val charged = synchronized(lock) {
+            if (leases.containsKey(generation) || active.values.any { it.generation == generation }) return
+            generationCharges.remove(generation) ?: return
+        }
+        val retained = cleanGeneration(generation) ?: charged
+        synchronized(lock) { accountedBytes = accountedBytes - charged + retained }
+    }
+
+    private fun cleanGeneration(generation: String): Long? = try {
         deleteGeneration(generation)
-        accountedBytes = diskBytes()
+        generationBytes(generation)
+    } catch (_: Exception) {
+        // A failed reclamation never turns a successful publication into a false failure.
+        // Conservatively retain its charge until the next startup reconciliation.
+        null
+    }
+
+    private fun generationBytes(generation: String): Long {
+        val dir = directory(generation)
+        if (!isDirectory(dir)) return 0L
+        return children(dir).sumOf { file ->
+            check(isFile(file)) { "Unexpected prepared-image directory entry" }
+            file.length()
+        }
     }
 
     private fun deleteGeneration(generation: String) {

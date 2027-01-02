@@ -5,6 +5,9 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -169,6 +172,86 @@ class PreparedSrStoreTest {
             assertTrue(lease.page(b)!!.delete())
         }
         assertNull(store.open(key))
+    }
+
+    @Test fun `blocked encoder does not block reader or unrelated chapter transaction`() {
+        val store = store()
+        store.prepare()
+        val other = key.copy(owner = id('6'))
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            val encoder = pool.submit {
+                store.begin(other, listOf(a), 4096).use { tx ->
+                    tx.writePage(a, PreparedSrStore.Format.JPEG) {
+                        it.write(9)
+                        started.countDown()
+                        check(release.await(10, TimeUnit.SECONDS))
+                        it.write(8)
+                    }
+                    tx.commit()
+                }
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            // Verify real hashing and whole-store accounting run while encoder awaits release.
+            val reader = pool.submit<Int> { store.open(key)!!.use { it.page(a)!!.readBytes().first().toInt() } }
+            assertEquals(7, reader.get(2, TimeUnit.SECONDS))
+            val another = pool.submit { store.prepare(key.copy(owner = id('7')), 4) }
+            another.get(2, TimeUnit.SECONDS)
+            assertNull(store.open(other))
+            assertTrue(store.usage().reservedBytes > 0)
+            release.countDown()
+            encoder.get(5, TimeUnit.SECONDS)
+            assertArrayEquals(byteArrayOf(9, 8), store.open(other)!!.use { it.page(a)!!.readBytes() })
+            assertEquals(0L, store.usage().reservedBytes)
+            assertEquals(root.walkTopDown().filter(File::isFile).sumOf(File::length), store.usage().onDiskBytes)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test fun `cancelled replacement and racing close remove only the released generation`() {
+        val store = store()
+        store.prepare()
+        val leased = store.open(key)!!
+        val oldPage = leased.page(a)!!
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            val encoder = pool.submit {
+                store.begin(key, listOf(a, b), 4096).use { tx ->
+                    assertThrows(CancellationException::class.java) {
+                        tx.writePage(a, PreparedSrStore.Format.JPEG) {
+                            it.write(7)
+                            started.countDown()
+                            check(release.await(10, TimeUnit.SECONDS))
+                            throw CancellationException()
+                        }
+                    }
+                }
+            }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            store.open(key)!!.use { second ->
+                assertEquals(oldPage, second.page(a))
+                pool.submit { leased.close() }.get(2, TimeUnit.SECONDS)
+                assertTrue(oldPage.isFile)
+                release.countDown()
+                encoder.get(5, TimeUnit.SECONDS)
+                assertTrue(store.remove(key.owner))
+                assertNull(store.open(key))
+                assertTrue(oldPage.isFile)
+            }
+            assertFalse(oldPage.exists())
+            assertEquals(0L, store.usage().reservedBytes)
+            assertEquals(0L, store.usage().onDiskBytes)
+        } finally {
+            release.countDown()
+            leased.close()
+            pool.shutdownNow()
+        }
     }
 
     @Test fun `path traversal or symlink cannot delete linked original`() {
