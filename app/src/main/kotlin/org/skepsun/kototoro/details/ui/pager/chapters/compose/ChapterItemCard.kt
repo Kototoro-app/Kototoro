@@ -73,6 +73,7 @@ fun ChapterListCard(
     isTvPresentation: Boolean = LocalUiPresentationConfig.current.isTv,
     thumbnailResolver: ChapterThumbnailResolver? = null,
     statsResolver: LocalChapterStatsResolver? = null,
+    activeBranch: String? = null,
 ) {
     val artwork = remember(item.chapter.sourceData) {
         ChapterArtworkCodec.decode(item.chapter.sourceData)
@@ -89,6 +90,7 @@ fun ChapterListCard(
             context = context,
             includeVideoDuration = true,
             statsResolver = statsResolver,
+            activeBranch = activeBranch,
         ),
         isSelected = isSelected,
         onClick = onClick,
@@ -183,6 +185,7 @@ fun ChapterGridCard(
     isTvPresentation: Boolean = LocalUiPresentationConfig.current.isTv,
     thumbnailResolver: ChapterThumbnailResolver? = null,
     statsResolver: LocalChapterStatsResolver? = null,
+    activeBranch: String? = null,
 ) {
     val artwork = remember(item.chapter.sourceData) {
         ChapterArtworkCodec.decode(item.chapter.sourceData)
@@ -191,6 +194,7 @@ fun ChapterGridCard(
         item = item.cardData(
             context = context,
             statsResolver = statsResolver,
+            activeBranch = activeBranch,
         ),
         isSelected = isSelected,
         onClick = onClick,
@@ -329,6 +333,7 @@ private fun ChapterListItem.cardData(
     context: Context,
     includeVideoDuration: Boolean = false,
     statsResolver: LocalChapterStatsResolver? = null,
+    activeBranch: String? = null,
 ): ChapterCardData {
     val stats = downloadedStats(context, includeVideoDuration, statsResolver)
     val statsText = stats?.let {
@@ -347,7 +352,7 @@ private fun ChapterListItem.cardData(
     }
     return ChapterCardData(
         title = getTitle(context.resources),
-        description = listOfNotNull(description, statsText).joinToString(" • ").ifEmpty { null },
+        description = listOfNotNull(descriptionForFilter(activeBranch)?.takeIf(String::isNotBlank), statsText).joinToString(" • ").ifEmpty { null },
         isCurrent = isCurrent,
         isUnread = !isDimmed,
         isBookmarked = isBookmarked,

@@ -5338,4 +5338,6 @@
     <string name="bubble_lookup_action">Look up</string>
     <string name="bubble_lookup_script">OCR script</string>
     <string name="bubble_lookup_latin">Latin</string>
+    <string name="details_alternate_titles">Alternate titles</string>
+    <string name="details_copy_alternate_title">Copy %1$s</string>
 </resources>

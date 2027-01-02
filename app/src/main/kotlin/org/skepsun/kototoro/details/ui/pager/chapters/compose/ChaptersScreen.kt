@@ -97,6 +97,7 @@ fun ChaptersScreen(
     onSelectionActionClick: (Int) -> Unit,
     onClearSelection: () -> Unit,
     dragModifier: Modifier = Modifier,
+    activeBranch: String? = null,
 ) {
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -226,6 +227,7 @@ fun ChaptersScreen(
                 if (isGrid) {
                     ChapterGridCard(
                         item = item,
+                        activeBranch = activeBranch,
                         isSelected = selectedItemIds.contains(item.chapter.id),
                         onClick = onClick,
                         onLongClick = { onItemLongClick(item) },
@@ -243,6 +245,7 @@ fun ChaptersScreen(
                     val canTranslate = onItemTranslate != null && !isSelectionActive
                     ChapterListCard(
                         item = item,
+                        activeBranch = activeBranch,
                         isSelected = selectedItemIds.contains(item.chapter.id),
                         onClick = onClick,
                         onLongClick = { onItemLongClick(item) },
