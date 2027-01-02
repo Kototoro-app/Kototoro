@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.hilt.work.WorkerAssistedFactory
@@ -547,7 +548,13 @@ class DownloadWorker @AssistedInject constructor(
                 // 刷新缓存
                 localContentRepository.findSavedContent(executionDetails)
                 localStorageChanges.emit(localContent)
-                publishState(currentState.copy(localContent = localContent, eta = -1L, isStuck = false, isCompleted = true))
+                if (task.kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION) {
+                    // Downloading originals is only the first phase. A localContent/completed flag here
+                    // makes notifications terminal before a single page has been upscaled.
+                    publishState(currentState.copy(downloadedChapters = 0, isIndeterminate = true, eta = -1L, isStuck = false))
+                } else {
+                    publishState(currentState.copy(localContent = localContent, eta = -1L, isStuck = false, isCompleted = true))
+                }
             } catch (e: Exception) {
                 Log.e(
                     "DownloadWorker",
@@ -873,10 +880,13 @@ class DownloadWorker @AssistedInject constructor(
         check(chapters.any { isPreparationChapterEligible(it.value) }) {
             "No downloaded chapter to prepare for ${manga.title}"
         }
+        val srOutputs = PreparedSuperResolutionOutputs()
+        var unavailableSrChapters = 0
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
             if (!isPreparationChapterEligible(chapter.value)) {
                 // Its download failed or was skipped; the other chapters are still worth preparing.
+                if (task.kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION) unavailableSrChapters++
                 Log.w("DownloadWorker", "prepareMangaContent skips chapter without local copy id=${chapter.value.id}")
                 continue
             }
@@ -914,13 +924,18 @@ class DownloadWorker @AssistedInject constructor(
                         val sourceUri = pageUri.takeIf { it.isZipUri() || it.isContentZipUri() }
                             ?: resolvePreparationPageUri(page)
                             ?: error("Cannot resolve page uri for ${page.url}")
-                        superResolutionManager.processImage(
+                        val output = superResolutionManager.processImage(
                             originalUri = sourceUri,
                             modelId = getSuperResolutionModelId(),
                             noiseLevel = settings.readerSuperResolutionNoiseLevel,
                             cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
                             outputQuality = settings.readerSuperResolutionOutputQuality,
                         )
+                        check(srOutputs.record(output?.toFile())) {
+                            applicationContext.getString(
+                                R.string.sr_preparation_page_unavailable, chapterIndex + 1, pageIndex + 1,
+                            )
+                        }
                     }
 
                     DownloadTaskKind.DOWNLOAD,
@@ -933,6 +948,11 @@ class DownloadWorker @AssistedInject constructor(
                 ),
             )
         }
+        check(unavailableSrChapters == 0) {
+            applicationContext.getString(R.string.sr_preparation_missing_chapters, unavailableSrChapters)
+        }
+        val missing = srOutputs.missingCount()
+        check(missing == 0) { applicationContext.getString(R.string.sr_preparation_outputs_evicted, missing) }
         publishState(
             currentState.copy(
                 isIndeterminate = false,

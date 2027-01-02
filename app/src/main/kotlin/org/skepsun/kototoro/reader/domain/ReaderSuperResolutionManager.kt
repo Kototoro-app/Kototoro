@@ -197,7 +197,7 @@ class ReaderSuperResolutionManager @Inject constructor(
             val partFile = File(cacheDir, "sr_$hash.$extension.part")
             try {
                 FileOutputStream(partFile).use { out ->
-                    resultBitmap.compress(format, effectiveQuality, out)
+                    check(resultBitmap.compress(format, effectiveQuality, out)) { "SR image encoding failed" }
                 }
                 check(partFile.renameTo(outputFile)) { "Cannot publish ${outputFile.name}" }
                 manageCache(cacheLimitMb)
@@ -206,11 +206,11 @@ class ReaderSuperResolutionManager @Inject constructor(
                     "SR done ${boundsOpts.outWidth}x${boundsOpts.outHeight}: wait+decode=${decodedAt - startedAt}ms " +
                         "process=${processedAt - decodedAt}ms save=${SystemClock.elapsedRealtime() - processedAt}ms",
                 )
-                return@withContext outputFile.toUri()
+                return@withContext outputFile.takeIf { it.isFile && it.length() > 0L }?.toUri()
             } catch (e: Exception) {
                 Log.e(TAG, "NCNN SR Processing Save failed", e)
                 partFile.delete()
-                outputFile.delete()
+                // The final name is published atomically. Do not remove another writer's valid result.
             } finally {
                 resultBitmap.recycle()
             }

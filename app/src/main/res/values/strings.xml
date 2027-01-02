@@ -5351,4 +5351,7 @@
     <string name="diag_discard">Discard report</string>
     <string name="diag_saved">Report saved</string>
     <string name="diag_failed">Could not save report</string>
+    <string name="sr_preparation_page_unavailable">Could not prepare chapter %1$d, page %2$d. No upscaled image was saved.</string>
+    <string name="sr_preparation_outputs_evicted">%1$d prepared pages are no longer available. Check free space, increase the super-resolution cache, or prepare fewer chapters.</string>
+    <string name="sr_preparation_missing_chapters">%1$d selected chapters are not downloaded. The remaining chapters were processed.</string>
 </resources>
