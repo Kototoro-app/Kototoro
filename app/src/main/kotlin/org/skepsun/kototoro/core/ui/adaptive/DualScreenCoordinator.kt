@@ -13,6 +13,7 @@ import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Display
 import android.view.InputDevice
 import kotlinx.coroutines.channels.awaitClose
@@ -34,6 +35,8 @@ data class DualScreenDisplay(
     val isActive: Boolean,
     val isPrivate: Boolean,
     val isSecure: Boolean,
+    val densityDpi: Int = 0,
+    val refreshRates: Set<Int> = emptySet(),
 ) {
     internal fun matchesPanel(shortSide: Int, longSide: Int): Boolean =
         minOf(width, height) == shortSide && maxOf(width, height) == longSide
@@ -73,34 +76,58 @@ internal object DualScreenTopology {
         manufacturer: String,
         model: String,
         platformCanIdentifyBuiltIn: Boolean,
+        product: String = "",
     ): DualScreenSnapshot {
         val publicActive = displays.filter { it.isActive && !it.isPrivate }.distinctBy { it.id }
         // A generic external controller must not turn a phone, tablet, or foldable into a TV.
         val builtIn = publicActive.filter { it.origin == DisplayOrigin.BUILT_IN }
-        // On older releases the display type was not a public API. The narrow Thor
-        // fallback is based on model identity AND its two known physical panel modes
-        // AND the named second panel. Do not generalize to all presentation displays.
-        // Source: PPSSPP-Duo/docs/ppsspp-duo.md, AYN Thor stock model properties.
         val isThor = manufacturer.equals("AYN", ignoreCase = true) &&
             model.equals("AYN Thor", ignoreCase = true)
-        val thorPanels = if (isThor && !platformCanIdentifyBuiltIn) {
-            val main = publicActive.singleOrNull {
-                it.isSecure && it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(1080, 1920)
+        val isRetroid = manufacturer.equals("Moorechip", ignoreCase = true) &&
+            listOf("Retroid Pocket Duo", "Retroid Pocket Duo Lite", "Retroid Pocket Duo Lite Plus")
+                .any { model.equals(it, ignoreCase = true) }
+        val isPocketDs = product.equals("AYANEO_PocketDS", ignoreCase = true) &&
+            model.equals("Pocket DS", ignoreCase = true)
+        val knownHandheld = isThor || isRetroid || isPocketDs
+
+        // Before 36.1 there is no public Display.isInternal(). The fallback requires
+        // corroborated model identity AND observed panel signatures, not simply two displays.
+        // Real firmware may change these values; a failed match leaves explicit TV mode available.
+        // Thor: PPSSPP-Duo/docs/ppsspp-duo.md (named native second screen);
+        // Retroid: stormpanda/better-dual-screen-assistant/docs/devices/RETROID_POCKET_DUO.md
+        // and zjz1012/rp-duo-dev-notes/docs/00-device-profile.md (panel modes/density, model).
+        // Pocket DS: armada-os/armada#173 (stock Android product/model), ayaneo.com/article/892
+        // (native sizes and 165 Hz upper panel). Never interpret ambiguous third displays as a panel.
+        val legacyPanels = if (knownHandheld && !platformCanIdentifyBuiltIn) {
+            // Explicitly external sinks are excluded. The Thor OEM's documented Screen-2
+            // can be exposed as an external presentation, so only its exact named signature
+            // is eligible even if product metadata says external.
+            fun panel(matches: (DualScreenDisplay) -> Boolean): DualScreenDisplay? =
+                publicActive.singleOrNull { it.isSecure && matches(it) }
+            val main = panel {
+                it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(1080, 1920) &&
+                    when {
+                        isRetroid -> it.densityDpi == 369 && 120 in it.refreshRates && 60 in it.refreshRates
+                        isPocketDs -> 165 in it.refreshRates && 60 in it.refreshRates
+                        else -> true
+                    }
             }
-            val secondary = publicActive.singleOrNull {
-                it.isSecure && it.name == "Screen-2" && it.matchesPanel(1080, 1240)
+            val secondary = panel {
+                when {
+                    isThor -> it.name == "Screen-2" && it.matchesPanel(1080, 1240)
+                    isRetroid -> it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(960, 1280) &&
+                        it.densityDpi == 320 && 120 in it.refreshRates && 60 in it.refreshRates
+                    isPocketDs -> it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(768, 1024)
+                    else -> false
+                }
             }
-            if (main != null && secondary != null && main.id != secondary.id) {
-                listOf(main, secondary)
-            } else {
-                emptyList()
-            }
+            if (main != null && secondary != null && main.id != secondary.id) listOf(main, secondary) else emptyList()
         } else {
             emptyList()
         }
         val trusted = when {
-            builtIn.size == 2 && (hasBuiltInGamepad || isThor) -> builtIn
-            thorPanels.size == 2 -> thorPanels
+            builtIn.size == 2 && (hasBuiltInGamepad || knownHandheld) -> builtIn
+            legacyPanels.size == 2 -> legacyPanels
             else -> emptyList()
         }
         return DualScreenSnapshot(
@@ -125,6 +152,8 @@ object DualScreenCoordinator {
             Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1
         val displays = manager?.displays.orEmpty().filter { it.isValid }.map { display ->
             val mode = display.mode
+            @Suppress("DEPRECATION")
+            val metrics = DisplayMetrics().also(display::getRealMetrics)
             DualScreenDisplay(
                 id = display.displayId,
                 name = display.name,
@@ -135,10 +164,12 @@ object DualScreenCoordinator {
                 isActive = display.state == Display.STATE_ON,
                 isPrivate = display.flags and Display.FLAG_PRIVATE != 0,
                 isSecure = display.flags and Display.FLAG_SECURE != 0,
+                densityDpi = metrics.densityDpi,
+                refreshRates = display.supportedModes.mapTo(linkedSetOf()) { kotlin.math.round(it.refreshRate).toInt() },
             )
         }.sortedBy { it.id }
         val inputs = context.getSystemService(InputManager::class.java)
-        val controllers = inputs?.inputDeviceIds.orEmpty().mapNotNull { inputs?.getInputDevice(it) }
+        val controllers = (inputs?.inputDeviceIds ?: intArrayOf()).mapNotNull { inputs?.getInputDevice(it) }
             .filter { device ->
                 !device.isVirtual && (Build.VERSION.SDK_INT < 29 || device.isEnabled) &&
                     (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
@@ -152,6 +183,7 @@ object DualScreenCoordinator {
             manufacturer = Build.MANUFACTURER,
             model = Build.MODEL,
             platformCanIdentifyBuiltIn = canIdentifyBuiltIn,
+            product = Build.PRODUCT,
         )
     }
 
