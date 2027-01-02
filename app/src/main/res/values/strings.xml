@@ -5362,4 +5362,22 @@
     <string name="persistent_sr_download_required">Download the selected chapters before preparing them for offline use.</string>
     <string name="video_companion_open">Open controls on second screen</string>
     <string name="video_companion_close">Close second-screen controls</string>
+    <string name="backup_and_sync">Backup and sync</string>
+    <string name="backup_and_sync_summary">Automatic sync and backup, backup files, restore</string>
+    <string name="auto_sync_group">Automatic sync and backup</string>
+    <string name="auto_sync_method">Automatic method</string>
+    <string name="auto_sync_method_off">Off</string>
+    <string name="auto_sync_method_off_summary">Nothing is backed up or synchronized on its own. You can still create backups below.</string>
+    <string name="auto_sync_method_local">Local folder only</string>
+    <string name="auto_sync_method_local_summary">Writes a full backup to the folder you pick when the app starts and one is due. Nothing leaves this device.</string>
+    <string name="auto_sync_method_google_drive_summary">Merges the library with your other devices, in the background and when the app starts.</string>
+    <string name="auto_sync_method_webdav_summary">Uploads a full backup to your server when the app starts and one is due. Merging with other devices is optional.</string>
+    <string name="backups_output_directory_unavailable">This folder cannot be written to. Pick it again or choose another one.</string>
+    <string name="webdav_server_group">Server</string>
+    <string name="webdav_remote_backups_group">Remote backups</string>
+    <string name="webdav_auto_merge">Merge with other devices automatically</string>
+    <string name="google_drive_sign_out">Sign out of Google Drive</string>
+    <string name="backup_files_group">Backup files</string>
+    <string name="auto_sync_method_google_drive" translatable="false">Google Drive</string>
+    <string name="auto_sync_method_webdav" translatable="false">WebDAV</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.HorizontalDivider
@@ -27,21 +28,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.backups.domain.AutoSyncMethod
 import org.skepsun.kototoro.backups.external.ExternalBackupApp
 import org.skepsun.kototoro.backups.ui.periodical.BackupFileInfo
 import org.skepsun.kototoro.backups.ui.periodical.ManualWebDavRestoreMode
 import org.skepsun.kototoro.backups.ui.periodical.WebDavRemoteBackupRestoreStatus
+import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
 
 data class BackupsSettingsUiState(
+    val autoSyncMethod: AutoSyncMethod,
+    /** Also while the user signs in, so that a failure can be read and tried again. */
+    val isGoogleDriveSectionVisible: Boolean,
+    /** The connected account; it stays when another method is chosen. */
+    val googleDriveAccountSummary: String?,
     val backupOutputSummary: String,
     val isBackupOutputInvalid: Boolean,
     val backupFrequency: Float,
     val isPeriodicalTrimEnabled: Boolean,
     val periodicalBackupCount: Int,
     val lastBackupSummary: String?,
-    val isWebDavEnabled: Boolean,
-    val isGoogleDriveSyncEnabled: Boolean,
     val webDavServerUrl: String,
     val webDavUsername: String,
     val webDavPassword: String,
@@ -50,13 +56,15 @@ data class BackupsSettingsUiState(
     val isWebDavAutoRestoreEnabled: Boolean,
     val isWebDavKeepLocalCopyEnabled: Boolean,
     val webDavLastActionSummary: String?,
-    val isWebDavPolicyNoteVisible: Boolean,
     val webDavUploadBusySummary: String?,
     val webDavRestoreBusySummary: String?,
     val webDavRemoteBackupBusySummary: String?,
     val webDavRemoteBackups: List<WebDavRemoteBackupUiItem>,
     val isWebDavBusy: Boolean,
-)
+) {
+    val isWebDavIdle: Boolean
+        get() = !isWebDavCheckLoading && !isWebDavBusy
+}
 
 data class WebDavRemoteBackupUiItem(
     val file: BackupFileInfo,
@@ -69,10 +77,11 @@ data class WebDavRemoteBackupUiItem(
 
 @Composable
 fun BackupsSettingsScreen(
-    backupRestoreTitle: String,
     state: BackupsSettingsUiState,
     snackbarHostState: SnackbarHostState,
     backupFrequencyOptions: List<SettingsChoiceOption<Float>>,
+    onAutoSyncMethodChange: (AutoSyncMethod) -> Unit,
+    onGoogleDriveSignOutClick: () -> Unit,
     onBackupOutputClick: () -> Unit,
     onBackupFrequencyChange: (Float) -> Unit,
     onPeriodicalTrimChange: (Boolean) -> Unit,
@@ -84,7 +93,6 @@ fun BackupsSettingsScreen(
     onExportAniyomiBackupClick: () -> Unit,
     onExportUsagiBackupClick: () -> Unit,
     onImportExternalBackupClick: (ExternalBackupApp) -> Unit,
-    onWebDavEnabledChange: (Boolean) -> Unit,
     onWebDavServerUrlChange: (String) -> Unit,
     onWebDavUsernameChange: (String) -> Unit,
     onWebDavPasswordChange: (String) -> Unit,
@@ -99,6 +107,8 @@ fun BackupsSettingsScreen(
     onWebDavClearRemoteBackupsClick: () -> Unit,
     onWebDavAutoRestoreChange: (Boolean) -> Unit,
     onWebDavKeepLocalCopyChange: (Boolean) -> Unit,
+    googleDriveSection: @Composable () -> Unit,
+    nearbyDevicesSection: (@Composable () -> Unit)?,
 ) {
     Scaffold(
         snackbarHost = {
@@ -114,7 +124,8 @@ fun BackupsSettingsScreen(
         var isImportTypeDialogVisible by rememberSaveable { mutableStateOf(false) }
         var isRestoreLatestModeDialogVisible by rememberSaveable { mutableStateOf(false) }
         var isClearRemoteBackupsConfirmVisible by rememberSaveable { mutableStateOf(false) }
-        var isEnableWebDavConfirmVisible by rememberSaveable { mutableStateOf(false) }
+        // Replacing one remote with the other waits for a confirmation.
+        var pendingRemoteSwitch by rememberSaveable { mutableStateOf<AutoSyncMethod?>(null) }
         SettingsSearchLazyReveal(listState)
         LazyColumn(
             state = listState,
@@ -128,70 +139,221 @@ fun BackupsSettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "backup_restore") {
-                SettingsPreferenceGroup(title = backupRestoreTitle) {
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.backups_output_directory),
-                        summary = state.backupOutputSummary,
-                        iconRes = if (state.isBackupOutputInvalid) {
-                            R.drawable.ic_alert_outline
-                        } else {
-                            R.drawable.ic_folder_file
+            item(key = "auto_sync") {
+                SettingsPreferenceGroup(title = stringResource(R.string.auto_sync_group)) {
+                    item(AUTO_SYNC_METHOD_SEARCH_KEY) { SettingsChoicePreference(
+                        title = stringResource(R.string.auto_sync_method),
+                        iconRes = R.drawable.ic_sync,
+                        value = state.autoSyncMethod,
+                        options = AutoSyncMethod.entries.map { SettingsChoiceOption(it, stringResource(it.titleRes)) },
+                        summary = stringResource(state.autoSyncMethod.summaryRes),
+                        dialogFooter = { AutoSyncMethodExplanation() },
+                        showsPickAtOnce = false,
+                        onValueChange = { method ->
+                            when {
+                                method == state.autoSyncMethod -> Unit
+                                method.replacesRemoteOf(state.autoSyncMethod) -> pendingRemoteSwitch = method
+                                else -> onAutoSyncMethodChange(method)
+                            }
                         },
-                        onClick = onBackupOutputClick,
                     ) }
-                    item { SettingsChoicePreference(
-                        title = stringResource(R.string.backup_frequency),
-                        iconRes = R.drawable.ic_schedule,
-                        value = state.backupFrequency,
-                        options = backupFrequencyOptions,
-                        onValueChange = onBackupFrequencyChange,
-                    ) }
-                    item { SettingsSwitchPreference(
-                        title = stringResource(R.string.delete_old_backups),
-                        iconRes = R.drawable.ic_delete,
-                        checked = state.isPeriodicalTrimEnabled,
-                        summary = stringResource(R.string.delete_old_backups_summary),
-                        onCheckedChange = onPeriodicalTrimChange,
-                    ) }
-                    item { SettingsSliderPreference(
-                        title = stringResource(R.string.max_backups_count),
-                        iconRes = R.drawable.ic_timeline,
-                        value = state.periodicalBackupCount,
-                        valueRange = 1..32,
-                        step = 1,
-                        enabled = state.isPeriodicalTrimEnabled,
-                        valueText = { it.toString() },
-                        onValueChange = onPeriodicalBackupCountChange,
-                    ) }
-                    state.lastBackupSummary?.let {
-                        item { SettingsInfoPreference(
-                            title = stringResource(R.string.create_backup),
-                            summary = it,
-                            iconRes = R.drawable.ic_info_outline,
+                    when (state.autoSyncMethod) {
+                        AutoSyncMethod.LOCAL_DIRECTORY -> item(AppSettings.KEY_BACKUP_PERIODICAL_OUTPUT) {
+                            BackupDirectoryPreference(state, onBackupOutputClick)
+                        }
+
+                        AutoSyncMethod.WEBDAV -> {
+                            item("backup_periodic_webdav_upload_now") { SettingsActionPreference(
+                                title = stringResource(R.string.webdav_upload_now),
+                                iconRes = R.drawable.ic_cloud_upload,
+                                summary = state.webDavUploadBusySummary
+                                    ?: state.webDavLastActionSummary
+                                    ?: stringResource(R.string.sync_webdav_enable_summary),
+                                enabled = state.isWebDavIdle,
+                                onClick = onWebDavUploadNowClick,
+                            ) }
+                            item(AppSettings.KEY_BACKUP_WEBDAV_AUTO_RESTORE) { SettingsSwitchPreference(
+                                title = stringResource(R.string.webdav_auto_merge),
+                                iconRes = R.drawable.ic_sync,
+                                checked = state.isWebDavAutoRestoreEnabled,
+                                summary = stringResource(R.string.webdav_auto_restore_summary),
+                                onCheckedChange = onWebDavAutoRestoreChange,
+                            ) }
+                        }
+
+                        AutoSyncMethod.OFF, AutoSyncMethod.GOOGLE_DRIVE -> Unit
+                    }
+                }
+            }
+            if (state.isGoogleDriveSectionVisible) {
+                item(key = "google_drive") {
+                    Column(modifier = Modifier.fillMaxWidth()) { googleDriveSection() }
+                }
+            }
+            if (state.autoSyncMethod == AutoSyncMethod.WEBDAV) {
+                item(key = "webdav_server") {
+                    SettingsCollapsiblePreferenceGroup(
+                        title = stringResource(R.string.webdav_server_group),
+                        summary = state.webDavServerUrl.ifBlank { stringResource(R.string.not_set) },
+                        // Nothing works before the address is there.
+                        initiallyExpanded = state.webDavServerUrl.isBlank(),
+                    ) {
+                        item(AppSettings.KEY_BACKUP_WEBDAV_URL) { SettingsTextInputPreference(
+                            title = stringResource(R.string.webdav_server_url),
+                            iconRes = R.drawable.ic_web,
+                            value = state.webDavServerUrl,
+                            placeholder = "https://example.com/dav",
+                            onValueChange = onWebDavServerUrlChange,
+                        ) }
+                        item(AppSettings.KEY_BACKUP_WEBDAV_USERNAME) { SettingsTextInputPreference(
+                            title = stringResource(R.string.webdav_username),
+                            iconRes = R.drawable.ic_user,
+                            value = state.webDavUsername,
+                            placeholder = stringResource(R.string.username),
+                            onValueChange = onWebDavUsernameChange,
+                        ) }
+                        item(AppSettings.KEY_BACKUP_WEBDAV_PASSWORD) { SettingsTextInputPreference(
+                            title = stringResource(R.string.webdav_password),
+                            iconRes = R.drawable.ic_key,
+                            value = state.webDavPassword,
+                            isPassword = true,
+                            onValueChange = onWebDavPasswordChange,
+                        ) }
+                        item(AppSettings.KEY_BACKUP_WEBDAV_PATH) { SettingsTextInputPreference(
+                            title = stringResource(R.string.webdav_remote_path),
+                            iconRes = R.drawable.ic_folder_file,
+                            value = state.webDavRemotePath,
+                            placeholder = "/backup",
+                            onValueChange = onWebDavRemotePathChange,
+                        ) }
+                        item("backup_periodic_webdav_test") { SettingsActionPreference(
+                            title = stringResource(R.string.test_connection),
+                            iconRes = R.drawable.ic_plug,
+                            enabled = !state.isWebDavCheckLoading,
+                            onClick = onWebDavTestClick,
                         ) }
                     }
-                    item { SettingsActionPreference(
+                }
+                item(key = "webdav_remote_backups") {
+                    SettingsCollapsiblePreferenceGroup(
+                        title = stringResource(R.string.webdav_remote_backups_group),
+                        summary = state.webDavRemoteBackupBusySummary ?: state.webDavRestoreBusySummary,
+                    ) {
+                        item("backup_periodic_webdav_restore_now") { SettingsActionPreference(
+                            title = stringResource(R.string.webdav_restore_now),
+                            iconRes = R.drawable.ic_cloud_download,
+                            summary = state.webDavRestoreBusySummary,
+                            enabled = state.isWebDavIdle,
+                            onClick = { isRestoreLatestModeDialogVisible = true },
+                        ) }
+                        item { SettingsActionPreference(
+                            title = stringResource(R.string.webdav_remote_backups_refresh),
+                            iconRes = R.drawable.ic_sync,
+                            summary = state.webDavRemoteBackupBusySummary
+                                ?: stringResource(R.string.webdav_remote_backups_refresh_summary),
+                            enabled = state.isWebDavIdle,
+                            onClick = onWebDavRefreshRemoteBackupsClick,
+                        ) }
+                        state.webDavRemoteBackups.forEach { backup ->
+                            item { SettingsActionPreference(
+                                title = backup.title,
+                                iconRes = R.drawable.ic_file_zip,
+                                summary = backup.summary,
+                                enabled = state.isWebDavIdle,
+                                onClick = { selectedRemoteBackup = backup },
+                            ) }
+                        }
+                        item { SettingsActionPreference(
+                            title = stringResource(R.string.webdav_remote_backups_inspect),
+                            iconRes = R.drawable.ic_list_detailed,
+                            summary = stringResource(R.string.webdav_remote_backups_inspect_summary),
+                            enabled = state.isWebDavIdle,
+                            onClick = onWebDavInspectRemoteBackupsClick,
+                        ) }
+                        item { SettingsActionPreference(
+                            title = stringResource(R.string.webdav_remote_backups_clear),
+                            iconRes = R.drawable.ic_delete_all,
+                            summary = stringResource(R.string.webdav_remote_backups_clear_summary),
+                            enabled = state.isWebDavIdle && state.webDavRemoteBackups.isNotEmpty(),
+                            showChevron = false,
+                            onClick = { isClearRemoteBackupsConfirmVisible = true },
+                        ) }
+                    }
+                }
+            }
+            val writesBackups = state.autoSyncMethod == AutoSyncMethod.LOCAL_DIRECTORY ||
+                state.autoSyncMethod == AutoSyncMethod.WEBDAV
+            val isGoogleAccountLeft = state.googleDriveAccountSummary != null &&
+                state.autoSyncMethod != AutoSyncMethod.GOOGLE_DRIVE
+            if (writesBackups || isGoogleAccountLeft) {
+                item(key = "auto_sync_advanced") {
+                    SettingsCollapsiblePreferenceGroup(title = stringResource(R.string.advanced)) {
+                        if (writesBackups) {
+                            item(AppSettings.KEY_BACKUP_PERIODICAL_FREQUENCY) { SettingsChoicePreference(
+                                title = stringResource(R.string.backup_frequency),
+                                iconRes = R.drawable.ic_schedule,
+                                value = state.backupFrequency,
+                                options = backupFrequencyOptions,
+                                onValueChange = onBackupFrequencyChange,
+                            ) }
+                        }
+                        if (state.autoSyncMethod == AutoSyncMethod.WEBDAV) {
+                            item(AppSettings.KEY_BACKUP_WEBDAV_KEEP_LOCAL_COPY) { SettingsSwitchPreference(
+                                title = stringResource(R.string.webdav_keep_local_copy),
+                                iconRes = R.drawable.ic_save,
+                                checked = state.isWebDavKeepLocalCopyEnabled,
+                                summary = stringResource(R.string.webdav_keep_local_copy_summary),
+                                onCheckedChange = onWebDavKeepLocalCopyChange,
+                            ) }
+                            if (state.isWebDavKeepLocalCopyEnabled) {
+                                item(AppSettings.KEY_BACKUP_PERIODICAL_OUTPUT) {
+                                    BackupDirectoryPreference(state, onBackupOutputClick)
+                                }
+                            }
+                        }
+                        if (writesBackups) {
+                            item(AppSettings.KEY_BACKUP_PERIODICAL_TRIM) { SettingsSwitchPreference(
+                                title = stringResource(R.string.delete_old_backups),
+                                iconRes = R.drawable.ic_delete,
+                                checked = state.isPeriodicalTrimEnabled,
+                                summary = stringResource(R.string.delete_old_backups_summary),
+                                onCheckedChange = onPeriodicalTrimChange,
+                            ) }
+                            item(AppSettings.KEY_BACKUP_PERIODICAL_COUNT) { SettingsSliderPreference(
+                                title = stringResource(R.string.max_backups_count),
+                                iconRes = R.drawable.ic_timeline,
+                                value = state.periodicalBackupCount,
+                                valueRange = 1..32,
+                                step = 1,
+                                enabled = state.isPeriodicalTrimEnabled,
+                                valueText = { it.toString() },
+                                onValueChange = onPeriodicalBackupCountChange,
+                            ) }
+                        }
+                        if (isGoogleAccountLeft) {
+                            item { SettingsActionPreference(
+                                title = stringResource(R.string.google_drive_sign_out),
+                                iconRes = R.drawable.ic_user,
+                                summary = state.googleDriveAccountSummary,
+                                onClick = onGoogleDriveSignOutClick,
+                            ) }
+                        }
+                    }
+                }
+            }
+            item(key = "backup_files") {
+                SettingsPreferenceGroup(title = stringResource(R.string.backup_files_group)) {
+                    item("backup") { SettingsActionPreference(
                         title = stringResource(R.string.create_backup),
-                        summary = stringResource(R.string.backup_information),
+                        summary = state.lastBackupSummary ?: stringResource(R.string.backup_information),
                         iconRes = R.drawable.ic_backup_restore,
                         onClick = onCreateBackupClick,
                     ) }
-                    item { SettingsActionPreference(
+                    item("restore") { SettingsActionPreference(
                         title = stringResource(R.string.restore_kototoro_backup),
                         summary = stringResource(R.string.restore_kototoro_backup_summary),
                         iconRes = R.drawable.ic_revert,
                         onClick = onRestoreBackupClick,
-                    ) }
-                }
-            }
-            item(key = "external_backup_import") {
-                SettingsPreferenceGroup(title = stringResource(R.string.external_backup_section_title)) {
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.export_backup_for_other_apps),
-                        summary = stringResource(R.string.export_backup_for_other_apps_summary),
-                        iconRes = R.drawable.ic_share,
-                        onClick = { isExportTypeDialogVisible = true },
                     ) }
                     item { SettingsActionPreference(
                         title = stringResource(R.string.import_compatible_backup),
@@ -199,149 +361,17 @@ fun BackupsSettingsScreen(
                         summary = stringResource(R.string.import_compatible_backup_summary),
                         onClick = { isImportTypeDialogVisible = true },
                     ) }
+                    item { SettingsActionPreference(
+                        title = stringResource(R.string.export_backup_for_other_apps),
+                        summary = stringResource(R.string.export_backup_for_other_apps_summary),
+                        iconRes = R.drawable.ic_share,
+                        onClick = { isExportTypeDialogVisible = true },
+                    ) }
                 }
             }
-            item(key = "webdav_backup") {
-                SettingsPreferenceGroup(title = stringResource(R.string.webdav_integration)) {
-                    item { SettingsSwitchPreference(
-                        title = stringResource(R.string.sync_webdav_enable),
-                        iconRes = R.drawable.ic_cloud_upload,
-                        checked = state.isWebDavEnabled,
-                        summary = stringResource(R.string.sync_webdav_enable_summary),
-                        onCheckedChange = { enabled ->
-                            if (enabled && state.isGoogleDriveSyncEnabled) {
-                                isEnableWebDavConfirmVisible = true
-                            } else {
-                                onWebDavEnabledChange(enabled)
-                            }
-                        },
-                    ) }
-                    item { SettingsTextInputPreference(
-                        title = stringResource(R.string.webdav_server_url),
-                        iconRes = R.drawable.ic_web,
-                        value = state.webDavServerUrl,
-                        enabled = state.isWebDavEnabled,
-                        placeholder = "https://example.com/dav",
-                        onValueChange = onWebDavServerUrlChange,
-                    ) }
-                    item { SettingsTextInputPreference(
-                        title = stringResource(R.string.webdav_username),
-                        iconRes = R.drawable.ic_user,
-                        value = state.webDavUsername,
-                        enabled = state.isWebDavEnabled,
-                        placeholder = stringResource(R.string.username),
-                        onValueChange = onWebDavUsernameChange,
-                    ) }
-                    item { SettingsTextInputPreference(
-                        title = stringResource(R.string.webdav_password),
-                        iconRes = R.drawable.ic_key,
-                        value = state.webDavPassword,
-                        enabled = state.isWebDavEnabled,
-                        isPassword = true,
-                        onValueChange = onWebDavPasswordChange,
-                    ) }
-                    item { SettingsTextInputPreference(
-                        title = stringResource(R.string.webdav_remote_path),
-                        iconRes = R.drawable.ic_folder_file,
-                        value = state.webDavRemotePath,
-                        enabled = state.isWebDavEnabled,
-                        placeholder = "/backup",
-                        onValueChange = onWebDavRemotePathChange,
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.test_connection),
-                        iconRes = R.drawable.ic_plug,
-                        summary = stringResource(R.string.webdav_integration),
-                        enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading,
-                        onClick = onWebDavTestClick,
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.webdav_upload_now),
-                        iconRes = R.drawable.ic_cloud_upload,
-                        summary = state.webDavUploadBusySummary ?: stringResource(R.string.create_backup),
-                        enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading && !state.isWebDavBusy,
-                        onClick = onWebDavUploadNowClick,
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.webdav_restore_now),
-                        iconRes = R.drawable.ic_cloud_download,
-                        summary = state.webDavRestoreBusySummary ?: stringResource(R.string.restore_backup),
-                        enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading && !state.isWebDavBusy,
-                        onClick = { isRestoreLatestModeDialogVisible = true },
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.webdav_remote_backups_refresh),
-                        iconRes = R.drawable.ic_sync,
-                        summary = state.webDavRemoteBackupBusySummary
-                            ?: stringResource(R.string.webdav_remote_backups_refresh_summary),
-                        enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading && !state.isWebDavBusy,
-                        onClick = onWebDavRefreshRemoteBackupsClick,
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.webdav_remote_backups_inspect),
-                        iconRes = R.drawable.ic_list_detailed,
-                        summary = stringResource(R.string.webdav_remote_backups_inspect_summary),
-                        enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading && !state.isWebDavBusy,
-                        onClick = onWebDavInspectRemoteBackupsClick,
-                    ) }
-                    item { SettingsActionPreference(
-                        title = stringResource(R.string.webdav_remote_backups_clear),
-                        iconRes = R.drawable.ic_delete_all,
-                        summary = stringResource(R.string.webdav_remote_backups_clear_summary),
-                        enabled = state.isWebDavEnabled &&
-                            !state.isWebDavCheckLoading &&
-                            !state.isWebDavBusy &&
-                            state.webDavRemoteBackups.isNotEmpty(),
-                        showChevron = false,
-                        onClick = { isClearRemoteBackupsConfirmVisible = true },
-                    ) }
-                    state.webDavRemoteBackups.forEach { backup ->
-                        item { SettingsActionPreference(
-                            title = backup.title,
-                            iconRes = R.drawable.ic_file_zip,
-                            summary = backup.summary,
-                            enabled = state.isWebDavEnabled && !state.isWebDavCheckLoading && !state.isWebDavBusy,
-                            onClick = { selectedRemoteBackup = backup },
-                        ) }
-                    }
-                    item { SettingsSwitchPreference(
-                        title = stringResource(R.string.webdav_auto_restore),
-                        iconRes = R.drawable.ic_sync,
-                        checked = state.isWebDavAutoRestoreEnabled,
-                        summary = stringResource(R.string.webdav_auto_restore_summary),
-                        enabled = state.isWebDavEnabled,
-                        onCheckedChange = onWebDavAutoRestoreChange,
-                    ) }
-                    item { SettingsSwitchPreference(
-                        title = stringResource(R.string.webdav_keep_local_copy),
-                        iconRes = R.drawable.ic_save,
-                        checked = state.isWebDavKeepLocalCopyEnabled,
-                        summary = stringResource(R.string.webdav_keep_local_copy_summary),
-                        enabled = state.isWebDavEnabled,
-                        onCheckedChange = onWebDavKeepLocalCopyChange,
-                    ) }
-                    state.webDavLastActionSummary?.let {
-                        item { SettingsInfoPreference(
-                            title = stringResource(R.string.recent_webdav_action),
-                            iconRes = R.drawable.ic_info_outline,
-                            summary = it,
-                        ) }
-                    }
-                    if (state.isWebDavPolicyNoteVisible) {
-                        item { SettingsInfoPreference(
-                            title = stringResource(R.string.read_more),
-                            summary = stringResource(R.string.backup_periodic_explain_keep_local_copy_off),
-                            iconRes = R.drawable.ic_info_outline,
-                        ) }
-                    }
-                    if (state.isWebDavBusy) {
-                        val busyText = state.webDavUploadBusySummary ?: state.webDavRestoreBusySummary ?: ""
-                        item { SettingsInfoPreference(
-                            title = stringResource(R.string.processing_),
-                            summary = state.webDavRemoteBackupBusySummary ?: busyText,
-                            iconRes = R.drawable.ic_info_outline,
-                        ) }
-                    }
+            if (nearbyDevicesSection != null) {
+                item(key = "nearby_devices") {
+                    Column(modifier = Modifier.fillMaxWidth()) { nearbyDevicesSection() }
                 }
             }
         }
@@ -498,29 +528,100 @@ fun BackupsSettingsScreen(
                 },
             )
         }
-        if (isEnableWebDavConfirmVisible) {
+        pendingRemoteSwitch?.let { method ->
+            val isWebDav = method == AutoSyncMethod.WEBDAV
             SettingsAlertDialog(
-                onDismissRequest = { isEnableWebDavConfirmVisible = false },
-                title = stringResource(R.string.sync_backend_switch_webdav_title),
-                text = { Text(text = stringResource(R.string.sync_backend_switch_webdav_confirm)) },
+                onDismissRequest = { pendingRemoteSwitch = null },
+                title = stringResource(
+                    if (isWebDav) {
+                        R.string.sync_backend_switch_webdav_title
+                    } else {
+                        R.string.sync_backend_switch_google_drive_title
+                    },
+                ),
+                text = {
+                    Text(
+                        text = stringResource(
+                            if (isWebDav) {
+                                R.string.sync_backend_switch_webdav_confirm
+                            } else {
+                                R.string.sync_backend_switch_google_drive_confirm
+                            },
+                        ),
+                    )
+                },
                 confirmButton = {
                     SettingsDialogActionButton(
                         text = stringResource(R.string.enable),
                         onClick = {
-                            isEnableWebDavConfirmVisible = false
-                            onWebDavEnabledChange(true)
+                            pendingRemoteSwitch = null
+                            onAutoSyncMethodChange(method)
                         },
                     )
                 },
                 dismissButton = {
                     SettingsDialogActionButton(
                         text = stringResource(android.R.string.cancel),
-                        onClick = { isEnableWebDavConfirmVisible = false },
+                        onClick = { pendingRemoteSwitch = null },
                     )
                 },
             )
         }
     }
+}
+
+internal const val AUTO_SYNC_METHOD_SEARCH_KEY = "auto_sync_method"
+
+@get:StringRes
+private val AutoSyncMethod.titleRes: Int
+    get() = when (this) {
+        AutoSyncMethod.OFF -> R.string.auto_sync_method_off
+        AutoSyncMethod.LOCAL_DIRECTORY -> R.string.auto_sync_method_local
+        AutoSyncMethod.GOOGLE_DRIVE -> R.string.auto_sync_method_google_drive
+        AutoSyncMethod.WEBDAV -> R.string.auto_sync_method_webdav
+    }
+
+@get:StringRes
+private val AutoSyncMethod.summaryRes: Int
+    get() = when (this) {
+        AutoSyncMethod.OFF -> R.string.auto_sync_method_off_summary
+        AutoSyncMethod.LOCAL_DIRECTORY -> R.string.auto_sync_method_local_summary
+        AutoSyncMethod.GOOGLE_DRIVE -> R.string.auto_sync_method_google_drive_summary
+        AutoSyncMethod.WEBDAV -> R.string.auto_sync_method_webdav_summary
+    }
+
+private fun AutoSyncMethod.replacesRemoteOf(current: AutoSyncMethod) =
+    (this == AutoSyncMethod.WEBDAV && current == AutoSyncMethod.GOOGLE_DRIVE) ||
+        (this == AutoSyncMethod.GOOGLE_DRIVE && current == AutoSyncMethod.WEBDAV)
+
+@Composable
+private fun AutoSyncMethodExplanation() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AutoSyncMethod.entries.filter { it != AutoSyncMethod.OFF }.forEach { method ->
+            Text(
+                text = stringResource(
+                    R.string.inline_preference_pattern,
+                    stringResource(method.titleRes),
+                    stringResource(method.summaryRes),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupDirectoryPreference(state: BackupsSettingsUiState, onClick: () -> Unit) {
+    SettingsActionPreference(
+        title = stringResource(R.string.backups_output_directory),
+        summary = state.backupOutputSummary,
+        iconRes = if (state.isBackupOutputInvalid) R.drawable.ic_alert_outline else R.drawable.ic_folder_file,
+        onClick = onClick,
+    )
 }
 
 /** Pure has no anime library to export and ships without the Aniyomi export service. */

@@ -29,7 +29,6 @@ sealed interface SettingsDestination {
     data object SourcesSettings : SettingsDestination
     data object ExtensionSettings : SettingsDestination
     data object SuggestionsSettings : SettingsDestination
-    data object SyncSettings : SettingsDestination
     data object BackupsSettings : SettingsDestination
     data object TranslationSettings : SettingsDestination
     data object TranslationApiSettings : SettingsDestination

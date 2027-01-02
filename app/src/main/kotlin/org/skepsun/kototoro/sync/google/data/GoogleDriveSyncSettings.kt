@@ -104,7 +104,7 @@ class GoogleDriveSyncSettings @Inject constructor(
     companion object {
 
         private const val PREFS_NAME = "google_drive_sync"
-        private const val KEY_ACCOUNT_EMAIL = "account_email"
+        const val KEY_ACCOUNT_EMAIL = "account_email"
         private const val KEY_ACCOUNT_NAME = "account_name"
         private const val KEY_GOOGLE_ACCOUNT_NAME = "google_account_name"
         const val KEY_SYNC_ENABLED = "sync_enabled"

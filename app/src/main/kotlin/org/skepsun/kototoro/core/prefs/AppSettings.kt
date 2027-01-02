@@ -3298,7 +3298,12 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         }
 
     val isPeriodicalBackupEnabled: Boolean
-        get() = isBackupWebDavUploadEnabled
+        get() = isBackupWebDavUploadEnabled || isLocalAutoBackupEnabled
+
+    /** Full backups into [periodicalBackupDirectory] without WebDAV. Written by `AutoSyncMethodSwitch` only. */
+    var isLocalAutoBackupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BACKUP_LOCAL_AUTO, false)
+        set(value) = prefs.edit { putBoolean(KEY_BACKUP_LOCAL_AUTO, value) }
 
     var periodicalBackupFrequency: Float
         get() = prefs.getString(KEY_BACKUP_PERIODICAL_FREQUENCY, null)?.toFloatOrNull() ?: 7f
@@ -3973,6 +3978,8 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
             KEY_BACKUP_WEBDAV_LAST_UPLOAD_KIND,
             KEY_BACKUP_WEBDAV_LAST_AUTO_RESTORE_CHECK_TIME,
             KEY_BACKUP_WEBDAV_LAST_MANUAL_RESTORE_TIME,
+            // The directory was picked on this device; a backup must not make another one start writing files.
+            KEY_BACKUP_LOCAL_AUTO,
             // Consent and region belong to the device they were chosen on.
             KEY_SOURCE_SCORE_DOWNLOAD,
             KEY_SOURCE_SCORE_ADULT,
@@ -3992,6 +3999,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_BACKUP_PERIODICAL_TRIM = "backup_periodic_trim"
         const val KEY_BACKUP_PERIODICAL_COUNT = "backup_periodic_count"
         const val KEY_BACKUP_PERIODICAL_OUTPUT = "backup_periodic_output"
+        const val KEY_BACKUP_LOCAL_AUTO = "backup_periodic_local_auto"
         const val KEY_HISTORY_GROUPING = "history_grouping"
         const val KEY_UPDATED_GROUPING = "updated_grouping"
         const val KEY_PROGRESS_INDICATORS = "progress_indicators"

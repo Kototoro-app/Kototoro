@@ -27,7 +27,9 @@ class ExternalBackupStorage @Inject constructor(
             if (it.isFile && it.canRead()) {
                 BackupFile(
                     uri = it.uri,
-                    dateTime = it.name?.takeIf { name -> BackupUtils.isWrittenBy(ownBackupEdition, name) }?.let { fileName ->
+                    dateTime = it.name?.takeIf { name ->
+                        BackupUtils.isWrittenBy(ownBackupEdition, name) && !BackupUtils.isExportForOtherApp(name)
+                    }?.let { fileName ->
                         BackupUtils.parseBackupDateTime(fileName)
                     } ?: return@mapNotNull null,
                 )
@@ -52,10 +54,16 @@ class ExternalBackupStorage @Inject constructor(
         ) {
             "Cannot create target backup file"
         }
-        checkNotNull(context.contentResolver.openOutputStream(out.uri, "wt")).sink().use { sink ->
-            file.source().buffer().use { src ->
-                src.readAll(sink)
+        try {
+            checkNotNull(context.contentResolver.openOutputStream(out.uri, "wt")).sink().use { sink ->
+                file.source().buffer().use { src ->
+                    src.readAll(sink)
+                }
             }
+        } catch (e: Throwable) {
+            // A truncated file would pass for the latest backup and hold back the next one.
+            runCatching { out.delete() }
+            throw e
         }
         out.uri
     }

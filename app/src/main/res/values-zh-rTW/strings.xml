@@ -4865,4 +4865,20 @@
     <string name="diag_discard">捨棄報告</string>
     <string name="diag_saved">已儲存報告</string>
     <string name="diag_failed">無法儲存報告</string>
+    <string name="backup_and_sync">備份與同步</string>
+    <string name="backup_and_sync_summary">自動同步與備份、備份檔案、還原</string>
+    <string name="auto_sync_group">自動同步與備份</string>
+    <string name="auto_sync_method">自動同步方式</string>
+    <string name="auto_sync_method_off">關閉</string>
+    <string name="auto_sync_method_off_summary">不會自動備份或同步，仍可在下面手動建立備份。</string>
+    <string name="auto_sync_method_local">僅本機目錄</string>
+    <string name="auto_sync_method_local_summary">啟動應用程式時，到了備份時間就把整包備份寫入所選目錄，不上傳任何內容。</string>
+    <string name="auto_sync_method_google_drive_summary">在背景和啟動應用程式時，與你的其他裝置合併作品庫。</string>
+    <string name="auto_sync_method_webdav_summary">啟動應用程式時，到了備份時間就把整包備份上傳到你的伺服器，可選與其他裝置自動合併。</string>
+    <string name="backups_output_directory_unavailable">無法寫入此目錄，請重新選擇或換一個目錄。</string>
+    <string name="webdav_server_group">伺服器</string>
+    <string name="webdav_remote_backups_group">遠端備份</string>
+    <string name="webdav_auto_merge">與其他裝置自動合併</string>
+    <string name="google_drive_sign_out">登出 Google Drive</string>
+    <string name="backup_files_group">備份檔案</string>
 </resources>

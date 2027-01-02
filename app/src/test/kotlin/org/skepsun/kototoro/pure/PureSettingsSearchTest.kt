@@ -78,7 +78,6 @@ class PureSettingsSearchTest {
             PureSettingsRow.EXTENSIONS,
             PureSettingsRow.DOWNLOADS,
             PureSettingsRow.LOCAL_BACKUP,
-            PureSettingsRow.CLOUD_SYNC,
             PureSettingsRow.TRACKING_ACCOUNTS,
             PureSettingsRow.CLEAR_CACHE,
             PureSettingsRow.ABOUT,
@@ -110,7 +109,7 @@ class PureSettingsSearchTest {
 
     @Test
     fun `rows lead to pages pure has, in the order of the page`() {
-        PureSettingsRow.entries.size shouldBe 23
+        PureSettingsRow.entries.size shouldBe 22
         PureSettingsRow.entries.forEach {
             PureSettingsPolicy.isDestinationAllowed(it.destination, isPure = true) shouldBe true
         }

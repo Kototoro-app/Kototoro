@@ -9,12 +9,16 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.backups.data.BackupRepository
+import org.skepsun.kototoro.backups.domain.AutoSyncMethod
+import org.skepsun.kototoro.backups.domain.AutoSyncMethodSwitch
 import org.skepsun.kototoro.backups.domain.BackupPayloadGuard
 import org.skepsun.kototoro.backups.domain.BackupWebDavUploadCoordinator
 import org.skepsun.kototoro.backups.domain.BackupUtils
@@ -34,8 +38,6 @@ import org.skepsun.kototoro.core.ui.util.ReversibleAction
 import org.skepsun.kototoro.core.util.ext.MutableEventFlow
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.resolveFile
-import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings
-import org.skepsun.kototoro.sync.google.work.GoogleDriveSyncWorker
 import java.util.Date
 import java.io.File
 import javax.inject.Inject
@@ -49,6 +51,16 @@ data class WebDavRemoteBackupState(
     /** Such a backup can only be merged, and without its settings. */
     val isFromOtherEdition: Boolean
         get() = CrossEditionRestore.isForeign(edition)
+}
+
+sealed interface BackupDirectoryState {
+
+    data object NotPicked : BackupDirectoryState
+
+    /** Picked once, but gone or no longer writable. */
+    data object Unavailable : BackupDirectoryState
+
+    data class Ready(val path: String) : BackupDirectoryState
 }
 
 enum class WebDavRemoteBackupRestoreStatus {
@@ -72,8 +84,7 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     private val webDavSyncState: WebDavSyncState,
     private val backupStorage: ExternalBackupStorage,
     private val repository: org.skepsun.kototoro.backups.data.BackupRepository,
-    private val googleDriveSyncSettings: GoogleDriveSyncSettings,
-    private val googleDriveSyncScheduler: GoogleDriveSyncWorker.Scheduler,
+    private val autoSyncMethods: AutoSyncMethodSwitch,
     @ApplicationContext private val appContext: Context,
 ) : BaseViewModel() {
 
@@ -85,7 +96,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         get() = telegramUploader.isAvailable
 
     val lastBackupDate = MutableStateFlow<Date?>(null)
-    val backupsDirectory = MutableStateFlow<String?>("")
+    val backupsDirectory = MutableStateFlow<BackupDirectoryState?>(null)
+    val autoSyncMethod = autoSyncMethods.observe()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, autoSyncMethods.current)
+
+    /** [selectLocalDirectory] found no directory it can write to; the user has to pick one. */
+    val onDirectoryRequired = MutableEventFlow<Unit>()
     val isTelegramCheckLoading = MutableStateFlow(false)
     val isWebDavCheckLoading = MutableStateFlow(false)
     val webDavUploadBusyMessageRes = MutableStateFlow<Int?>(null)
@@ -132,12 +148,20 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
         }
     }
 
-    fun setWebDavEnabled(value: Boolean) {
-        settings.isBackupWebDavUploadEnabled = value
-        if (value) {
-            googleDriveSyncSettings.isSyncEnabled = false
-            launchJob(Dispatchers.Default) {
-                googleDriveSyncScheduler.unschedule()
+    fun selectAutoSyncMethod(method: AutoSyncMethod) {
+        launchJob(Dispatchers.Default) { autoSyncMethods.select(method) }
+    }
+
+    /** Nothing changes until there is a directory to write to; [isJustPicked] keeps from asking for one again. */
+    fun selectLocalDirectory(isJustPicked: Boolean = false) {
+        launchJob(Dispatchers.Default) {
+            val state = readBackupsDirectory()
+            backupsDirectory.value = state
+            when {
+                state is BackupDirectoryState.Ready -> autoSyncMethods.select(AutoSyncMethod.LOCAL_DIRECTORY)
+                isJustPicked ->
+                    onActionDone.call(ReversibleAction(R.string.backups_output_directory_unavailable, null))
+                else -> onDirectoryRequired.call(Unit)
             }
         }
     }
@@ -346,12 +370,12 @@ class PeriodicalBackupSettingsViewModel @Inject constructor(
     }
 
     private fun updateBackupsDirectory() = launchJob(Dispatchers.Default) {
-        val dir = settings.periodicalBackupDirectory
-        backupsDirectory.value = if (dir != null) {
-            dir.toUserFriendlyString()
-        } else {
-            BackupUtils.getAppBackupDir(appContext).path
-        }
+        backupsDirectory.value = readBackupsDirectory()
+    }
+
+    private fun readBackupsDirectory(): BackupDirectoryState {
+        val dir = settings.periodicalBackupDirectory ?: return BackupDirectoryState.NotPicked
+        return dir.toUserFriendlyString()?.let(BackupDirectoryState::Ready) ?: BackupDirectoryState.Unavailable
     }
 
     private fun updateLastBackupDate() = launchJob(Dispatchers.Default) {

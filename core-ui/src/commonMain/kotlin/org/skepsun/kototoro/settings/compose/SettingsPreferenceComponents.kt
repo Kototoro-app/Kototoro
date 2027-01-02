@@ -491,6 +491,8 @@ fun <T> SettingsChoicePreference(
     secondarySettingsContentDescription: String? = null,
     secondarySettingsIcon: ImageVector = SettingsMaterialIcons.Tune,
     dialogFooter: (@Composable () -> Unit)? = null,
+    /** False when a pick may still be refused: the row then shows [value] until the caller changes it. */
+    showsPickAtOnce: Boolean = true,
     onValueChange: (T) -> Unit,
 ) {
     var isDialogVisible by remember { mutableStateOf(false) }
@@ -597,7 +599,7 @@ fun <T> SettingsChoicePreference(
             footer = dialogFooter,
             onDismissRequest = { isDialogVisible = false },
             onValueChange = {
-                currentValue = it
+                if (showsPickAtOnce) currentValue = it
                 onValueChange(it)
                 isDialogVisible = false
             },

@@ -17,6 +17,7 @@ object BackupUtils {
     private const val DIR_BACKUPS = "backups"
     private const val PURE_NAME_PREFIX = "kototoro_pure"
     private const val PURE_DATE_PREFIX = "pure-"
+    private val EXPORT_TARGETS = setOf("mihon", "aniyomi", "usagi", "kotatsu")
     private val dateTimeFormat = SimpleDateFormat("yyyyMMdd-HHmm")
 
     @CheckResult
@@ -33,6 +34,10 @@ object BackupUtils {
     /** Both editions may save into the same folder; each one lists and trims only its own files. */
     fun isWrittenBy(edition: BackupEdition, fileName: String): Boolean =
         fileName.startsWith(PURE_NAME_PREFIX) == (edition == BackupEdition.PURE)
+
+    /** Exports for other apps end in a date as well. They are neither a backup of this library nor ours to trim. */
+    fun isExportForOtherApp(fileName: String): Boolean =
+        fileName.substringBeforeLast('_').substringAfterLast('_', "") in EXPORT_TARGETS
 
     fun parseBackupDateTime(fileName: String): Date? = try {
         dateTimeFormat.parse(
