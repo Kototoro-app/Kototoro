@@ -1,0 +1,209 @@
+package org.skepsun.kototoro.reader.domain.prepared
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CancellationException
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+
+class PreparedSrStoreTest {
+    @TempDir lateinit var temp: Path
+    private val root get() = temp.resolve("prepared").toFile()
+    private var quota = 32_768L
+    private var free = 1_000_000L
+
+    private fun store() = PreparedSrStore(root, { quota }, 4096L) { free }
+    private fun id(char: Char) = char.toString().repeat(64)
+    private val a = id('a')
+    private val b = id('b')
+    private val key get() = PreparedSrStore.ChapterKey(id('1'), id('2'), id('3'))
+
+    private fun PreparedSrStore.prepare(
+        chapterKey: PreparedSrStore.ChapterKey = key,
+        value: Int = 7,
+    ) = begin(chapterKey, listOf(a, b), 4096).use { tx ->
+        tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(ByteArray(128) { value.toByte() }) }
+        tx.writePage(b, PreparedSrStore.Format.WEBP) { it.write(ByteArray(64) { value.toByte() }) }
+        tx.commit()
+    }
+
+    @Test fun `staging invisible before complete atomic publish survives restart`() {
+        var store = store()
+        store.begin(key, listOf(a, b), 4096).use { tx ->
+            tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(42) }
+            assertNull(store.open(key))
+            assertThrows(IllegalStateException::class.java) { tx.commit() }
+            tx.writePage(b, PreparedSrStore.Format.WEBP) { it.write(43) }
+            tx.commit()
+        }
+        assertEquals(0L, store.usage().reservedBytes)
+        store = store() // Simulate new process after successful publication.
+        store.open(key)!!.use { lease ->
+            assertArrayEquals(byteArrayOf(42), lease.page(a)!!.readBytes())
+            assertArrayEquals(byteArrayOf(43), lease.page(b)!!.readBytes())
+        }
+        assertNull(store.open(key.copy(recipe = id('4'))))
+        assertNull(store.open(key.copy(archiveFingerprint = id('5'))))
+    }
+
+    @Test fun `old generation holds until last reader releases and new commit remains`() {
+        val store = store()
+        store.prepare()
+        val old = store.open(key)!!
+        val old2 = store.open(key)!!
+        val oldPage = old.page(a)!!
+        store.prepare(value = 9)
+        store.open(key)!!.use { next ->
+            assertEquals(9, next.page(a)!!.readBytes().first().toInt())
+            assertNotEquals(next.page(a), oldPage)
+        }
+        assertEquals(7, oldPage.readBytes().first().toInt())
+        old.close()
+        assertTrue(oldPage.isFile)
+        old2.close()
+        assertFalse(oldPage.exists())
+        assertNotNull(store.open(key)?.use { it.page(b) })
+    }
+
+    @Test fun `quota reservation exact writes failure and cancellation preserve previous generation`() {
+        val store = store()
+        store.prepare()
+        val before = store.usage().onDiskBytes
+        quota = before + 4096
+        store.begin(key, listOf(a, b), 4096).use { tx ->
+            assertThrows(PreparedSrStore.NoSpaceException::class.java) {
+                store.begin(key.copy(owner = id('6')), listOf(a), 1)
+            }
+            assertThrows(PreparedSrStore.NoSpaceException::class.java) {
+                tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(ByteArray(4097)) }
+            }
+        }
+        assertEquals(before, store.usage().onDiskBytes)
+        assertEquals(0, store.usage().reservedBytes)
+        store.begin(key, listOf(a, b), 4096).use { tx ->
+            assertThrows(CancellationException::class.java) {
+                tx.writePage(a, PreparedSrStore.Format.JPEG) {
+                    it.write(1)
+                    throw CancellationException()
+                }
+            }
+        }
+        assertEquals(before, store.usage().onDiskBytes)
+        store.open(key)!!.use { assertEquals(7, it.page(a)!!.readBytes().first().toInt()) }
+    }
+
+    @Test fun `zero opt in quota and an encoder IO failure never consume committed storage`() {
+        val store = store()
+        quota = 0
+        assertThrows(PreparedSrStore.NoSpaceException::class.java) {
+            store.begin(key, listOf(a), 1)
+        }
+        assertEquals(0L, store.usage().onDiskBytes)
+        quota = 32768
+        store.prepare()
+        val occupied = store.usage().onDiskBytes
+        store.begin(key, listOf(a), 4096).use { tx ->
+            assertThrows(IOException::class.java) {
+                tx.writePage(a, PreparedSrStore.Format.JPEG) {
+                    it.write(1)
+                    throw IOException("synthetic encoder/write failure")
+                }
+            }
+        }
+        assertEquals(occupied, store.usage().onDiskBytes)
+        assertEquals(0L, store.usage().reservedBytes)
+        assertNotNull(store.open(key)?.use { it.page(a) })
+    }
+
+    @Test fun `actual free space floor is enforced while writing`() {
+        val store = store()
+        store.prepare()
+        store.begin(key, listOf(a, b), 4096).use { tx ->
+            free = 4096L
+            assertThrows(PreparedSrStore.NoSpaceException::class.java) {
+                tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(1) }
+            }
+        }
+        assertNotNull(store.open(key)?.use { it.page(a) })
+    }
+
+    @Test fun `interrupted generation reclaimed on restart but published one is kept`() {
+        val store = store()
+        store.prepare()
+        val before = store.usage().onDiskBytes
+        val abandoned = store.begin(key, listOf(a,b), 4096)
+        abandoned.writePage(a, PreparedSrStore.Format.JPEG) { it.write(ByteArray(100)) }
+        assertTrue(store.usage().onDiskBytes > before)
+        // No close: simulate process death before publication. Never use old instance afterwards.
+        val restarted = store()
+        assertEquals(before, restarted.usage().onDiskBytes)
+        assertNotNull(restarted.open(key)?.use { it.page(a) })
+    }
+
+    @Test fun `explicit removal never touches original and waits for reader`() {
+        val original = temp.resolve("original.cbz").toFile().apply { writeText("synthetic original") }
+        val store = store()
+        store.prepare()
+        val lease = store.open(key)!!
+        val page = lease.page(a)!!
+        assertTrue(store.remove(key.owner))
+        assertNull(store.open(key))
+        assertTrue(page.isFile)
+        lease.close()
+        assertFalse(page.exists())
+        assertEquals("synthetic original", original.readText())
+        assertEquals(0, store.usage().onDiskBytes)
+        assertFalse(store.remove(key.owner))
+    }
+
+    @Test fun `missing or same length corrupted file cannot be used`() {
+        val store = store()
+        store.prepare()
+        store.open(key)!!.use { lease ->
+            val file = lease.page(a)!!
+            file.writeBytes(ByteArray(file.length().toInt()))
+            assertNull(lease.page(a))
+            assertTrue(lease.page(b)!!.delete())
+        }
+        assertNull(store.open(key))
+    }
+
+    @Test fun `path traversal or symlink cannot delete linked original`() {
+        val original = temp.resolve("original.cbz").toFile().apply { writeText("safe") }
+        val store = store()
+        assertThrows(IllegalArgumentException::class.java) {
+            store.begin(key, listOf("../original.cbz"), 4096)
+        }
+        store.prepare()
+        val page = store.open(key)!!.use { it.page(a)!! }
+        page.delete()
+        Files.createSymbolicLink(page.toPath(), original.toPath())
+        assertNull(store.open(key))
+        store.remove(key.owner)
+        assertEquals("safe", original.readText())
+        assertFalse(Files.isSymbolicLink(page.toPath()))
+    }
+
+    @Test fun `failed metadata publication leaves old data intact`() {
+        val store = store()
+        store.prepare()
+        store.begin(key, listOf(a), 10).use { tx ->
+            tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(1) }
+            assertThrows(PreparedSrStore.NoSpaceException::class.java) { tx.commit() }
+        }
+        assertEquals(0, store.usage().reservedBytes)
+        assertNotNull(store().open(key)?.use { it.page(a) })
+    }
+
+    @Test fun `corrupt active pointer fails closed before orphan cleanup`() {
+        val store = store()
+        store.prepare()
+        val page = store.open(key)!!.use { it.page(a)!! }
+        File(root, "owner-${key.owner}").writeText("not a generation")
+        assertThrows(IllegalStateException::class.java) { store() }
+        assertTrue(page.isFile)
+    }
+}
