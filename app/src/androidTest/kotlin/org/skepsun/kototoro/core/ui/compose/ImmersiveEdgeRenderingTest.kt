@@ -58,7 +58,8 @@ class ImmersiveEdgeRenderingTest {
                                 if (blurred) {
                                     Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Color.Red))
                                     Box(Modifier.matchParentSize().background(Color.White))
-                                    ImmersiveEdgeBlur(backdrop, edge, 240.dp, 16.dp, Modifier.fillMaxWidth())
+                                    // The copy fades out below 4 px of radius. 40 dp keeps every sample above that.
+                                    ImmersiveEdgeBlur(backdrop, edge, 240.dp, 40.dp, Modifier.fillMaxWidth())
                                 } else {
                                     ImmersiveEdgeGradient(240.dp, Color.Black, edge, Modifier.fillMaxWidth())
                                 }

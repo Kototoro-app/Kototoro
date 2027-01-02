@@ -308,7 +308,6 @@ private class DrawBackdropNode(
     }
 
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
-        val canvas = drawContext.canvas
         val padding = padding
         val scale = resolutionScale
 
@@ -316,6 +315,8 @@ private class DrawBackdropNode(
         // including blur padding) so backdrop base fills cover the entire input texture regardless
         // of resolutionScale; translate and scale only the captured backdrop draw itself.
         onDrawBackdrop {
+            // The receiver's canvas: onDrawBackdrop may record this draw into a layer of its own.
+            val canvas = drawContext.canvas
             if (padding != 0f) {
                 canvas.translate(padding, padding)
             }
@@ -490,7 +491,7 @@ private class DrawBackdropNode(
         if (!isRenderEffectSupported()) return
 
         effectScope.apply(effects)
-        val wantedScale = if (effectScope.renderEffect != null && !effectScope.requiresFullResolution) {
+        val wantedScale = if (effectScope.renderEffect != null) {
             1f / (BackdropQuality.inputScale * backdrop.effectInputScale).coerceIn(0.25f, 1f)
         } else {
             1f
