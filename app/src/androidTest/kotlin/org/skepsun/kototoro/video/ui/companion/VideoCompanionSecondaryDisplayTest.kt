@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Window
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.Lifecycle
@@ -25,6 +27,8 @@ import androidx.test.runner.lifecycle.Stage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.roundToInt
 import javax.inject.Inject
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
@@ -44,12 +48,12 @@ import org.skepsun.kototoro.video.ui.VideoPlayerActivity
 /**
  * Opt-in Android-system two-display integration fixture.
  *
- * The runner must create a Developer Options overlay display and pass its real logical ID
- * as duoSecondaryDisplayId. After READY_TO_REMOVE_DISPLAY:<id> is logged, the runner removes
- * that overlay and restores its original global setting, including on failure. We do not write
- * device settings from inside this test. An absent argument skips the test on ordinary CI.
+ * The runner creates a native emulator secondary display (or a Developer Options overlay)
+ * and passes its real logical ID as duoSecondaryDisplayId. After READY_TO_REMOVE_DISPLAY:<id>
+ * is logged, the runner removes the test display and restores its original state, including on
+ * failure. We do not write device settings from inside this test. An absent argument skips CI.
  *
- * The overlay is intentionally NOT accepted by production handheld detection. Only this test
+ * A development emulator display is intentionally NOT accepted by production handheld detection. Only this test
  * installs a capability into the actual video owner. Commands, playback, ActivityOptions,
  * display routing, input, and Activity/session teardown are otherwise the real implementations.
  * This is not evidence that an OEM handheld's physical panels or buttons behave identically.
@@ -69,7 +73,7 @@ class VideoCompanionSecondaryDisplayTest {
     fun actualSecondaryDisplayControlsRealOwnerAndBackAndRemovalRevokeCapability() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val suppliedDisplay = InstrumentationRegistry.getArguments().getString("duoSecondaryDisplayId")?.toIntOrNull()
-        assumeTrue("Requires an externally created overlay display and duoSecondaryDisplayId", suppliedDisplay != null)
+        assumeTrue("Requires an externally created test display and duoSecondaryDisplayId", suppliedDisplay != null)
         val displayId = requireNotNull(suppliedDisplay)
         val context = instrumentation.targetContext
         val displayManager = requireNotNull(context.getSystemService(DisplayManager::class.java))
@@ -102,6 +106,8 @@ class VideoCompanionSecondaryDisplayTest {
             .apply { isAccessible = true }
         val automation = instrumentation.uiAutomation
         val originalFlags = automation.serviceInfo.flags
+        val inputProbes = mutableListOf<SecondaryWindowInputProbe>()
+        val receivedCommands = CopyOnWriteArrayList<VideoCompanionCommand>()
 
         fun await(label: String, timeoutMs: Long = 20_000L, condition: () -> Boolean) {
             val deadline = SystemClock.uptimeMillis() + timeoutMs
@@ -292,6 +298,8 @@ class VideoCompanionSecondaryDisplayTest {
             ActivityScenario.launch<VideoPlayerActivity>(ownerIntent).use { ownerScenario ->
                 lateinit var originalPlayer: VideoPlayerEngine
                 lateinit var actualOwner: VideoPlayerActivity
+                lateinit var ownerInput: SecondaryWindowInputProbe
+                lateinit var secondaryInput: SecondaryWindowInputProbe
                 // The 120-second low-resolution fixture survives severely janky emulator
                 // startup without hitting the production <90s suspicious-short-media heuristic.
                 // The longer test-only observation window changes no production timeout.
@@ -316,16 +324,36 @@ class VideoCompanionSecondaryDisplayTest {
                             !originalPlayer.isPlaying && originalPlayer.positionMs in 500L..2_000L
                     }
                 }
+                ownerScenario.onActivity { owner ->
+                    ownerInput = SecondaryWindowInputProbe.attach(owner, "owner")
+                    inputProbes += ownerInput
+                }
                 fun openTestCompanion(): VideoCompanionSession {
                     lateinit var scoped: VideoCompanionSession
                     ownerScenario.onActivity { owner ->
                         val primaryDisplayId = requireNotNull(owner.display).displayId
                         assertNotEquals("Fixture must use a real, different display", primaryDisplayId, displayId)
-                        assertNull("Production must reject a developer overlay as a handheld panel",
+                        assertNull("Production must reject a development emulator display as a handheld panel",
                             DualScreenCoordinator.snapshot(owner).secondaryDisplayId)
                         assertSame(originalPlayer, engineField.get(owner))
                         close.invoke(owner)
-                        scoped = VideoCompanionSession(displayId) { command -> dispatch.invoke(owner, command) }
+                        scoped = VideoCompanionSession(displayId) { command ->
+                            receivedCommands += command
+                            val before = scoped.state.value
+                            val revision = when (command) {
+                                is VideoCompanionCommand.TogglePlayback -> command.revision
+                                is VideoCompanionCommand.Seek -> command.revision
+                                is VideoCompanionCommand.Episode -> command.revision
+                                is VideoCompanionCommand.Stream -> command.revision
+                            }
+                            Log.i(TAG, "REAL_COMMAND kind=${command.javaClass.simpleName} revision=$revision" +
+                                " currentRevision=${before?.revision} capabilityCurrent=${VideoCompanionSessions.find(scoped.token, displayId) === scoped}" +
+                                " ownerLifecycle=${owner.lifecycle.currentState} loading=${before?.loading} locked=${before?.locked}" +
+                                " playingBefore=${originalPlayer.isPlaying}")
+                            dispatch.invoke(owner, command)
+                            Log.i(TAG, "REAL_COMMAND_DELEGATED kind=${command.javaClass.simpleName}" +
+                                " playingImmediate=${originalPlayer.isPlaying} sessionPlaying=${scoped.state.value?.playing}")
+                        }
                         // Only test setup installs this capability. None of the production
                         // launch/display policy checks is changed or bypassed in shipped code.
                         sessionField.set(owner, scoped)
@@ -338,6 +366,10 @@ class VideoCompanionSecondaryDisplayTest {
                         owner.startActivity(companionIntent, ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle())
                     }
                     await("actual companion Activity on different display $displayId") { activeCompanionOnSecondary() }
+                    instrumentation.runOnMainSync {
+                        secondaryInput = SecondaryWindowInputProbe.attach(requireNotNull(actualCompanion()), "secondary")
+                        inputProbes += secondaryInput
+                    }
                     ownerScenario.onActivity { owner ->
                         assertTrue("Owner should remain visible", owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
                         assertSame(originalPlayer, engineField.get(owner))
@@ -364,7 +396,28 @@ class VideoCompanionSecondaryDisplayTest {
                 // Touch play on the secondary display. The real owner, not a fake command sink,
                 // must resume its existing Media3 engine and publish the new playing state.
                 val playBounds = control(R.string.video_play, first).bounds
+                val touchStart = secondaryInput.touches.size
+                val ownerTouchStart = ownerInput.touches.size
+                val commandStart = receivedCommands.size
                 input("tap ${playBounds.centerX()} ${playBounds.centerY()}")
+                try {
+                    await("actual Android touch DOWN and UP delivered to secondary window") {
+                        val delivered = secondaryInput.touches.drop(touchStart)
+                        delivered.any { it.action == MotionEvent.ACTION_DOWN } &&
+                            delivered.any { it.action == MotionEvent.ACTION_UP }
+                    }
+                } catch (failure: IllegalStateException) {
+                    Log.e(TAG, "TOUCH_DELIVERY_FAILURE target=$playBounds secondaryNew=${secondaryInput.touches.drop(touchStart)}" +
+                        " ownerNew=${ownerInput.touches.drop(ownerTouchStart)} commandsNew=${receivedCommands.size - commandStart}")
+                    recordUiState("no actual secondary touch delivery", first)
+                    throw failure
+                }
+                assertTrue("Actual secondary touch must land in the placed Play control",
+                    secondaryInput.touches.drop(touchStart).any { it.action == MotionEvent.ACTION_UP &&
+                        playBounds.contains(it.rawX.roundToInt(), it.rawY.roundToInt()) })
+                await("actual secondary touch reached the real session command sink") {
+                    receivedCommands.drop(commandStart).any { it is VideoCompanionCommand.TogglePlayback }
+                }
                 await("real owner playing after secondary touch") {
                     onMain {
                         // The fixture did not install the production topology subscription;
@@ -376,7 +429,16 @@ class VideoCompanionSecondaryDisplayTest {
 
                 control(R.string.video_pause, first)
                 focusUsingDpad(R.string.video_pause, first)
+                val keyStart = secondaryInput.keys.size
+                val pauseCommandStart = receivedCommands.size
                 input("keyevent KEYCODE_DPAD_CENTER")
+                await("actual DPAD CENTER DOWN and UP delivered to secondary window") {
+                    val delivered = secondaryInput.keys.drop(keyStart).filter { it.keyCode == KeyEvent.KEYCODE_DPAD_CENTER }
+                    delivered.any { it.action == KeyEvent.ACTION_DOWN } && delivered.any { it.action == KeyEvent.ACTION_UP }
+                }
+                await("actual DPAD center reached the real session command sink") {
+                    receivedCommands.drop(pauseCommandStart).any { it is VideoCompanionCommand.TogglePlayback }
+                }
                 await("real owner paused after secondary DPAD center") {
                     onMain {
                         publish.invoke(actualOwner)
@@ -394,9 +456,9 @@ class VideoCompanionSecondaryDisplayTest {
 
                 val second = openTestCompanion()
                 Log.i(TAG, "READY_TO_REMOVE_DISPLAY:$displayId")
-                // External, lock-owning test runner removes the overlay now. Android may destroy
+                // External, lock-owning test runner removes the test display now. Android may destroy
                 // or relocate the window; the real companion lifecycle must revoke either way.
-                await("external runner removed the overlay display", 45_000L) { displayManager.getDisplay(displayId) == null }
+                await("external runner removed the test display", 45_000L) { displayManager.getDisplay(displayId) == null }
                 await("display removal invalidated real companion capability") { onMain { second.isClosed } }
                 ownerScenario.onActivity { owner ->
                     assertTrue(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -405,6 +467,7 @@ class VideoCompanionSecondaryDisplayTest {
                 }
             }
         } finally {
+            instrumentation.runOnMainSync { inputProbes.asReversed().forEach(SecondaryWindowInputProbe::detach) }
             automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
             fixture.delete()
         }
