@@ -34,11 +34,9 @@ class LocalMangaDirOutputTest {
 	fun setUp() {
 		mockkStatic(Uri::class)
 		every { Uri.fromFile(any()) } answers {
-			val physicalPath = firstArg<File>().absolutePath
 			val uriText = firstArg<File>().toURI().toString()
 			mockk<Uri> {
 				every { scheme } returns "file"
-					every { path } returns physicalPath
 				every { toString() } returns uriText
 			}
 		}
@@ -195,6 +193,15 @@ class LocalMangaDirOutputTest {
         val chapters = listOf(chapter(51), chapter(52), chapter(53))
         val manga = content(chapters)
         val files = chapters.map { File(root, "${it.id}.cbz") }
+        // The mockable Android SDK has no Uri implementation. Stub concrete values outside
+        // MockK's Uri.fromFile answer to avoid nested recordings returning relaxed empty strings.
+        for (file in files) {
+            val fileUri = mockk<Uri>()
+            every { fileUri.scheme } returns "file"
+            every { fileUri.path } returns file.absolutePath
+            every { fileUri.toString() } returns file.toURI().toString()
+            every { Uri.fromFile(file) } returns fileUri
+        }
         files[0].writeText("original one")
         files[2].writeText("original three")
         writeIndex(manga, chapters.zip(files.map { it.name }).toMap())
