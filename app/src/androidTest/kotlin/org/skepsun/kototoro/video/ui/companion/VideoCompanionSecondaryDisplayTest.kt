@@ -225,7 +225,9 @@ class VideoCompanionSecondaryDisplayTest {
             try {
                 await("real placed Compose secondary-display control '$label'", timeoutMs = 35_000L) {
                     latest = inspectComposeControl(stringId)
-                    latest?.control != null && latest?.windowFocused == true
+                    // The actual touch is allowed to move window focus from the primary
+                    // display to this already attached, visible and placed secondary control.
+                    latest?.control != null
                 }
             } catch (failure: IllegalStateException) {
                 recordComposeState("missing $label", latest)
@@ -253,7 +255,8 @@ class VideoCompanionSecondaryDisplayTest {
                 val inspection = inspectComposeControl(stringId)
                 val target = inspection?.control
                 val focused = inspection?.focused
-                if (target?.focused == true || (target != null && target.semanticsId == focused?.semanticsId)) return
+                if (inspection?.windowFocused == true &&
+                    (target?.focused == true || (target != null && target.semanticsId == focused?.semanticsId))) return
                 val preferred = if (target != null && focused != null) {
                     val dx = target.bounds.centerX() - focused.bounds.centerX()
                     val dy = target.bounds.centerY() - focused.bounds.centerY()
@@ -271,8 +274,8 @@ class VideoCompanionSecondaryDisplayTest {
                 val settleUntil = SystemClock.uptimeMillis() + 2_500L
                 while (SystemClock.uptimeMillis() < settleUntil) {
                     val next = inspectComposeControl(stringId)
-                    if (next?.control?.focused == true ||
-                        (next?.control != null && next.control.semanticsId == next.focused?.semanticsId)) return
+                    if (next?.windowFocused == true && (next.control?.focused == true ||
+                        (next.control != null && next.control.semanticsId == next.focused?.semanticsId))) return
                     if (next?.focused?.semanticsId != focused?.semanticsId) break
                     SystemClock.sleep(100)
                 }
