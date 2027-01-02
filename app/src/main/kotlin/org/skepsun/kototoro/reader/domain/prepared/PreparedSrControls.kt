@@ -26,9 +26,9 @@ import org.skepsun.kototoro.settings.compose.SettingsActionPreference
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.SettingsChoicePreference
 
-/** Release gate until archive revalidation cost and on-device integration pass the acceptance matrix. */
+/** Available in Standard builds; a zero quota still prohibits new persistent output. */
 internal val preparedSrManagementAvailable: Boolean get() =
-    org.skepsun.kototoro.BuildConfig.DEBUG && !org.skepsun.kototoro.core.edition.EditionProfile.isPure
+    !org.skepsun.kototoro.core.edition.EditionProfile.isPure
 
 @Composable
 private fun runtime(): PreparedSrRuntime {
