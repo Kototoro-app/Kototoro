@@ -15,7 +15,8 @@ import org.skepsun.kototoro.core.network.BaseHttpClient
 import org.skepsun.kototoro.core.network.createKtorOkHttpClient
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
-import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
+import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
+import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerType
 import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
@@ -33,12 +34,13 @@ class AniListDetailsProgressGateway @Inject constructor(
     private val database: MangaDatabase,
     private val settings: AppSettings,
 ) {
-    private val progressOperations = Mutex()
+    private val progressOperations = ScrobblerService.entries.associateWith { Mutex() }
 
     private val api: TrackingAccountApi by lazy {
         // Use the captured token only. The legacy interceptor can replace the supplied Authorization
         // header with the current account's token and is deliberately not installed here.
         val client = baseClient.newBuilder()
+            .cookieJar(okhttp3.CookieJar.NO_COOKIES)
             .followRedirects(false)
             .followSslRedirects(false)
             // A timed-out mutation must be checked on the next explicit sync, not replayed.
@@ -65,7 +67,7 @@ class AniListDetailsProgressGateway @Inject constructor(
         target: Target,
         proposal: AniListAdvanceProposal?,
         isCurrentTarget: () -> Boolean,
-    ): AniListSyncResult = progressOperations.withLock {
+    ): AniListSyncResult = progressOperations.getValue(target.service).withLock {
         if (!settings.trackerTwoWayProgressEnabled) return@withLock AniListSyncResult.Stale
         val account = account(target.service) ?: return@withLock AniListSyncResult.Stale
         val store = store(target, account) { settings.trackerTwoWayProgressEnabled && isCurrentTarget() }
@@ -79,28 +81,28 @@ class AniListDetailsProgressGateway @Inject constructor(
     }
 
     /** Must be called outside a Room write transaction; foreground sync also reads Room. */
-    suspend fun reportChapterProgress(binding: ScrobblingEntity, progress: Int, video: Boolean = false) = progressOperations.withLock {
-        val service = ScrobblerService.entries.firstOrNull { it.id == binding.scrobbler } ?: return@withLock
-        val account = account(service) ?: return@withLock
-        val mediaId = binding.targetId.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: return@withLock
-        val dao = database.getScrobblingDao()
-        suspend fun stillCurrent(): Boolean {
-            if (account(service) != account) return false
-            val current = dao.findByLocalManga(service.id, binding.mangaId) ?: return false
-            return current.id == binding.id && current.targetId == binding.targetId &&
-                // This cache may suppress duplicate reports, but can never authorize an upload.
-                current.mediaType == binding.mediaType && current.chapter < progress && account(service) == account
-        }
-        val session = TrackingSession(service.id, account.token, userId = account.id.toString())
-        val advanced = when (service) {
-            ScrobblerService.MAL -> api.reportMalReaderProgress(session, mediaId, video, progress, ::stillCurrent)
-            ScrobblerService.ANILIST -> api.reportAniListProgress(session, mediaId, binding.id, progress, ::stillCurrent)
-            ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
-                api.reportCatalogTrackerChapter(session, mediaId, binding.id, video, progress, ::stillCurrent)
-            else -> false
-        }
-        if (advanced && account(service) == account) {
-            dao.advanceCachedChapter(service.id, binding.id, binding.mangaId, binding.targetId, binding.mediaType, progress)
+    internal suspend fun reportChapterProgress(
+        report: ProgressRequest,
+        video: Boolean = false,
+    ): ConfirmedProgress? {
+        val binding = report.entry
+        val service = ScrobblerService.entries.single { it.id == binding.scrobbler }
+        val mediaId = binding.targetId.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt() ?: return null
+        val userId = report.session.userId.takeIf { it in 1..Int.MAX_VALUE.toLong() } ?: return null
+        val session = TrackingSession(service.id, report.session.token, userId = userId.toString())
+        val progress = report.chapter
+        return progressOperations.getValue(service).withLock {
+            if (!report.isCurrent()) return@withLock null
+            val advanced = when (service) {
+                ScrobblerService.MAL ->
+                    api.reportMalReaderProgress(session, mediaId, video, progress, report::isCurrent)
+                ScrobblerService.ANILIST ->
+                    api.reportAniListProgress(session, mediaId, binding.id, progress, report::isCurrent)
+                ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
+                    api.reportCatalogTrackerChapter(session, mediaId, binding.id, video, progress, report::isCurrent)
+                else -> false
+            }
+            if (advanced) ConfirmedProgress(progress) else null
         }
     }
 

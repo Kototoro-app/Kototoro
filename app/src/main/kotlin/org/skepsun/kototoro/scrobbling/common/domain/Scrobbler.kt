@@ -19,6 +19,7 @@ import org.skepsun.kototoro.core.util.ext.sanitize
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.util.findById
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.scrobbling.common.data.PendingProgress
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingPreview
@@ -52,6 +53,8 @@ abstract class Scrobbler(
             emit(cached)
         }
     }
+
+    internal val readerProgress get() = repository.readerProgress
 
     val isEnabled: Boolean
         get() = repository.isAuthorized
@@ -96,6 +99,10 @@ abstract class Scrobbler(
 
     suspend fun scrobble(manga: Content, chapterId: Long) {
         if (!supportsIntegerProgress) return
+        val tracker = readerProgress ?: return
+        val session = tracker.session() ?: return
+        val binding = db.getScrobblingDao().progressBindings(manga.id)
+            .singleOrNull { it.entry.scrobbler == scrobblerService.id } ?: return
         var chapters = manga.chapters
         if (chapters.isNullOrEmpty()) {
             chapters = mangaRepositoryFactory.create(manga.source).getDetails(manga).chapters
@@ -105,8 +112,7 @@ abstract class Scrobbler(
             "Chapter $chapterId not found in this manga"
         }
         val number = resolveAbsoluteChapterNumber(chapters, chapter)
-        val entity = resolveScrobblingEntity(manga.id) ?: return
-        repository.reportChapterProgress(entity, number)
+        tracker.dispatch(PendingProgress(binding, session), number)
     }
 
     suspend fun getScrobblingInfoOrNull(mangaId: Long): ScrobblingInfo? {

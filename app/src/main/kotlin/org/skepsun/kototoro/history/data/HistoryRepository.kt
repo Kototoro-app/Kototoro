@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.core.db.TABLE_CHAPTERS
 import org.skepsun.kototoro.core.db.TABLE_HISTORY
 import org.skepsun.kototoro.core.db.TABLE_MANGA
@@ -39,6 +40,7 @@ import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentTag
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.findById
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 import org.skepsun.kototoro.search.domain.SearchKind
@@ -253,7 +255,7 @@ class HistoryRepository @Inject constructor(
             return
         }
         assert(manga.chapters != null)
-        val storedWork = db.withTransaction {
+        val (storedWork, reports) = db.withTransaction {
             val storedManga = mangaRepository.storeContentAndReturn(manga, replaceExisting = true)
             val branch = manga.chapters?.findById(chapterId)?.branch
             val now = System.currentTimeMillis()
@@ -283,10 +285,13 @@ class HistoryRepository @Inject constructor(
             )
             // The history row and tracked updates must use the same persisted work identity.
             newChaptersUseCaseProvider.get()(storedManga, chapterId, percent, finishedChapterIds)
-            // Only queued here, where saves come one after another, so that trackers hear of them in the same order.
-            progressReporter.report(manga.copy(id = storedManga.id), chapterId)
-            storedManga
+            // Bind reports to this exact save. A rollback must never publish a report.
+            val reports = runCatchingCancellable { progressReporter.snapshot(db, storedManga.id) }
+                .onFailure { it.printStackTraceDebug() }.getOrDefault(emptyList())
+            storedManga to reports
         }
+        runCatchingCancellable { progressReporter.report(reports, manga, chapterId) }
+            .onFailure { it.printStackTraceDebug() }
         applyAutoCompletedStatus(storedWork.id, percent)
     }
 

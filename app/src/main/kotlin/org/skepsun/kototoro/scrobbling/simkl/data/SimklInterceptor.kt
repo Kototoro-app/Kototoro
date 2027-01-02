@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.simkl.data
 
+import org.skepsun.kototoro.scrobbling.common.data.readerToken
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.skepsun.kototoro.core.network.CommonHeaders
@@ -45,7 +46,7 @@ class SimklInterceptor(
             .header(HEADER_SIMKL_API_KEY, clientId)
             .header(CommonHeaders.USER_AGENT, "$APP_NAME/$appVersion")
         if (!sourceRequest.url.encodedPath.contains("/oauth/")) {
-            storage.accessToken?.let {
+            sourceRequest.readerToken(storage)?.let {
                 request.header(CommonHeaders.AUTHORIZATION, "Bearer $it")
             }
         }

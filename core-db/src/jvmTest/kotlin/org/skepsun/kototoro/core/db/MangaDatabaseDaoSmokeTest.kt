@@ -126,23 +126,44 @@ class MangaDatabaseDaoSmokeTest {
             val link = org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity(
                 scrobbler = 7, id = 10, mangaId = 42, targetId = 100, status = "1", chapter = 24, comment = null, rating = 0f,
             )
-            suspend fun confirm(progress: Int, status: String? = null) = dao.updateCachedChapter(
-                link.scrobbler, link.id, link.mangaId, link.targetId, link.mediaType, progress, status,
-            )
             dao.upsert(link)
-            // Changed while the site was still answering.
-            dao.upsert(link.copy(status = "2", rating = .8f))
-            confirm(25)
-            assertEquals(link.copy(status = "2", rating = .8f, chapter = 25), dao.findByLocalManga(7, 42))
-            confirm(1, status = "completed")
-            assertEquals(link.copy(status = "completed", rating = .8f, chapter = 1), dao.findByLocalManga(7, 42))
+            val first = dao.progressBindings(42).single()
+            val edited = link.copy(status = "2", rating = .8f)
+            dao.upsert(edited)
+            assertEquals(false, dao.updateCachedChapter(link, 25, "completed", first.revision))
+            assertEquals(false, dao.updateCachedChapter(link, 25, "completed"))
+            assertEquals(edited, dao.findByLocalManga(7, 42))
+
+            val binding = dao.progressBindings(42).single()
+            dao.updatePreview(7, 10, 42, 100, "", "Preview", null, null, null)
+            assertEquals("Preview", dao.findByLocalManga(7, 42)?.remoteTitle)
+            dao.updatePreview(7, 10, 42, 100, "", null, null, null, null)
+            assertEquals(false, dao.updateCachedChapter(edited.copy(mediaType = "shows"), 25, null, binding.revision))
+            assertEquals(false, dao.updateCachedChapter(edited, 1, null, binding.revision))
+            assertEquals(true, dao.updateCachedChapter(edited, 25, null, binding.revision))
+            val advanced = edited.copy(chapter = 25)
+            assertEquals(advanced, dao.findByLocalManga(7, 42))
+            assertEquals(false, dao.updateCachedChapter(edited, 26, null, binding.revision))
+
+            // A deliberate rewind wins even if a later report observed the same chapter before the edit.
+            assertEquals(true, dao.updateCachedChapter(advanced, 24, null))
+            assertEquals(false, dao.updateCachedChapter(edited, 26, null, binding.revision))
+            val beforeRelink = dao.progressBindings(42).single()
+            dao.deleteByLocalManga(7, 42)
+            dao.upsert(edited)
+            assertEquals(false, dao.updateCachedChapter(edited, 26, null, beforeRelink.revision))
+            assertEquals(edited, dao.findByLocalManga(7, 42))
+            val movie = edited.copy(chapter = 0, mediaType = "movies")
+            dao.deleteByLocalManga(7, 42)
+            dao.upsert(movie)
+            val movieLink = dao.progressBindings(42).single()
+            assertEquals(true, dao.updateCachedChapter(movie, 1, "completed", movieLink.revision))
+            assertEquals(movie.copy(chapter = 1, status = "completed"), dao.findByLocalManga(7, 42))
 
             dao.upsert(link.copy(targetId = 101))
-            confirm(26)
-            assertEquals(link.copy(targetId = 101), dao.findByLocalManga(7, 42))
-
+            assertEquals(false, dao.updateCachedChapter(link, 26, null))
             dao.deleteByLocalManga(7, 42)
-            confirm(26)
+            assertEquals(false, dao.updateCachedChapter(link, 26, null))
             assertNull(dao.findByLocalManga(7, 42))
         } finally { db.close() }
     }

@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.scrobbling.simkl.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
+import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
+import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
+import org.skepsun.kototoro.scrobbling.common.data.forReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -18,7 +22,9 @@ import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.parsers.util.await
 import org.skepsun.kototoro.parsers.util.parseJson
 import org.skepsun.kototoro.parsers.util.parseJsonArray
+import org.skepsun.kototoro.core.util.ext.ensureSuccess
 import org.skepsun.kototoro.parsers.util.parseRaw
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.parsers.util.json.mapJSONNotNull
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerRepository
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
@@ -306,6 +312,7 @@ class SimklRepository @Inject constructor(
         get() = storage.user
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         require(!code.isNullOrBlank()) { "Simkl authorization code is missing" }
         check(clientSecret.isNotBlank()) { "Missing Simkl client secret" }
         val payload = JSONObject().apply {
@@ -320,8 +327,10 @@ class SimklRepository @Inject constructor(
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         val response = okHttp.newCall(request).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.optString("refresh_token").ifBlank { null }
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.optString("refresh_token").ifBlank { null },
+            isRefresh = false,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -440,35 +449,51 @@ class SimklRepository @Inject constructor(
         )
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
-        val entity = db.findScrobblingByManga(ScrobblerService.SIMKL.id, mangaId)
-        requireNotNull(entity) { "Scrobbling info for manga $mangaId not found" }
-        val endpoint = contentTypeHints[entity.targetId] ?: resolveEndpoint(entity.targetId)
-        if (endpoint == SimklEndpoint.MOVIES) {
-            postWatchlistUpdate(
-                endpoint = endpoint,
-                targetId = entity.targetId,
-                status = "completed",
-                watchedAt = nowUtc(),
-            )
-            contentTypeHints[entity.targetId] = endpoint
-            db.updateScrobblingProgress(entity, WATCHED_MOVIE_PROGRESS, status = "completed")
-            return
-        }
-        postHistoryUpdate(
-            targetId = entity.targetId,
-            episode = chapter,
-            status = null,
-            comment = entity.comment,
-        )
-        contentTypeHints[entity.targetId] = endpoint
-        db.updateScrobblingProgress(entity, chapter)
+    private val reportClient by lazy { okHttp.forReaderProgress() }
+
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.SIMKL) { report ->
+        postProgress(report.entry, report.chapter, report)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
         val entity = db.findScrobblingByManga(ScrobblerService.SIMKL.id, mangaId)
         requireNotNull(entity) { "Scrobbling info for manga $mangaId not found" }
-        val endpoint = contentTypeHints[entity.targetId] ?: resolveEndpoint(entity.targetId)
+        val confirmed = postProgress(entity, chapter, null) ?: return@manual
+        db.updateScrobblingProgress(entity, confirmed.chapter, confirmed.status)
+    }
+
+    private suspend fun endpointFor(entity: ScrobblingEntity, report: ProgressRequest? = null): SimklEndpoint {
+        SimklEndpoint.fromApiValue(entity.mediaType)?.let { return it }
+        SimklEndpoint.fromUrl(entity.remoteUrl)?.let { return it }
+        // Legacy links lack a kind. A failed lookup or an unrelated catalog hint cannot authorize a write.
+        return checkNotNull(tryResolveEndpoint(entity.targetId, report)) { "Unknown Simkl media type" }
+    }
+
+    private suspend fun postProgress(
+        entity: ScrobblingEntity, chapter: Int, report: ProgressRequest?,
+    ): ConfirmedProgress? {
+        val endpoint = endpointFor(entity, report)
+        if (report != null && !report.isCurrent()) return null
+        if (endpoint == SimklEndpoint.MOVIES) {
+            if (report != null && entity.chapter >= WATCHED_MOVIE_PROGRESS) return null
+            if (chapter == 0) {
+                val status = entity.status?.takeUnless { it == "completed" } ?: DEFAULT_WATCHLIST_STATUS
+                postWatchlistUpdate(endpoint, entity.targetId, status, null)
+                return ConfirmedProgress(0, status)
+            }
+            postWatchlistUpdate(endpoint, entity.targetId, "completed", nowUtc(), report)
+            return ConfirmedProgress(WATCHED_MOVIE_PROGRESS, "completed")
+        }
+        postHistoryUpdate(entity.targetId, chapter, status = null, comment = null, report = report)
+        return ConfirmedProgress(chapter)
+    }
+
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
+        val entity = db.findScrobblingByManga(ScrobblerService.SIMKL.id, mangaId)
+        requireNotNull(entity) { "Scrobbling info for manga $mangaId not found" }
+        val endpoint = endpointFor(entity)
         val resolvedStatus = status ?: entity.status
         val resolvedComment = comment ?: entity.comment
         if (resolvedStatus != entity.status) {
@@ -491,14 +516,8 @@ class SimklRepository @Inject constructor(
             rating > 0f -> postRatingUpdate(endpoint, entity.targetId, rating)
             entity.rating > 0f -> removeRating(endpoint, entity.targetId)
         }
-        saveRate(
-            mangaId = mangaId,
-            targetId = entity.targetId,
-            endpoint = endpoint,
-            status = resolvedStatus,
-            chapter = entity.chapter,
-            comment = resolvedComment,
-            rating = rating.coerceIn(0f, 1f),
+        db.upsertScrobblingForManga(
+            entity.copy(status = resolvedStatus, comment = resolvedComment, rating = rating.coerceIn(0f, 1f)),
         )
     }
 
@@ -620,6 +639,7 @@ class SimklRepository @Inject constructor(
         targetId: Long,
         status: String?,
         watchedAt: String?,
+        report: ProgressRequest? = null,
     ) {
         val payload = JSONObject().apply {
             put(endpoint.listKey(), JSONArray().apply {
@@ -635,8 +655,10 @@ class SimklRepository @Inject constructor(
         val request = Request.Builder()
             .url("$BASE_API_URL/sync/add-to-list")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .tag(ProgressRequest::class.java, report)
             .build()
-        okHttp.newCall(request).await().parseRaw()
+        val client = if (report == null) okHttp else reportClient
+        client.newCall(request).await().use { it.ensureSuccess() }
     }
 
     private suspend fun postHistoryUpdate(
@@ -644,6 +666,7 @@ class SimklRepository @Inject constructor(
         episode: Int?,
         status: String?,
         comment: String?,
+        report: ProgressRequest? = null,
     ) {
         val payload = JSONObject().apply {
             put("shows", JSONArray().apply {
@@ -672,8 +695,10 @@ class SimklRepository @Inject constructor(
         val request = Request.Builder()
             .url("$BASE_API_URL/sync/history")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .tag(ProgressRequest::class.java, report)
             .build()
-        okHttp.newCall(request).await().parseRaw()
+        val client = if (report == null) okHttp else reportClient
+        client.newCall(request).await().use { it.ensureSuccess() }
     }
 
     private suspend fun postRatingUpdate(endpoint: SimklEndpoint, targetId: Long, rating: Float) {
@@ -725,14 +750,16 @@ class SimklRepository @Inject constructor(
             ?: SimklEndpoint.ANIME
     }
 
-    private suspend fun tryResolveEndpoint(id: Long): SimklEndpoint? {
+    private suspend fun tryResolveEndpoint(id: Long, report: ProgressRequest? = null): SimklEndpoint? {
+        val client = if (report == null) okHttp else reportClient
         for (endpoint in SimklEndpoint.entries) {
             val request = Request.Builder()
                 .url(endpoint.buildDetailsUrl(clientId, id))
                 .get()
+                .tag(ProgressRequest::class.java, report)
                 .build()
-            val response = runCatching {
-                okHttp.newCall(request).await().parseJson()
+            val response = runCatchingCancellable {
+                client.newCall(request).await().parseJson()
             }.getOrNull() ?: continue
             val resolvedId = response.optJSONObject("ids").optLongOrNull("simkl") ?: continue
             if (resolvedId == id) {
@@ -1244,6 +1271,7 @@ class SimklRepository @Inject constructor(
             ScrobblingEntity(
                 scrobbler = ScrobblerService.SIMKL.id,
                 id = targetId.toInt(),
+                mediaType = endpoint.detailPath,
                 mangaId = mangaId,
                 targetId = targetId,
                 status = status,

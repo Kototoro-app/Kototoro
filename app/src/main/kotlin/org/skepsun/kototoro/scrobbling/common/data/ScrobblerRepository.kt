@@ -29,7 +29,7 @@ interface ScrobblerRepository {
     suspend fun createRate(mangaId: Long, content: ScrobblerContent)
 
     /** Chapter-derived reports are distinct from explicitly setting a tracker count. */
-    suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) = updateRate(entry.id, entry.mangaId, chapter)
+    val readerProgress: ReaderProgress? get() = null
 
     suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int)
 

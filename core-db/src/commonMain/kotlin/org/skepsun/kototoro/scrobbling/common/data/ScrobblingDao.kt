@@ -1,10 +1,28 @@
 package org.skepsun.kototoro.scrobbling.common.data
 
 import androidx.room.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
+
+/** Only the routing and progress fields are needed on the history save path. */
+data class ProgressTarget(
+    val scrobbler: Int,
+    val id: Int,
+    @ColumnInfo(name = "manga_id") val mangaId: Long,
+    @ColumnInfo(name = "target_id") val targetId: Long,
+    @ColumnInfo(name = "media_type") val mediaType: String,
+    val chapter: Int,
+    val status: String?,
+)
+
+fun ScrobblingEntity.progressTarget() = ProgressTarget(scrobbler, id, mangaId, targetId, mediaType, chapter, status)
+
+/** Ephemeral, like the reader queue. Re-inserting even an identical row ends the previous revision. */
+class ProgressBinding(val entry: ProgressTarget, val revision: Job)
 
 @Dao
 abstract class ScrobblingDao {
@@ -27,8 +45,42 @@ abstract class ScrobblingDao {
         """
     }
 
+    // Only accessed inside Room write transactions. Keep more than the maximum queue depth per service.
+    private val revisions = mutableMapOf<Int, LinkedHashMap<Long, CompletableJob>>()
+
+    private fun invalidate(service: Int, workId: Long) {
+        revisions[service]?.remove(workId)?.cancel()
+    }
+
+    @Query("""
+        SELECT scrobbler, id, manga_id, target_id, media_type, chapter, status
+        FROM scrobblings WHERE manga_id = :workId
+    """)
+    protected abstract suspend fun entriesForProgress(workId: Long): List<ProgressTarget>
+
+    @Transaction
+    open suspend fun progressBindings(workId: Long): List<ProgressBinding> =
+        entriesForProgress(workId).groupBy { it.scrobbler }.mapNotNull { (service, entries) ->
+            // Never guess between different remote entries or media kinds.
+            val entry = entries.singleOrNull() ?: return@mapNotNull null
+            val active = revisions.getOrPut(service) { linkedMapOf() }
+            val revision = active.remove(workId) ?: Job()
+            active[workId] = revision
+            if (active.size > 128) invalidate(service, active.keys.first())
+            ProgressBinding(entry, revision)
+        }
+
+    @Transaction
+    open suspend fun moveDownloadBindings(downloadId: Long, ownerId: Long) {
+        revisions.keys.forEach {
+            invalidate(it, downloadId)
+            invalidate(it, ownerId)
+        }
+        moveBindings(downloadId, ownerId)
+    }
+
     @Query("UPDATE OR IGNORE scrobblings SET manga_id = :ownerId WHERE manga_id = :downloadId")
-    abstract suspend fun moveDownloadBindings(downloadId: Long, ownerId: Long)
+    protected abstract suspend fun moveBindings(downloadId: Long, ownerId: Long)
 
     @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
     abstract suspend fun findByLocalManga(scrobbler: Int, mangaId: Long): ScrobblingEntity?
@@ -203,34 +255,56 @@ abstract class ScrobblingDao {
     @Query("SELECT * FROM scrobblings")
     abstract suspend fun findAllByScrobblerEntries(): List<ScrobblingEntity>
 
-    @Upsert
-    abstract suspend fun upsert(entity: ScrobblingEntity)
-
+    /** A preview fetch is independent of progress and must never reinsert a deleted link. */
     @Query("""
-        UPDATE scrobblings SET chapter = :progress
-        WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
-        AND media_type = :mediaType AND chapter < :progress
-    """)
-    abstract suspend fun advanceCachedChapter(service: Int, entryId: Int, workId: Long, mediaId: Long, mediaType: String, progress: Int)
-
-    /**
-     * Notes the progress a tracker has confirmed. Its answer can take a minute, so this changes nothing but the progress
-     * (and [status], if given) and does nothing once the link is gone or leads elsewhere.
-     */
-    @Query("""
-        UPDATE scrobblings SET chapter = :progress, status = COALESCE(:status, status)
+        UPDATE scrobblings SET remote_title = :title, remote_cover_url = :cover, remote_url = :url,
+            remote_title_variants = :variants
         WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
         AND media_type = :mediaType
     """)
-    abstract suspend fun updateCachedChapter(
-        service: Int,
-        entryId: Int,
-        workId: Long,
-        mediaId: Long,
-        mediaType: String,
+    abstract suspend fun updatePreview(
+        service: Int, entryId: Int, workId: Long, mediaId: Long, mediaType: String,
+        title: String?, cover: String?, url: String?, variants: String?,
+    )
+
+    @Upsert
+    protected abstract suspend fun save(entity: ScrobblingEntity)
+
+    @Transaction
+    open suspend fun upsert(entity: ScrobblingEntity) {
+        invalidate(entity.scrobbler, entity.mangaId)
+        save(entity)
+    }
+
+    @Query("""
+        UPDATE scrobblings SET chapter = :progress, status = COALESCE(:status, status)
+        WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
+        AND media_type = :mediaType AND chapter = :expectedChapter AND status IS :expectedStatus
+    """)
+    protected abstract suspend fun compareAndSetChapter(
+        service: Int, entryId: Int, workId: Long, mediaId: Long, mediaType: String,
+        expectedChapter: Int, expectedStatus: String?, progress: Int, status: String?,
+    ): Int
+
+    /** Explicit edits can move backwards. A reader confirmation must still own the revision and advance it. */
+    @Transaction
+    open suspend fun updateCachedChapter(
+        entry: ScrobblingEntity,
         progress: Int,
         status: String?,
-    )
+        revision: Job? = null,
+    ): Boolean {
+        if (revision != null) {
+            if (!revision.isActive || revisions[entry.scrobbler]?.get(entry.mangaId) !== revision) return false
+            if (progress <= entry.chapter) return false
+        }
+        val changed = compareAndSetChapter(
+            entry.scrobbler, entry.id, entry.mangaId, entry.targetId, entry.mediaType,
+            entry.chapter, entry.status, progress, status,
+        ) == 1
+        if (changed && revision == null) invalidate(entry.scrobbler, entry.mangaId)
+        return changed
+    }
 
     /** Keep the online library entry while disconnecting it from this reading source. */
     @Transaction
@@ -244,19 +318,43 @@ abstract class ScrobblingDao {
     }
 
     @Query("DELETE FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
-    abstract suspend fun deleteByLocalManga(scrobbler: Int, mangaId: Long)
+    protected abstract suspend fun removeLocal(scrobbler: Int, mangaId: Long)
 
-    @Query("DELETE FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :entityId")
-    abstract suspend fun deleteByEntity(scrobbler: Int, entityId: Long)
+    @Transaction
+    open suspend fun deleteByLocalManga(scrobbler: Int, mangaId: Long) {
+        invalidate(scrobbler, mangaId)
+        removeLocal(scrobbler, mangaId)
+    }
+
+    suspend fun deleteByEntity(scrobbler: Int, entityId: Long) = deleteByLocalManga(scrobbler, entityId)
 
     @Delete
-    abstract suspend fun delete(entity: ScrobblingEntity)
+    protected abstract suspend fun removeEntry(entity: ScrobblingEntity)
+
+    @Transaction
+    open suspend fun delete(entity: ScrobblingEntity) {
+        invalidate(entity.scrobbler, entity.mangaId)
+        removeEntry(entity)
+    }
 
     @Query("DELETE FROM scrobblings WHERE scrobbler = :scrobbler")
-    abstract suspend fun deleteByScrobbler(scrobbler: Int)
+    protected abstract suspend fun removeService(scrobbler: Int)
+
+    @Transaction
+    open suspend fun deleteByScrobbler(scrobbler: Int) {
+        revisions.remove(scrobbler)?.values?.forEach { it.cancel() }
+        removeService(scrobbler)
+    }
 
     @Query("DELETE FROM scrobblings")
-    abstract suspend fun deleteAll()
+    protected abstract suspend fun removeAll()
+
+    @Transaction
+    open suspend fun deleteAll() {
+        revisions.values.forEach { active -> active.values.forEach { it.cancel() } }
+        revisions.clear()
+        removeAll()
+    }
 
     @Query("SELECT * FROM scrobblings ORDER BY scrobbler LIMIT :limit OFFSET :offset")
     protected abstract suspend fun findAll(offset: Int, limit: Int): List<ScrobblingEntity>

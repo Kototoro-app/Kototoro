@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.scrobbling.mangaupdates.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
+import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
+import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
+import org.skepsun.kototoro.scrobbling.common.data.forReaderProgress
 import android.util.Log
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
@@ -184,6 +188,7 @@ class MangaUpdatesRepository(
             }
             json
         }
+        storage.user = null
         storage.accessToken = response.extractSessionToken()
         // If no token in body, try loginWithCookie for cookie-based session
         if (storage.accessToken == null) {
@@ -945,14 +950,24 @@ class MangaUpdatesRepository(
         existing == null
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
+    private val reportClient by lazy { okHttp.forReaderProgress() }
+
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.MANGAUPDATES) { report ->
+        postChapter(report.entry, report.chapter, report)
+        ConfirmedProgress(report.chapter)
+    }
+
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
         val entity = db.findScrobblingByManga(ScrobblerService.MANGAUPDATES.id, mangaId)
         if (entity == null) {
             Log.w(TAG, "updateRate(chapter): no entity for mangaId=$mangaId, skipping")
-            return
+            return@manual
         }
-        Log.d(TAG, "updateRate(chapter): rateId=$rateId, mangaId=$mangaId, chapter=$chapter, status=${entity.status}")
+        postChapter(entity, chapter, null)
+        db.updateScrobblingProgress(entity, chapter)
+    }
 
+    private suspend fun postChapter(entity: ScrobblingEntity, chapter: Int, report: ProgressRequest?) {
         val payload = JSONArray().apply {
             put(JSONObject().apply {
                 put("series", JSONObject().apply { put("id", entity.targetId) })
@@ -965,14 +980,16 @@ class MangaUpdatesRepository(
             .post(payload.toString().toRequestBody(CONTENT_TYPE))
             .url("$BASE_API_URL/lists/series/update")
 
-        requireMangaUpdatesMutationSuccess(okHttp.newCall(request.build()).await())
-
-        db.updateScrobblingProgress(entity, chapter)
+        val client = if (report == null) okHttp else reportClient
+        val call = client.newCall(request.tag(ProgressRequest::class.java, report).build())
+        requireMangaUpdatesMutationSuccess(call.await())
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
         val entity = db.findScrobblingByManga(ScrobblerService.MANGAUPDATES.id, mangaId)
-            ?: return
+            ?: return@manual
 
         val payload = JSONArray().apply {
             put(JSONObject().apply {

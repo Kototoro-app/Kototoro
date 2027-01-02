@@ -222,8 +222,6 @@ class ComickRepository @Inject constructor(
     override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) =
         error("ComicK progress requires a precise explicit edit")
 
-    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) = Unit
-
     override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
         updateExplicit(mangaId, targetId = null, rateId = rateId, progress = null, rating = rating, status = status)
     }

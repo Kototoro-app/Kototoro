@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.bangumi.data
 
+import org.skepsun.kototoro.scrobbling.common.data.readerToken
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.skepsun.kototoro.core.network.CommonHeaders
@@ -25,7 +26,7 @@ class BangumiInterceptor(private val storage: ScrobblerStorage) : Interceptor {
 
         val isAuthRequest = sourceRequest.url.pathSegments.contains("oauth")
         if (!isAuthRequest) {
-            storage.accessToken?.let {
+            sourceRequest.readerToken(storage)?.let {
                 request.header(CommonHeaders.AUTHORIZATION, "Bearer $it")
             }
         }

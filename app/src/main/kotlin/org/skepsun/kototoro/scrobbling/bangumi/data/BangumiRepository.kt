@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.scrobbling.bangumi.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
+import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
+import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
+import org.skepsun.kototoro.scrobbling.common.data.forReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -117,6 +121,7 @@ class BangumiRepository @Inject constructor(
         get() = storage.accessToken != null
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         val body = FormBody.Builder()
         body.add("client_id", clientId)
         body.add("client_secret", clientSecret)
@@ -132,8 +137,10 @@ class BangumiRepository @Inject constructor(
             .post(body.build())
             .url("${OFFICIAL_WEB_URL}oauth/access_token")
         val response = okHttp.newCall(request.build()).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.getString("refresh_token")
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.getString("refresh_token"),
+            isRefresh = code == null,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -747,14 +754,23 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
         throw IOException("Bangumi collection for subject $scrobblerContentId was not created remotely")
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
-        val entity = db.findScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId) ?: return
+    private val reportClient by lazy { okHttp.forReaderProgress() }
+
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.BANGUMI) { report ->
+        updateCollection(report.entry.targetId, null, null, null, report.chapter, report = report)
+        ConfirmedProgress(report.chapter)
+    }
+
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
+        val entity = db.findScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId) ?: return@manual
         updateCollection(entity.targetId, null, null, null, chapter)
         db.updateScrobblingProgress(entity, chapter)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
-        val entity = db.findScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId) ?: return
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
+        val entity = db.findScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId) ?: return@manual
         val bgmStatus = when (status) {
             "wish" -> 1
             "collect" -> 2
@@ -775,7 +791,10 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
         )
     }
 
-    private suspend fun updateCollection(subjectId: Long, status: Int?, rate: Int?, comment: String?, ep: Int?, isCreate: Boolean = false) {
+    private suspend fun updateCollection(
+        subjectId: Long, status: Int?, rate: Int?, comment: String?, ep: Int?,
+        isCreate: Boolean = false, report: ProgressRequest? = null,
+    ) {
         val body = JSONObject()
         status?.let { body.put("type", it) }
         rate?.let { body.put("rate", it) }
@@ -792,8 +811,10 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
             .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .post(reqBody)
+            .tag(ProgressRequest::class.java, report)
 
-        okHttp.newCall(request.build()).await().use { response ->
+        val client = if (report == null) okHttp else reportClient
+        client.newCall(request.build()).await().use { response ->
             response.ensureSuccess()
         }
     }

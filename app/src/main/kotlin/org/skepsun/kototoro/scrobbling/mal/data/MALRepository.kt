@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.scrobbling.mal.data
 
+import org.skepsun.kototoro.scrobbling.common.data.ReaderProgress
 import org.skepsun.kototoro.tracking.discovery.domain.accountTitleVariants
 import org.skepsun.kototoro.tracking.discovery.domain.workTitleVariants
 import android.content.Context
@@ -88,6 +89,7 @@ class MALRepository @Inject constructor(
         }
 
     override suspend fun authorize(code: String?) {
+        val generation = storage.generation
         val body = FormBody.Builder()
         if (code != null) {
             body.add("client_id", clientId)
@@ -106,8 +108,10 @@ class MALRepository @Inject constructor(
             .url("${BASE_WEB_URL}/v1/oauth2/token")
 
         val response = okHttp.newCall(request.build()).await().parseJson()
-        storage.accessToken = response.getString("access_token")
-        storage.refreshToken = response.getString("refresh_token")
+        storage.replaceTokens(
+            generation, response.getString("access_token"), response.getString("refresh_token"),
+            isRefresh = code == null,
+        )
     }
 
     override suspend fun loadUser(): ScrobblerUser {
@@ -446,12 +450,13 @@ class MALRepository @Inject constructor(
         existingStatus == null
     }
 
-    override suspend fun reportChapterProgress(entry: ScrobblingEntity, chapter: Int) {
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.MAL) { report ->
+        val entry = report.entry
         val endpoint = resolvedEndpoint(entry.targetId, entry.mangaId, entry.mediaType)
-        progressGateway.reportChapterProgress(entry, chapter, video = endpoint == ANIME_ENDPOINT)
+        progressGateway.reportChapterProgress(report, video = endpoint == ANIME_ENDPOINT)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) {
+    override suspend fun updateRate(rateId: Int, mangaId: Long, chapter: Int) = readerProgress.manual(mangaId) {
         val endpoint = resolvedEndpoint(rateId.toLong(), mangaId, "")
         val body = FormBody.Builder()
             .add(progressField(endpoint), chapter.toString())
@@ -459,7 +464,9 @@ class MALRepository @Inject constructor(
         saveRate(response, mangaId, rateId.toLong(), endpoint)
     }
 
-    override suspend fun updateRate(rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?) {
+    override suspend fun updateRate(
+        rateId: Int, mangaId: Long, rating: Float, status: String?, comment: String?,
+    ) = readerProgress.manual(mangaId) {
         val endpoint = resolvedEndpoint(rateId.toLong(), mangaId, "")
         val mappedStatus = mapStatusForEndpoint(status, endpoint)
         val body = FormBody.Builder()

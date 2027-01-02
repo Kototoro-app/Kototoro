@@ -73,15 +73,7 @@ suspend fun MangaDatabase.updateScrobblingProgress(
     entity: ScrobblingEntity,
     progress: Int,
     status: String? = null,
-) = getScrobblingDao().updateCachedChapter(
-    service = entity.scrobbler,
-    entryId = entity.id,
-    workId = entity.mangaId,
-    mediaId = entity.targetId,
-    mediaType = entity.mediaType,
-    progress = progress,
-    status = status,
-)
+) = getScrobblingDao().updateCachedChapter(entity, progress, status)
 
 suspend fun MangaDatabase.upsertScrobblingForManga(
     entity: ScrobblingEntity,
@@ -114,7 +106,11 @@ suspend fun MangaDatabase.upsertScrobblingPreview(
         remoteCoverUrl = coverUrl ?: entity.remoteCoverUrl,
         remoteUrl = url ?: entity.remoteUrl,
     )
-    return upsertScrobbling(normalized)
+    getScrobblingDao().updatePreview(
+        entity.scrobbler, entity.id, entity.mangaId, entity.targetId, entity.mediaType,
+        normalized.remoteTitle, normalized.remoteCoverUrl, normalized.remoteUrl, normalized.remoteTitleVariantsJson,
+    )
+    return normalized
 }
 
 fun ScrobblingDao.observeByMangaCandidates(
