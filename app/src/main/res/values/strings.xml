@@ -3977,6 +3977,8 @@
     <string name="reader_settings_group_display">Display and information</string>
     <string name="reader_settings_group_performance">Performance and network</string>
     <string name="reader_settings_group_reading_progress">Reading progress</string>
+    <string name="reader_settings_group_in_reader">Also adjustable while reading</string>
+    <string name="reader_settings_group_in_reader_summary">Same settings as Options in the reader, where you can see the effect</string>
     <string name="auto_mark_completed">Mark as finished when read through</string>
     <string name="auto_mark_completed_summary">Reaching the last page, or tapping “Mark as read”, sets the reading status to finished — unless you picked On hold, Dropped, Re-reading or Finished yourself.</string>
     <string name="network_group_proxy_mirrors">Proxy and mirrors</string>

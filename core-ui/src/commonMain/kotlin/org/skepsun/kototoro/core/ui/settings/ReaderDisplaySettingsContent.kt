@@ -12,11 +12,12 @@ import org.skepsun.kototoro.core.ui.text.uiString
 
 /** The display preferences both hosts already persist; device-specific controls stay in the host. */
 data class ReaderDisplaySettingsUiState(
-    val chapterTitleAtBottom: Boolean,
+    /** Null, like [hideMenuBlur], on hosts that place the row elsewhere (Android folds both away). */
+    val chapterTitleAtBottom: Boolean?,
     /** Null on hosts whose reader draws no page number (Android). */
     val pageNumbers: Boolean? = null,
     val liveSeek: Boolean = false,
-    val hideMenuBlur: Boolean = false,
+    val hideMenuBlur: Boolean? = false,
 )
 
 data class ReaderDisplaySettingsIcons(
@@ -30,9 +31,9 @@ data class ReaderDisplaySettingsIcons(
 @Composable
 fun ReaderDisplaySettingsContent(
     state: ReaderDisplaySettingsUiState,
-    onChapterTitleAtBottomChange: (Boolean) -> Unit,
+    onChapterTitleAtBottomChange: (Boolean) -> Unit = {},
     onPageNumbersChange: (Boolean) -> Unit = {},
-    onHideMenuBlurChange: (Boolean) -> Unit,
+    onHideMenuBlurChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icons: ReaderDisplaySettingsIcons = ReaderDisplaySettingsIcons(),
@@ -57,12 +58,11 @@ fun ReaderDisplaySettingsContent(
                 SettingsRowDivider()
                 sliderPreview(enabled && !state.liveSeek)
             }
-            SettingsRowDivider()
-            SettingsSwitchRow(uiString("reader_chapter_title_at_bottom"),
-                uiString("reader_chapter_title_at_bottom_summary"), state.chapterTitleAtBottom,
-                enabled, onChapterTitleAtBottomChange, testTag = "reader-setting-chapter-title-bottom",
-                leadingIcon = icons.chapterTitleAtBottom,
-                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (state.chapterTitleAtBottom != null) {
+                SettingsRowDivider()
+                ReaderChapterTitleSettingsRow(state.chapterTitleAtBottom, onChapterTitleAtBottomChange,
+                    enabled = enabled, icon = icons.chapterTitleAtBottom)
+            }
             if (state.pageNumbers != null) {
                 SettingsRowDivider()
                 SettingsSwitchRow(uiString("show_pages_numbers"), pageNumbersSummary,
@@ -70,15 +70,40 @@ fun ReaderDisplaySettingsContent(
                     leadingIcon = icons.pageNumbers,
                     modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
             }
-            SettingsRowDivider()
-            SettingsSwitchRow(uiString("reader_hide_menu_blur"), uiString("reader_hide_menu_blur_summary"),
-                state.hideMenuBlur, enabled, onHideMenuBlurChange, testTag = "reader-setting-hide-menu-blur",
-                leadingIcon = icons.hideMenuBlur,
-                modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+            if (state.hideMenuBlur != null) {
+                SettingsRowDivider()
+                ReaderHideMenuBlurSettingsRow(state.hideMenuBlur, onHideMenuBlurChange,
+                    enabled = enabled, icon = icons.hideMenuBlur)
+            }
             if (platformControlsAfter != null) {
                 SettingsRowDivider()
                 platformControlsAfter()
             }
         }
     }
+}
+
+@Composable
+fun ReaderChapterTitleSettingsRow(
+    atBottom: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    icon: Painter? = null,
+) {
+    SettingsSwitchRow(uiString("reader_chapter_title_at_bottom"),
+        uiString("reader_chapter_title_at_bottom_summary"), atBottom,
+        enabled, onChange, testTag = "reader-setting-chapter-title-bottom", leadingIcon = icon,
+        modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+}
+
+@Composable
+fun ReaderHideMenuBlurSettingsRow(
+    hidden: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    icon: Painter? = null,
+) {
+    SettingsSwitchRow(uiString("reader_hide_menu_blur"), uiString("reader_hide_menu_blur_summary"),
+        hidden, enabled, onChange, testTag = "reader-setting-hide-menu-blur", leadingIcon = icon,
+        modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
 }

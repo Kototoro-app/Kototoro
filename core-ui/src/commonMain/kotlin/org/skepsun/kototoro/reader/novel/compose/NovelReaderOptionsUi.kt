@@ -138,7 +138,7 @@ fun NovelTypographyOptionsPage(
     }
 }
 
-/** The same typography controls inside a reader panel or the main Android settings group. */
+/** The typography rows of the reader panel. */
 @Composable
 fun NovelTypographyControls(
     fontSize: NovelReaderValueOption,

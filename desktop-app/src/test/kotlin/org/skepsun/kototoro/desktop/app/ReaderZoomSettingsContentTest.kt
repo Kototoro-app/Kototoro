@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -36,15 +35,11 @@ class ReaderZoomSettingsContentTest {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             ReaderZoomSettingsContent(state, fits, animations,
                                 ReaderCropSetting.ByReaderType(selected, cropTypes) { selected = it; commits++ },
-                                { state = state.copy(fitMode = it) }, { state = state.copy(animation = it) },
-                                platformZoomControls = { Text("Zoom buttons") },
-                                platformScrollControls = { Text("Pull gesture") })
+                                { state = state.copy(fitMode = it) }, { state = state.copy(animation = it) })
                         }
                     }
                 }
             }
-            onNodeWithText("Zoom buttons").assertExists()
-            onNodeWithText("Pull gesture").assertExists()
             onNodeWithTag("reader-setting-fit").performClick()
             onNodeWithTag("reader-fit-option:CENTER").assertIsNotSelected()
             onNodeWithTag("reader-fit-close").performClick()
