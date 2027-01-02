@@ -16,6 +16,8 @@ class MangaBakaBindingTest {
     @Test
     fun `unbound entries sharing local zero ID bind only the selected remote work and media type`() = runBlocking {
         val dao = mockk<ScrobblingDao>(relaxed = true)
+        coEvery { dao.bind(any()) } coAnswers { callOriginal() }
+        coEvery { dao.saveEntry(any()) } coAnswers { callOriginal() }
         val db = mockk<MangaDatabase> { every { getScrobblingDao() } returns dao }
         val selected = ScrobblingEntity(8, 92, 0, 377, "reading", 12, "Keep", 0.75f, "manga")
         val other = selected.copy(id = 93, targetId = 378)

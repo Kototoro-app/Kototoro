@@ -20,6 +20,7 @@ import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.findScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.updateScrobblingProgress
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
+import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerAuthRequiredException
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -105,7 +106,6 @@ class MangaBakaRepository(
     override suspend fun getContentInfo(id: Long): ScrobblerContentInfo = api.details(id)
 
     override suspend fun createRate(mangaId: Long, content: ScrobblerContent) = mutex.withLock {
-        val previousBinding = db.findScrobblingByManga(service.id, mangaId)
         authenticated { token ->
             val entry = api.entry(content.id, token) ?: run {
                 api.request("v1/my/library/${content.id}", token, "POST", buildJsonObject {
@@ -115,12 +115,9 @@ class MangaBakaRepository(
             }
             // Linking an existing remote entry never resets its progress, score or privacy.
             val linked = entry.copy(content = content).toEntity(mangaId)
-            db.upsertScrobblingForManga(linked)
-            if (previousBinding != null && previousBinding.targetId != content.id) {
-                db.getScrobblingDao().delete(previousBinding)
-            }
+            val saved = db.upsertScrobblingForManga(linked)
             db.getScrobblingDao().findAllByTargetId(service.id, content.id)
-                .filter { it != linked && (it.mangaId == 0L || it.mangaId == mangaId) }
+                .filter { it != saved && (it.mangaId == 0L || it.mangaId == mangaId) }
                 .forEach { db.getScrobblingDao().delete(it) }
         }
         Unit
@@ -128,10 +125,14 @@ class MangaBakaRepository(
 
     private val reportApi by lazy { api.forReports() }
 
-    override val readerProgress = ReaderProgress(db, storage, service) { report ->
+    override val readerProgress = ReaderProgress(db, storage, service, ::loadUser) { report ->
         mutex.withLock {
             if (!report.isCurrent()) return@withLock null
-            reportApi.patch(report.entry.targetId, report.session.token, mangaBakaProgressPatch(report.chapter))
+            try {
+                reportApi.patch(report.entry.targetId, report.session.token, mangaBakaProgressPatch(report.chapter))
+            } catch (e: MangaBakaHttpException) {
+                throw if (e.statusCode == 401) ScrobblerAuthRequiredException(service) else e
+            }
             ConfirmedProgress(report.chapter)
         }
     }

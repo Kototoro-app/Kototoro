@@ -32,6 +32,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.preferredScrobblingByTargetAndMediaType
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobbling
+import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerAuthRequiredException
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
@@ -186,7 +187,7 @@ class ShikimoriRepository @Inject constructor(
         saveRate(response, mangaId)
     }
 
-    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.SHIKIMORI) { report ->
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.SHIKIMORI, ::loadUser) { report ->
         val video = isAnimeRate(report.entry.mediaType, report.entry.mangaId)
         progressGateway.reportChapterProgress(report, video)
     }
@@ -1134,7 +1135,7 @@ class ShikimoriRepository @Inject constructor(
             rating = (json.getDouble("score").toFloat() / 10f).coerceIn(0f, 1f),
             mediaType = json.getStringOrNull("target_type").orEmpty(),
         )
-        db.upsertScrobbling(entity)
+        db.upsertScrobblingForManga(entity)
     }
 
     private fun ScrobblerContent(json: JSONObject, sourceTitle: String): ScrobblerContent {

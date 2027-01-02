@@ -358,6 +358,9 @@ class BackupMergeRemapTest {
 		val tagsDao = mockk<TagsDao>(relaxed = true)
 		val trackingSiteDao = mockk<TrackingSiteDao>(relaxed = true)
 		val scrobblingDao = mockk<ScrobblingDao>(relaxed = true)
+		coEvery { scrobblingDao.findByLocalManga(any(), any()) } returns null
+		coEvery { scrobblingDao.bind(any()) } coAnswers { callOriginal() }
+		coEvery { scrobblingDao.saveEntry(any()) } coAnswers { callOriginal() }
 		val tracksDao = mockk<TracksDao>(relaxed = true)
 		val trackLogsDao = mockk<TrackLogsDao>(relaxed = true)
 		val chaptersDao = mockk<ChaptersDao>(relaxed = true)

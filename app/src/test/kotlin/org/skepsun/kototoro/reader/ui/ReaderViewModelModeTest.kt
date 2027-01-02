@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import org.skepsun.kototoro.core.nav.ReaderIntent
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.reader.domain.LocalChapterPages
@@ -166,6 +168,8 @@ class ReaderViewModelModeTest {
 
     @Test
     fun `a detected mode is applied at the page being read by then`() = runTest(dispatcher, timeout = 30.seconds) {
+        // Starting the reader publishes the page once from a background thread, which can be late and hide the result.
+        viewModel.viewModelScope.coroutineContext.job.children.toList().forEach { it.cancelAndJoin() }
         val before = viewModel.content.value
         viewModel.detectModeAgain()
         advanceUntilIdle()

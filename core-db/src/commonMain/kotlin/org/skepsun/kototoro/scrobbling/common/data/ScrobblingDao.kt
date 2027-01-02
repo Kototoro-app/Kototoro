@@ -21,6 +21,30 @@ data class ProgressTarget(
 
 fun ScrobblingEntity.progressTarget() = ProgressTarget(scrobbler, id, mangaId, targetId, mediaType, chapter, status)
 
+/**
+ * Whether both rows are one entry of the tracker's list. Its ID alone does not tell: the same number can be another work
+ * of another media kind. Older links were saved without the kind.
+ */
+fun ScrobblingEntity.isSameEntry(other: ScrobblingEntity): Boolean =
+    scrobbler == other.scrobbler && targetId == other.targetId && isSameKind(mediaType, other.mediaType)
+
+private fun isSameKind(a: String, b: String) = a.isBlank() || b.isBlank() || a.equals(b, ignoreCase = true)
+
+/** What [copy] knows about the same entry and this row does not. */
+private fun ScrobblingEntity.withDetailsOf(copy: ScrobblingEntity) = copy(
+    mediaType = mediaType.ifBlank { copy.mediaType },
+    remoteTitle = remoteTitle ?: copy.remoteTitle,
+    remoteTitleVariantsJson = remoteTitleVariantsJson ?: copy.remoteTitleVariantsJson,
+    remoteCoverUrl = remoteCoverUrl ?: copy.remoteCoverUrl,
+    remoteUrl = remoteUrl ?: copy.remoteUrl,
+)
+
+/** Leaves the entry in the account list without its title. */
+private suspend fun ScrobblingDao.unlink(entity: ScrobblingEntity) {
+    upsert(entity.copy(mangaId = 0L))
+    delete(entity)
+}
+
 /** Ephemeral, like the reader queue. Re-inserting even an identical row ends the previous revision. */
 class ProgressBinding(val entry: ProgressTarget, val revision: Job)
 
@@ -54,15 +78,20 @@ abstract class ScrobblingDao {
 
     @Query("""
         SELECT scrobbler, id, manga_id, target_id, media_type, chapter, status
-        FROM scrobblings WHERE manga_id = :workId
+        FROM scrobblings WHERE manga_id = :workId ORDER BY rowid
     """)
     protected abstract suspend fun entriesForProgress(workId: Long): List<ProgressTarget>
 
     @Transaction
     open suspend fun progressBindings(workId: Long): List<ProgressBinding> =
         entriesForProgress(workId).groupBy { it.scrobbler }.mapNotNull { (service, entries) ->
-            // Never guess between different remote entries or media kinds.
-            val entry = entries.singleOrNull() ?: return@mapNotNull null
+            // The row that findByLocalManga returns. Copies of one entry are still one link, but never guess between
+            // different remote entries or media kinds.
+            val entry = entries.last()
+            val isOneLink = entries.all { a ->
+                a.targetId == entry.targetId && entries.all { b -> isSameKind(a.mediaType, b.mediaType) }
+            }
+            if (!isOneLink) return@mapNotNull null
             val active = revisions.getOrPut(service) { linkedMapOf() }
             val revision = active.remove(workId) ?: Job()
             active[workId] = revision
@@ -79,10 +108,15 @@ abstract class ScrobblingDao {
         moveBindings(downloadId, ownerId)
     }
 
-    @Query("UPDATE OR IGNORE scrobblings SET manga_id = :ownerId WHERE manga_id = :downloadId")
+    /** A link that the owner already has stays its only one. */
+    @Query("""
+        UPDATE OR IGNORE scrobblings SET manga_id = :ownerId WHERE manga_id = :downloadId
+        AND scrobbler NOT IN (SELECT scrobbler FROM scrobblings WHERE manga_id = :ownerId)
+    """)
     protected abstract suspend fun moveBindings(downloadId: Long, ownerId: Long)
 
-    @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
+    /** [bind] leaves a title one link. Of the rows that older versions saved for one title, the last one added counts. */
+    @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId ORDER BY rowid DESC LIMIT 1")
     abstract suspend fun findByLocalManga(scrobbler: Int, mangaId: Long): ScrobblingEntity?
 
     @Query(
@@ -95,7 +129,7 @@ abstract class ScrobblingDao {
     )
     abstract suspend fun findByEntity(scrobbler: Int, entityId: Long): ScrobblingEntity?
 
-    @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
+    @Query("SELECT * FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId ORDER BY rowid DESC LIMIT 1")
     abstract fun observeByLocalManga(scrobbler: Int, mangaId: Long): Flow<ScrobblingEntity?>
 
     @Query(
@@ -276,6 +310,29 @@ abstract class ScrobblingDao {
         save(entity)
     }
 
+    /**
+     * Saves [entity] in place of the copies that its title, or no title, has of the same entry. It takes over their media
+     * kind and preview if it has none: a library sync brings these along, an edit does not.
+     */
+    @Transaction
+    open suspend fun saveEntry(entity: ScrobblingEntity): ScrobblingEntity {
+        val copies = findAllByTargetId(entity.scrobbler, entity.targetId)
+            .filter { (it.mangaId == entity.mangaId || it.mangaId == 0L) && it.isSameEntry(entity) }
+        copies.forEach { delete(it) }
+        return copies.fold(entity) { saved, copy -> saved.withDetailsOf(copy) }.also { upsert(it) }
+    }
+
+    /** Makes [entity] the only link of its title. An entry that it was linked to before stays in the account list. */
+    @Transaction
+    open suspend fun bind(entity: ScrobblingEntity): ScrobblingEntity {
+        if (entity.mangaId != 0L) {
+            findByLocalMangaIds(entity.scrobbler, listOf(entity.mangaId))
+                .filterNot { it.isSameEntry(entity) }
+                .forEach { unlink(it) }
+        }
+        return saveEntry(entity)
+    }
+
     @Query("""
         UPDATE scrobblings SET chapter = :progress, status = COALESCE(:status, status)
         WHERE scrobbler = :service AND id = :entryId AND manga_id = :workId AND target_id = :mediaId
@@ -311,10 +368,7 @@ abstract class ScrobblingDao {
     open suspend fun detachLocalBindings(scrobbler: Int, mangaId: Long, keepTargetId: Long? = null) {
         findByLocalMangaIds(scrobbler, listOf(mangaId))
             .filter { it.targetId != keepTargetId }
-            .forEach { entity ->
-                upsert(entity.copy(mangaId = 0L))
-                delete(entity)
-            }
+            .forEach { unlink(it) }
     }
 
     @Query("DELETE FROM scrobblings WHERE scrobbler = :scrobbler AND manga_id = :mangaId")
@@ -356,7 +410,7 @@ abstract class ScrobblingDao {
         removeAll()
     }
 
-    @Query("SELECT * FROM scrobblings ORDER BY scrobbler LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM scrobblings ORDER BY scrobbler, rowid LIMIT :limit OFFSET :offset")
     protected abstract suspend fun findAll(offset: Int, limit: Int): List<ScrobblingEntity>
 
     fun dumpEnabled(): Flow<ScrobblingEntity> = flow {

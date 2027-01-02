@@ -143,22 +143,26 @@ class BangumiRepository @Inject constructor(
         )
     }
 
-    override suspend fun loadUser(): ScrobblerUser {
-        return loadUserProfile().user
-    }
+    override suspend fun loadUser(): ScrobblerUser = saveUser(loadAccount())
 
-    override suspend fun loadUserProfile(): ScrobblerUserProfile {
+    private suspend fun loadAccount(): JSONObject {
         val request = Request.Builder()
             .url(officialApiUrl("v0/me"))
             .get()
-        val jo = okHttp.newCall(request.build()).await().parseJson()
-        val user = ScrobblerUser(
-            id = jo.getLong("id"),
-            nickname = jo.getString("nickname"),
-            avatar = jo.getJSONObject("avatar").getStringOrNull("medium"),
-            service = ScrobblerService.BANGUMI,
-        ).also { storage.user = it }
-        val username = jo.getStringOrNull("username")
+        return okHttp.newCall(request.build()).await().parseJson()
+    }
+
+    private fun saveUser(account: JSONObject) = ScrobblerUser(
+        id = account.getLong("id"),
+        nickname = account.getString("nickname"),
+        avatar = account.getJSONObject("avatar").getStringOrNull("medium"),
+        service = ScrobblerService.BANGUMI,
+    ).also { storage.user = it }
+
+    override suspend fun loadUserProfile(): ScrobblerUserProfile {
+        val account = loadAccount()
+        val user = saveUser(account)
+        val username = account.getStringOrNull("username")
         val stats = username?.let {
             runCatching {
                 loadCollectionStats(it)
@@ -729,18 +733,6 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
 
     override suspend fun createRate(mangaId: Long, content: ScrobblerContent) {
         val scrobblerContentId = content.id
-        db.upsertScrobbling(
-            ScrobblingEntity(
-                scrobbler = ScrobblerService.BANGUMI.id,
-                id = scrobblerContentId.toInt(),
-                mangaId = mangaId,
-                targetId = scrobblerContentId,
-                status = "do",
-                chapter = 0,
-                comment = "",
-                rating = 0f,
-            ),
-        )
         findExistingCollection(scrobblerContentId)?.let {
             saveCollection(it, mangaId)
             return
@@ -750,13 +742,12 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
             saveCollection(it, mangaId)
             return
         }
-        db.deleteScrobblingByManga(ScrobblerService.BANGUMI.id, mangaId)
         throw IOException("Bangumi collection for subject $scrobblerContentId was not created remotely")
     }
 
     private val reportClient by lazy { okHttp.forReaderProgress() }
 
-    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.BANGUMI) { report ->
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.BANGUMI, ::loadUser) { report ->
         updateCollection(report.entry.targetId, null, null, null, report.chapter, report = report)
         ConfirmedProgress(report.chapter)
     }
@@ -1751,7 +1742,7 @@ private suspend fun loadBrowserFilters(category: String): BangumiBrowserFilters 
             5 -> "dropped"
             else -> null
         }
-        db.upsertScrobbling(
+        db.upsertScrobblingForManga(
             ScrobblingEntity(
                 scrobbler = ScrobblerService.BANGUMI.id,
                 id = subjectId.toInt(),

@@ -96,7 +96,7 @@ class ChaptersLoader @Inject constructor(
     }
 
     suspend fun loadPrevNextChapter(manga: ContentDetails, currentId: Long, isNext: Boolean): Boolean {
-        val (chaptersList, index) = resolveChapterPosition(manga, currentId, isNext)
+        val (chaptersList, index) = resolveChapterPosition(manga, currentId)
         if (index == -1) return false
         val newChapter = chaptersList.getOrNull(if (isNext) index + 1 else index - 1) ?: return false
         val newPages = loadChapter(newChapter.id)
@@ -125,7 +125,7 @@ class ChaptersLoader @Inject constructor(
         currentId: Long,
         isNext: Boolean,
     ): AdjacentChapterLoad {
-        val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId, isNext)
+        val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId)
         if (currentIndex == -1) return AdjacentChapterLoad.ABSENT
         val targetIndex = if (isNext) currentIndex + 1 else currentIndex - 1
         val targetChapter = chaptersList.getOrNull(targetIndex) ?: return AdjacentChapterLoad.ABSENT
@@ -135,10 +135,12 @@ class ChaptersLoader @Inject constructor(
             isLocal = { isChapterLocal(targetChapter.id) },
         )?.let { return it }
 
+        // Not always equal to targetChapter: a source can list one chapter twice, with other details.
+        val requestedChapter = chapters[targetChapter.id]
         val targetPages = loadChapter(targetChapter.id)
         mutex.withLock {
             // A details refresh or an explicit jump may have replaced the window during the fetch.
-            if (currentId !in chapterPages || chapters[targetChapter.id] != targetChapter) {
+            if (currentId !in chapterPages || chapters[targetChapter.id] != requestedChapter) {
                 return AdjacentChapterLoad.DEFERRED
             }
             if (targetChapter.id !in chapterPages) {
@@ -164,7 +166,7 @@ class ChaptersLoader @Inject constructor(
      * there the numbers must also rise in the direction of reading.
      */
     internal suspend fun loadDownloadedNeighbour(manga: ContentDetails, currentId: Long, isNext: Boolean): Boolean {
-        val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId, isNext)
+        val (chaptersList, currentIndex) = resolveChapterPosition(manga, currentId)
         val current = chaptersList.getOrNull(currentIndex) ?: return false
         val neighbour = chaptersList.getOrNull(if (isNext) currentIndex + 1 else currentIndex - 1) ?: return false
         val isInOrder = !manga.listedContent.chapters.isNullOrEmpty() ||
@@ -180,7 +182,7 @@ class ChaptersLoader @Inject constructor(
     internal suspend fun dropDetachedChapters(manga: ContentDetails, currentId: Long): Boolean = mutex.withLock {
         val loadedIds = snapshot().map { it.chapterId }.distinct()
         val loadedIndex = loadedIds.indexOf(currentId)
-        val (chaptersList, listIndex) = resolveChapterPosition(manga, currentId, isNext = true)
+        val (chaptersList, listIndex) = resolveChapterPosition(manga, currentId)
         if (loadedIndex == -1 || listIndex == -1) return false
         val areNeighbours = loadedIds.withIndex().all { (i, id) ->
             i == loadedIndex || chaptersList.getOrNull(listIndex + i - loadedIndex)?.id == id
@@ -276,18 +278,15 @@ class ChaptersLoader @Inject constructor(
     private fun resolveChapterPosition(
         manga: ContentDetails,
         currentId: Long,
-        isNext: Boolean,
     ): Pair<List<ContentChapter>, Int> {
         val contentType = manga.toContent().source.getContentType()
         val currentChapter = peekChapter(currentId) ?: manga.allChapters.find { it.id == currentId }
         val mergeBranches = settings.isMergeRepeatedChapters && contentType.isManga()
         val chaptersList = resolveReaderChapterCatalog(manga, currentChapter, mergeBranches, isChaptersReversed)
-        val index = if (currentChapter != null && mergeBranches) {
+        var index = chaptersList.indexOfFirst { it.id == currentId }
+        if (index == -1 && currentChapter != null && mergeBranches) {
             val currentKey = currentChapter.getMergeKey()
-            chaptersList.indexOfFirst { it.getMergeKey() == currentKey }
-        } else {
-            val predicate: (ContentChapter) -> Boolean = { it.id == currentId }
-            if (isNext) chaptersList.indexOfFirst(predicate) else chaptersList.indexOfLast(predicate)
+            index = chaptersList.indexOfFirst { it.getMergeKey() == currentKey }
         }
         return chaptersList to index
     }
@@ -367,6 +366,9 @@ internal inline fun adjacentChapterLoadBeforeFetching(
     else -> null
 }
 
+/** A source can list one chapter twice. Reading passes it once, or the reader would go back to the first place. */
+internal fun List<ContentChapter>.withoutRepeatedIds(): List<ContentChapter> = distinctBy(ContentChapter::id)
+
 internal fun ContentChapter.isNumberedNextTo(other: ContentChapter): Boolean =
     number > 0f && other.number > 0f && volume == other.volume && abs(number - other.number) <= 1f
 
@@ -377,11 +379,11 @@ internal fun resolveReaderChapterCatalog(
     reversed: Boolean = false,
 ): List<ContentChapter> {
     val catalog = if (mergeBranches) {
-        manga.chapters.values.flatten().mergeRepeated()
+        manga.chapters.values.flatten().withoutRepeatedIds().mergeRepeated()
     } else if (currentChapter != null) {
-        manga.chapters[currentChapter.branch].orEmpty()
+        manga.chapters[currentChapter.branch].orEmpty().withoutRepeatedIds()
     } else {
-        manga.allChapters
+        manga.allChapters.withoutRepeatedIds()
     }
     return if (reversed) catalog.asReversed() else catalog
 }

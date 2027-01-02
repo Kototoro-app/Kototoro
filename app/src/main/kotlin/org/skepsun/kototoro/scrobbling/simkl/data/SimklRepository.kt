@@ -970,8 +970,7 @@ class SimklRepository @Inject constructor(
         db.withTransaction {
             val dao = db.getScrobblingDao()
             for (entity in updates) {
-                val normalized = db.upsertScrobbling(entity)
-                existingByTargetId[entity.targetId] = normalized
+                existingByTargetId[entity.targetId] = dao.saveEntry(entity)
             }
         }
         return updates.size
@@ -990,8 +989,7 @@ class SimklRepository @Inject constructor(
         db.withTransaction {
             val dao = db.getScrobblingDao()
             for (entity in updates) {
-                val normalized = db.upsertScrobbling(entity)
-                existingByTargetId[entity.targetId] = normalized
+                existingByTargetId[entity.targetId] = dao.saveEntry(entity)
             }
         }
         return updates.size
@@ -1010,8 +1008,7 @@ class SimklRepository @Inject constructor(
         db.withTransaction {
             val dao = db.getScrobblingDao()
             for (entity in updates) {
-                dao.upsert(entity)
-                existingByTargetId[entity.targetId] = entity
+                existingByTargetId[entity.targetId] = dao.saveEntry(entity)
             }
         }
         return updates.size

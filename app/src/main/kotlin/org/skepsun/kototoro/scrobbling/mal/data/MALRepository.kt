@@ -450,7 +450,7 @@ class MALRepository @Inject constructor(
         existingStatus == null
     }
 
-    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.MAL) { report ->
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.MAL, ::loadUser) { report ->
         val entry = report.entry
         val endpoint = resolvedEndpoint(entry.targetId, entry.mangaId, entry.mediaType)
         progressGateway.reportChapterProgress(report, video = endpoint == ANIME_ENDPOINT)

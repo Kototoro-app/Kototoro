@@ -68,6 +68,11 @@ class ReadingProgressHttpTest {
             link = firstArg()
             revision.cancel()
         }
+        coEvery { dao.bind(any()) } answers {
+            link = firstArg()
+            revision.cancel()
+            link
+        }
     }
 
     /** Pause either before authentication or after the server answered, without contacting any real host. */

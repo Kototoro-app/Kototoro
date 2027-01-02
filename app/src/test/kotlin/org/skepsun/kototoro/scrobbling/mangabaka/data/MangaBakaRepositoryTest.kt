@@ -22,7 +22,10 @@ import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 
 class MangaBakaRepositoryTest {
     private val storage = mockk<ScrobblerStorage>(relaxed = true)
-    private val dao = mockk<ScrobblingDao>(relaxed = true)
+    private val dao = mockk<ScrobblingDao>(relaxed = true) {
+        coEvery { bind(any()) } coAnswers { callOriginal() }
+        coEvery { saveEntry(any()) } coAnswers { callOriginal() }
+    }
     private val db = mockk<MangaDatabase> { every { getScrobblingDao() } returns dao }
     private val auth = mockk<MangaBakaAuth>()
     private val content = ScrobblerContent(377, "ONE PIECE", null, null, "https://mangabaka.org/377", "manga")

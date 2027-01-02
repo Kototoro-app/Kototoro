@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.scrobbling.anilist.data
 
+import io.ktor.client.plugins.ResponseException
+import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
@@ -17,6 +19,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.scrobbling.common.data.ScrobblerStorage
 import org.skepsun.kototoro.scrobbling.common.data.ProgressRequest
 import org.skepsun.kototoro.scrobbling.common.data.ConfirmedProgress
+import org.skepsun.kototoro.scrobbling.common.domain.ScrobblerAuthRequiredException
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerType
 import org.skepsun.kototoro.tracking.discovery.TrackingAccountApi
@@ -93,14 +96,18 @@ class AniListDetailsProgressGateway @Inject constructor(
         val progress = report.chapter
         return progressOperations.getValue(service).withLock {
             if (!report.isCurrent()) return@withLock null
-            val advanced = when (service) {
-                ScrobblerService.MAL ->
-                    api.reportMalReaderProgress(session, mediaId, video, progress, report::isCurrent)
-                ScrobblerService.ANILIST ->
-                    api.reportAniListProgress(session, mediaId, binding.id, progress, report::isCurrent)
-                ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
-                    api.reportCatalogTrackerChapter(session, mediaId, binding.id, video, progress, report::isCurrent)
-                else -> false
+            val advanced = try {
+                when (service) {
+                    ScrobblerService.MAL ->
+                        api.reportMalReaderProgress(session, mediaId, video, progress, report::isCurrent)
+                    ScrobblerService.ANILIST ->
+                        api.reportAniListProgress(session, mediaId, binding.id, progress, report::isCurrent)
+                    ScrobblerService.KITSU, ScrobblerService.SHIKIMORI ->
+                        api.reportCatalogTrackerChapter(session, mediaId, binding.id, video, progress, report::isCurrent)
+                    else -> false
+                }
+            } catch (e: ResponseException) {
+                throw if (e.response.status == HttpStatusCode.Unauthorized) ScrobblerAuthRequiredException(service) else e
             }
             if (advanced) ConfirmedProgress(progress) else null
         }
