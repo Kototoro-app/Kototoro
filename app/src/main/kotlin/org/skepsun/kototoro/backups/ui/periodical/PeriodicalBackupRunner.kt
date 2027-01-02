@@ -75,7 +75,7 @@ class PeriodicalBackupRunner @Inject constructor(
             return
         }
         withSnapshot { output ->
-            writeOtherCopies(output, destinations)
+            writeOtherCopies(output, destinations, isLocalCopyRequired = !destinations.hasWebDavDestination)
             if (destinations.hasWebDavDestination) {
                 val result = backupWebDavUploadCoordinator.uploadAndCommit(file = output, uploadKind = "auto")
                 log("webdav_upload_complete", null, "nextVersion" to result.targetVersion)
@@ -109,19 +109,29 @@ class PeriodicalBackupRunner @Inject constructor(
     private suspend fun lastLocalCopyTime(destinations: PeriodicalBackupDestinations): Long? =
         if (destinations.hasLocalCopyDestination) externalBackupStorage.getLastBackupDate()?.time else null
 
-    /** Returns whether any copy was written. */
-    private suspend fun writeOtherCopies(output: File, destinations: PeriodicalBackupDestinations): Boolean {
+    /**
+     * Returns whether any copy was written. When nothing else receives the backup, [isLocalCopyRequired] makes a
+     * directory that is gone or read-only a failure the user is told about.
+     */
+    private suspend fun writeOtherCopies(
+        output: File,
+        destinations: PeriodicalBackupDestinations,
+        isLocalCopyRequired: Boolean = false,
+    ): Boolean {
         var isWritten = false
-        // 仅在启用了“保留本地副本”且配置了目录时写入本地
+        // 仅在启用了“保留本地副本”（或自动方式为“仅本地目录”）且配置了目录时写入本地
         if (destinations.hasLocalCopyDestination) {
             runCatchingCancellable {
                 externalBackupStorage.put(output)
-                externalBackupStorage.trim(settings.periodicalBackupMaxCount)
             }.onSuccess {
                 isWritten = true
                 log("local_copy_written")
+                runCatchingCancellable {
+                    externalBackupStorage.trim(settings.periodicalBackupMaxCount)
+                }.onFailure { e -> Log.e(TAG, "Failed to delete old local backup copies", e) }
             }.onFailure {
                 Log.e(TAG, "Failed to write local backup copy", it)
+                if (isLocalCopyRequired) throw it
             }
         }
         if (destinations.hasTelegramDestination) {

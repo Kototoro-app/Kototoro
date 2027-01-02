@@ -79,6 +79,16 @@ class CrossEditionRestoreTest {
         assertFalse(pure.substringAfterLast('_').first().isDigit())
     }
 
+    @Test
+    fun `exports for other apps are neither counted nor trimmed as backups`() {
+        listOf(
+            "kototoro_mihon_20270102-1200.tachibk", "kototoro_aniyomi_20270102-1200.aniyomibk",
+            "kototoro_usagi_20270102-1200.bk.zip", "kototoro_kotatsu_20270102-1200.bk.zip",
+        ).forEach { assertTrue(BackupUtils.isExportForOtherApp(it), it) }
+        listOf("kototoro_20270102-1200.bk.zip", "kotatsu_20270102-1200.bk.zip", "kototoro_pure-20270102-1200.bk.zip")
+            .forEach { assertFalse(BackupUtils.isExportForOtherApp(it), it) }
+    }
+
     private fun category(id: Int, title: String, createdAt: Long, deletedAt: Long = 0) = FavouriteCategoryEntity(
         categoryId = id, createdAt = createdAt, sortKey = id, title = title, order = "NEWEST", track = true,
         isVisibleInLibrary = true, deletedAt = deletedAt,

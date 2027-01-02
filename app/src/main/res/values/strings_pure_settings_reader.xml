@@ -43,10 +43,7 @@
     <string name="pure_settings_download_location_summary">Storage folder, format, and local manga paths</string>
 
     <string name="pure_settings_group_data_tracking">Data &amp; tracking</string>
-    <string name="pure_settings_local_backup_title">Local backup &amp; restore</string>
-    <string name="pure_settings_local_backup_summary">Export, restore, or import Mihon backups</string>
     <string name="pure_settings_cloud_sync_title">Cloud sync</string>
-    <string name="pure_settings_cloud_sync_summary">Sync library and reading history across devices</string>
     <string name="pure_settings_tracking_accounts_title">Tracking accounts</string>
     <string name="pure_settings_tracking_accounts_summary">Manga progress trackers (AniList, MAL, Bangumi, etc.)</string>
     <string name="pure_settings_clear_cache_title">Clear cache</string>

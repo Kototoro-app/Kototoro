@@ -41,6 +41,19 @@ class SettingsSearchHelperTest {
     }
 
     @Test
+    fun `the names of the switches that became one choice still find it`() {
+        val settings = SettingsSearchHelper(context).inflatePreferences()
+        listOf(
+            R.string.auto_sync_method, R.string.sync_settings, R.string.sync_webdav_enable,
+            R.string.google_drive_sync, R.string.sync_google_drive_enable,
+        ).forEach { name ->
+            val hit = settings.searchSettings("string-$name").first { it.key == "auto_sync_method" }
+            hit.destination shouldBe SettingsDestination.BackupsSettings
+            hit.title shouldBe "string-${R.string.auto_sync_method}"
+        }
+    }
+
+    @Test
     fun `reader settings folded as adjustable while reading remain searchable on their own tab`() {
         val settings = SettingsSearchHelper(context).inflatePreferences().associateBy { it.key }
         val manga = listOf("reader_background", "reader_fullscreen", "zoom_mode", "reader_crop", "reader_animation2",

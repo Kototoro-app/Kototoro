@@ -93,15 +93,10 @@ internal enum class PureSettingsRow(
     ),
     LOCAL_BACKUP(
         "pure_local_backup",
-        R.string.pure_settings_local_backup_title,
+        R.string.backup_and_sync,
         PureSettingsGroup.DATA,
         SettingsDestination.BackupsSettings,
-    ),
-    CLOUD_SYNC(
-        "pure_cloud_sync",
-        R.string.pure_settings_cloud_sync_title,
-        PureSettingsGroup.DATA,
-        SettingsDestination.SyncSettings,
+        aliasRes = R.string.pure_settings_cloud_sync_title,
     ),
     TRACKING_ACCOUNTS(
         "pure_tracking_accounts",

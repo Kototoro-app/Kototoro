@@ -24,7 +24,6 @@ object PureSettingsPolicy {
         SettingsDestination.SourceSettings::class,
         SettingsDestination.DownloadsSettings::class,
         SettingsDestination.BackupsSettings::class,
-        SettingsDestination.SyncSettings::class,
         SettingsDestination.UsersSettings::class,
         SettingsDestination.DataCleanupSettings::class,
         SettingsDestination.AboutSettings::class,
@@ -47,7 +46,6 @@ object PureSettingsPolicy {
         "video_danmaku_cache_clear",
         "tts_cache_clear",
         "sr_cache_clear",
-        "sync_server_address",
         "about_app_translation",
     )
 

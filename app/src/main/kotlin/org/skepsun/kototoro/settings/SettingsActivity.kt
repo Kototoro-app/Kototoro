@@ -89,7 +89,6 @@ import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.DynamicArtworkBackdrop
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
-import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.core.ui.util.ActivityRecreationHandle
@@ -250,9 +249,6 @@ class SettingsActivity :
 
     @Inject
     lateinit var contentSourcesRepository: ContentSourcesRepository
-
-    @Inject
-    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings
 
     @Inject
     lateinit var onnxModelManager: OnnxModelManager
@@ -438,11 +434,24 @@ class SettingsActivity :
 
     private val backupOutputSelectCall = OpenDocumentTreeHelper(this) { uri ->
         if (uri != null) {
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            contentResolver.takePersistableUriPermission(uri, takeFlags)
-            kototoroAppSettings.periodicalBackupDirectory = uri
+            saveBackupDirectory(uri)
             periodicalBackupSettingsViewModel.updateSummaryData()
         }
+    }
+
+    /** A call of its own, so that the answer still starts the local backups after the process was restarted. */
+    private val localBackupDirectorySelectCall = OpenDocumentTreeHelper(this) { uri ->
+        if (uri != null) {
+            saveBackupDirectory(uri)
+            periodicalBackupSettingsViewModel.updateSummaryData()
+            periodicalBackupSettingsViewModel.selectLocalDirectory(isJustPicked = true)
+        }
+    }
+
+    private fun saveBackupDirectory(uri: Uri) {
+        val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        contentResolver.takePersistableUriPermission(uri, takeFlags)
+        kototoroAppSettings.periodicalBackupDirectory = uri
     }
 
     private val ringtonePickContract = registerForActivityResult(
@@ -655,9 +664,6 @@ class SettingsActivity :
                 SettingsDestination.SuggestionsSettings -> {
                     outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_SUGGESTIONS_SETTINGS)
                 }
-                SettingsDestination.SyncSettings -> {
-                    outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_SYNC_SETTINGS)
-                }
                 SettingsDestination.BackupsSettings -> {
                     outState.putString(STATE_COMPOSE_DESTINATION, COMPOSE_DESTINATION_BACKUPS_SETTINGS)
                 }
@@ -806,7 +812,6 @@ class SettingsActivity :
             SettingsDestination.SourcesSettings,
             SettingsDestination.ExtensionSettings,
             SettingsDestination.SuggestionsSettings,
-            SettingsDestination.SyncSettings,
             SettingsDestination.BackupsSettings,
             SettingsDestination.TranslationSettings,
             SettingsDestination.TranslationApiSettings,
@@ -996,7 +1001,6 @@ class SettingsActivity :
             SettingsDestination.SourcesSettings -> COMPOSE_DESTINATION_SOURCES_SETTINGS
             SettingsDestination.ExtensionSettings -> COMPOSE_DESTINATION_EXTENSION_SETTINGS
             SettingsDestination.SuggestionsSettings -> COMPOSE_DESTINATION_SUGGESTIONS_SETTINGS
-            SettingsDestination.SyncSettings -> COMPOSE_DESTINATION_SYNC_SETTINGS
             SettingsDestination.BackupsSettings -> COMPOSE_DESTINATION_BACKUPS_SETTINGS
             SettingsDestination.TranslationSettings -> COMPOSE_DESTINATION_TRANSLATION_SETTINGS
             SettingsDestination.TranslationApiSettings -> COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS
@@ -1049,8 +1053,7 @@ class SettingsActivity :
             SettingsDestination.SourcesSettings -> getString(R.string.source_preferences)
             SettingsDestination.ExtensionSettings -> getString(R.string.extension_settings)
             SettingsDestination.SuggestionsSettings -> getString(R.string.suggestions)
-            SettingsDestination.SyncSettings -> getString(R.string.sync_settings)
-            SettingsDestination.BackupsSettings -> getString(R.string.backup_restore)
+            SettingsDestination.BackupsSettings -> getString(R.string.backup_and_sync)
             SettingsDestination.TranslationSettings -> getString(R.string.translation_settings)
             SettingsDestination.TranslationApiSettings -> getString(R.string.ai_api_settings)
             SettingsDestination.StorageAndNetworkSettings -> getString(R.string.storage_and_network)
@@ -1313,19 +1316,13 @@ class SettingsActivity :
                     preferredTagsFlow = suggestionsPreferredTagsFlow,
                 )
             }
-            SettingsDestination.SyncSettings -> RenderComposeSection(title = getString(R.string.sync_settings)) {
-                SyncSettingsRoute(
-                    settings = kototoroAppSettings,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            SettingsDestination.BackupsSettings -> RenderComposeSection(title = getString(R.string.backup_restore)) {
+            SettingsDestination.BackupsSettings -> RenderComposeSection(title = getString(R.string.backup_and_sync)) {
                 BackupsSettingsRoute(
                     settings = kototoroAppSettings,
-                    googleDriveSyncSettings = googleDriveSyncSettings,
                     viewModel = periodicalBackupSettingsViewModel,
-                    onBackupOutputClick = {
-                        if (!backupOutputSelectCall.tryLaunch(null)) {
+                    onPickBackupDirectory = { forLocalMethod ->
+                        val call = if (forLocalMethod) localBackupDirectorySelectCall else backupOutputSelectCall
+                        if (!call.tryLaunch(null)) {
                             Toast.makeText(this, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
                         }
                     },
@@ -2359,7 +2356,6 @@ class SettingsActivity :
         private fun encodeSimpleComposeDestination(destination: SettingsDestination): String = when (destination) {
             SettingsDestination.Root -> COMPOSE_DESTINATION_ROOT
             SettingsDestination.UsersSettings -> COMPOSE_DESTINATION_USERS_SETTINGS
-            SettingsDestination.SyncSettings -> COMPOSE_DESTINATION_SYNC_SETTINGS
             SettingsDestination.BackupsSettings -> COMPOSE_DESTINATION_BACKUPS_SETTINGS
             SettingsDestination.DataCleanupSettings -> COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS
             SettingsDestination.DownloadsSettings -> COMPOSE_DESTINATION_DOWNLOADS_SETTINGS
@@ -2371,7 +2367,7 @@ class SettingsActivity :
         private fun decodeSimpleComposeDestination(encoded: String): SettingsDestination? = when (encoded) {
             COMPOSE_DESTINATION_ROOT -> SettingsDestination.Root
             COMPOSE_DESTINATION_USERS_SETTINGS -> SettingsDestination.UsersSettings
-            COMPOSE_DESTINATION_SYNC_SETTINGS -> SettingsDestination.SyncSettings
+            COMPOSE_DESTINATION_SYNC_SETTINGS, // A page of its own before it joined the backups.
             COMPOSE_DESTINATION_BACKUPS_SETTINGS -> SettingsDestination.BackupsSettings
             COMPOSE_DESTINATION_DATA_CLEANUP_SETTINGS -> SettingsDestination.DataCleanupSettings
             COMPOSE_DESTINATION_DOWNLOADS_SETTINGS -> SettingsDestination.DownloadsSettings
@@ -2438,7 +2434,7 @@ class SettingsActivity :
             COMPOSE_DESTINATION_SOURCES_SETTINGS -> SettingsDestination.SourcesSettings
             COMPOSE_DESTINATION_EXTENSION_SETTINGS -> SettingsDestination.ExtensionSettings
             COMPOSE_DESTINATION_SUGGESTIONS_SETTINGS -> SettingsDestination.SuggestionsSettings
-            COMPOSE_DESTINATION_SYNC_SETTINGS -> SettingsDestination.SyncSettings
+            COMPOSE_DESTINATION_SYNC_SETTINGS, // A page of its own before it joined the backups.
             COMPOSE_DESTINATION_BACKUPS_SETTINGS -> SettingsDestination.BackupsSettings
             COMPOSE_DESTINATION_TRANSLATION_SETTINGS -> SettingsDestination.TranslationSettings
             COMPOSE_DESTINATION_TRANSLATION_API_SETTINGS -> SettingsDestination.TranslationApiSettings

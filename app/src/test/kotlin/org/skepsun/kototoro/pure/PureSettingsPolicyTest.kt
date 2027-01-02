@@ -34,7 +34,6 @@ class PureSettingsPolicyTest {
         SettingsDestination.SourceSettings("MANGA_TEST_SOURCE"),
         SettingsDestination.DownloadsSettings,
         SettingsDestination.BackupsSettings,
-        SettingsDestination.SyncSettings,
         SettingsDestination.UsersSettings,
         SettingsDestination.DataCleanupSettings,
         SettingsDestination.AboutSettings,
@@ -112,7 +111,6 @@ class PureSettingsPolicyTest {
             SettingsItem("video_decoder", "Video", listOf("Playback"), SettingsDestination.PlaybackSettings),
             SettingsItem("extensions_manage", "Repos", listOf("Extensions"), SettingsDestination.UnifiedSources()),
             SettingsItem("backup", "Backup", listOf("Data"), SettingsDestination.BackupsSettings),
-            SettingsItem("sync_settings", "Sync", listOf("Data"), SettingsDestination.SyncSettings),
             SettingsItem("downloads_dir", "Downloads", listOf("Downloads"), SettingsDestination.DownloadsSettings),
             SettingsItem("clear_cache", "Cleanup", listOf("Storage"), SettingsDestination.DataCleanupSettings),
             SettingsItem("app_version", "About", emptyList(), SettingsDestination.AboutSettings),
@@ -126,7 +124,6 @@ class PureSettingsPolicyTest {
         PureSettingsPolicy.filterSearchItems(listOf(hiddenRow), isPure = false) shouldBe listOf(hiddenRow)
 
         val deadPureRows = listOf(
-            SettingsItem("sync_server_address", "Server", listOf("Sync"), SettingsDestination.SyncSettings),
             SettingsItem("about_app_translation", "Weblate", emptyList(), SettingsDestination.AboutSettings),
         )
         PureSettingsPolicy.filterSearchItems(deadPureRows, isPure = true) shouldBe emptyList()
@@ -137,7 +134,6 @@ class PureSettingsPolicyTest {
             "proxy",
             "extensions_manage",
             "backup",
-            "sync_settings",
             "downloads_dir",
             "clear_cache",
             "app_version",

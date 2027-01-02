@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.backups.domain.AutoSyncMethodSwitch
 import org.skepsun.kototoro.backups.ui.webdav.FakeWebDavServer
 import org.skepsun.kototoro.backups.ui.webdav.WebDavConnection
 import org.skepsun.kototoro.backups.ui.webdav.WebDavTestDevice
@@ -132,7 +133,8 @@ class PeriodicalBackupSettingsViewModelTest {
         device = WebDavTestDevice(server, directory, dataVersion = 1)
         val viewModel = PeriodicalBackupSettingsViewModel(
             device.settings, mockk(relaxed = true), device.uploader, device.uploads, device.manualRestore, device.state,
-            mockk(relaxed = true), device.repository, mockk(relaxed = true), mockk(relaxed = true), device.context,
+            mockk(relaxed = true), device.repository,
+            AutoSyncMethodSwitch(device.settings, mockk(relaxed = true), mockk(relaxed = true)), device.context,
         )
         try {
             withTimeout(30_000) { block(viewModel) }

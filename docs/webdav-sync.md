@@ -28,8 +28,8 @@ Kototoro's sync flow is designed around backup / restore and timestamp-based mer
 ## Recommended Setup
 
 1. Open `Settings`.
-2. Go to `Backup & Restore`.
-3. Configure your WebDAV endpoint, username, and password.
+2. Go to `Backup and sync` and set `Automatic method` to `WebDAV`.
+3. Under `Server`, configure your WebDAV endpoint, username, and password.
 4. Test backup / restore on one device first.
 5. Reuse the same WebDAV target on your other devices.
 

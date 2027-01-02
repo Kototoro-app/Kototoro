@@ -9,6 +9,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.settings.PureSettingsPolicy
 import org.skepsun.kototoro.settings.PureSettingsRow
 import org.skepsun.kototoro.settings.SettingsDestination
+import org.skepsun.kototoro.settings.compose.AUTO_SYNC_METHOD_SEARCH_KEY
 import javax.inject.Inject
 
 @Reusable
@@ -516,10 +517,9 @@ class SettingsSearchHelper @Inject constructor(
             )
         }
 
-        val backupsBreadcrumbs = listOf(context.getString(R.string.users), context.getString(R.string.backup_restore))
+        val backupsBreadcrumbs = listOf(context.getString(R.string.users), context.getString(R.string.backup_and_sync))
         val backupsKeys = listOf(
-            "backup_periodic_webdav" to R.string.webdav_integration,
-            "backup_periodic_webdav_enabled" to R.string.sync_webdav_enable,
+            AUTO_SYNC_METHOD_SEARCH_KEY to R.string.auto_sync_method,
             "backup_periodic_output" to R.string.backups_output_directory,
             "backup_periodic_freq" to R.string.backup_frequency,
             "backup_periodic_trim" to R.string.delete_old_backups,
@@ -531,10 +531,22 @@ class SettingsSearchHelper @Inject constructor(
             "backup_periodic_webdav_test" to R.string.test_connection,
             "backup_periodic_webdav_upload_now" to R.string.webdav_upload_now,
             "backup_periodic_webdav_restore_now" to R.string.webdav_restore_now,
-            "backup_periodic_webdav_auto_restore" to R.string.webdav_auto_restore,
+            "backup_periodic_webdav_auto_restore" to R.string.webdav_auto_merge,
             "backup_periodic_webdav_keep_local_copy" to R.string.webdav_keep_local_copy,
             "backup" to R.string.create_backup,
             "restore" to R.string.restore_backup
+        )
+        // The switches and the page that the choice of a method replaced.
+        val backupsAliases = mapOf(
+            AUTO_SYNC_METHOD_SEARCH_KEY to listOf(
+                R.string.sync_settings,
+                R.string.periodic_backups,
+                R.string.webdav_integration,
+                R.string.sync_webdav_enable,
+                R.string.google_drive_sync,
+                R.string.sync_google_drive_enable,
+            ),
+            "backup_periodic_webdav_auto_restore" to listOf(R.string.webdav_auto_restore),
         )
         backupsKeys.forEach { (key, titleRes) ->
             result.add(
@@ -543,22 +555,7 @@ class SettingsSearchHelper @Inject constructor(
                     title = context.getString(titleRes),
                     breadcrumbs = backupsBreadcrumbs,
                     destination = SettingsDestination.BackupsSettings,
-                ),
-            )
-        }
-
-        val syncBreadcrumbs = listOf(context.getString(R.string.users), context.getString(R.string.sync))
-        val syncKeys = listOf(
-            "sync_settings" to R.string.sync_settings,
-            "sync_server_address" to R.string.server_address,
-        )
-        syncKeys.forEach { (key, titleRes) ->
-            result.add(
-                SettingsItem(
-                    key = key,
-                    title = context.getString(titleRes),
-                    breadcrumbs = syncBreadcrumbs,
-                    destination = SettingsDestination.SyncSettings,
+                    aliases = backupsAliases[key].orEmpty().map(context::getString),
                 ),
             )
         }

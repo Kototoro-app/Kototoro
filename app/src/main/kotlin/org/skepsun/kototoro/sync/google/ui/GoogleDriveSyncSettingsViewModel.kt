@@ -23,7 +23,8 @@ import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncAuthorizationExcep
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncRepository
 import org.skepsun.kototoro.sync.google.domain.GoogleDriveSyncResult
 import org.skepsun.kototoro.sync.google.work.GoogleDriveSyncWorker
-import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.backups.domain.AutoSyncMethod
+import org.skepsun.kototoro.backups.domain.AutoSyncMethodSwitch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -48,7 +49,7 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val auth: GoogleDriveSyncAuth,
     private val settings: GoogleDriveSyncSettings,
-    private val appSettings: AppSettings,
+    private val autoSyncMethods: AutoSyncMethodSwitch,
     private val repository: GoogleDriveSyncRepository,
     private val scheduler: GoogleDriveSyncWorker.Scheduler,
 ) : ViewModel() {
@@ -70,6 +71,7 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settings.changes(
                 GoogleDriveSyncSettings.KEY_SYNC_ENABLED,
+                GoogleDriveSyncSettings.KEY_ACCOUNT_EMAIL,
                 GoogleDriveSyncSettings.KEY_INTERVAL_MINUTES,
                 GoogleDriveSyncSettings.KEY_WIFI_ONLY,
                 GoogleDriveSyncSettings.KEY_SYNC_ON_START,
@@ -142,9 +144,7 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
             try {
                 val authorization = auth.authorize(promptSelectAccount = true)
                 repository.onSignedIn(authorization.email, authorization.displayName, authorization.account)
-                setWebDavEnabled(false)
-                settings.isSyncEnabled = true
-                scheduler.schedule()
+                autoSyncMethods.select(AutoSyncMethod.GOOGLE_DRIVE)
             } catch (e: GoogleDriveSyncAuthorizationException) {
                 val pendingIntent = e.authorizationIntent
                 if (pendingIntent != null) {
@@ -164,9 +164,7 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
             try {
                 val authorization = auth.authorizationFromIntent(data)
                 repository.onSignedIn(authorization.email, authorization.displayName, authorization.account)
-                setWebDavEnabled(false)
-                settings.isSyncEnabled = true
-                scheduler.schedule()
+                autoSyncMethods.select(AutoSyncMethod.GOOGLE_DRIVE)
             } catch (e: Exception) {
                 settings.lastSyncError = normalizeGoogleDriveError(e.message ?: e.javaClass.simpleName)
             }
@@ -224,19 +222,6 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
         refresh()
     }
 
-    fun setEnabled(value: Boolean) {
-        settings.isSyncEnabled = value
-        viewModelScope.launch(Dispatchers.Default) {
-            if (value) {
-                setWebDavEnabled(false)
-                scheduler.schedule()
-            } else {
-                scheduler.unschedule()
-            }
-            refresh()
-        }
-    }
-
     private fun refresh() {
         _uiState.value = readState()
     }
@@ -264,13 +249,6 @@ class GoogleDriveSyncSettingsViewModel @Inject constructor(
             return context.getString(R.string.google_drive_sync_unregistered_build_error)
         }
         return raw
-    }
-
-    private fun setWebDavEnabled(value: Boolean) {
-        appSettings.isBackupWebDavUploadEnabled = value
-        if (!value) {
-            appSettings.isBackupWebDavAutoRestoreEnabled = false
-        }
     }
 
     private fun readState() = GoogleDriveSyncUiState(

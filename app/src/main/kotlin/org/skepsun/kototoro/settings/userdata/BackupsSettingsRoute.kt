@@ -18,16 +18,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.viewModels
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.material.snackbar.Snackbar
+import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.backups.domain.AutoSyncMethod
 import org.skepsun.kototoro.backups.domain.BackupUtils
 import org.skepsun.kototoro.backups.external.ExternalBackupApp
 import org.skepsun.kototoro.backups.ui.backup.BackupService
 import org.skepsun.kototoro.backups.ui.backup.MihonBackupExportService
+import org.skepsun.kototoro.backups.ui.periodical.BackupDirectoryState
 import org.skepsun.kototoro.backups.ui.periodical.ManualWebDavRestoreMode
 import org.skepsun.kototoro.backups.ui.periodical.PeriodicalBackupSettingsViewModel
 import org.skepsun.kototoro.backups.ui.periodical.WebDavRemoteBackupRestoreStatus
@@ -42,17 +47,19 @@ import org.skepsun.kototoro.core.util.ext.tryLaunch
 import org.skepsun.kototoro.settings.SettingsActivity
 import org.skepsun.kototoro.settings.compose.BackupsSettingsScreen
 import org.skepsun.kototoro.settings.compose.BackupsSettingsUiState
+import org.skepsun.kototoro.settings.compose.LanPairingSettingsEntry
+import org.skepsun.kototoro.settings.compose.LanSyncSettingsEntry
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.WebDavRemoteBackupUiItem
-import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings
+import org.skepsun.kototoro.sync.google.ui.GoogleDriveSyncSettingsViewModel
 import javax.inject.Inject
 
 @Composable
 fun BackupsSettingsRoute(
     settings: AppSettings,
-    googleDriveSyncSettings: GoogleDriveSyncSettings,
     viewModel: PeriodicalBackupSettingsViewModel,
-    onBackupOutputClick: () -> Unit,
+    /** Picks the directory; the flag says whether it is for the "local folder only" method, which then starts. */
+    onPickBackupDirectory: (forLocalMethod: Boolean) -> Unit,
     onCreateBackupClick: () -> Unit,
     onRestoreBackupClick: () -> Unit,
     onExportKotatsuBackupClick: () -> Unit,
@@ -60,6 +67,7 @@ fun BackupsSettingsRoute(
     onExportAniyomiBackupClick: () -> Unit,
     onExportUsagiBackupClick: () -> Unit,
     onImportExternalBackupFilePick: (ExternalBackupApp) -> Unit,
+    googleDriveSyncViewModel: GoogleDriveSyncSettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     var pendingLocalNetworkWebDavAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -88,8 +96,9 @@ fun BackupsSettingsRoute(
         settings.observeAsState(AppSettings.KEY_BACKUP_PERIODICAL_TRIM) { isPeriodicalBackupTrimEnabled }.value
     val periodicalBackupCount =
         settings.observeAsState(AppSettings.KEY_BACKUP_PERIODICAL_COUNT) { periodicalBackupCount }.value
-    val isWebDavEnabled =
-        settings.observeAsState(AppSettings.KEY_BACKUP_WEBDAV_ENABLED) { isBackupWebDavUploadEnabled }.value
+    val autoSyncMethod = viewModel.autoSyncMethod.collectAsStateWithLifecycle().value
+    val googleDriveState = googleDriveSyncViewModel.uiState.collectAsStateWithLifecycle().value
+    var isGoogleSignInRequested by rememberSaveable { mutableStateOf(false) }
     val webDavServerUrl =
         settings.observeAsState(AppSettings.KEY_BACKUP_WEBDAV_URL) { backupWebDavServerUrl.orEmpty() }.value
     val webDavUsername =
@@ -103,8 +112,14 @@ fun BackupsSettingsRoute(
     val isWebDavKeepLocalCopyEnabled =
         settings.observeAsState(AppSettings.KEY_BACKUP_WEBDAV_KEEP_LOCAL_COPY) { isBackupWebDavKeepLocalCopyEnabled }.value
     val snackbarHostState = remember { SnackbarHostState() }
-    var isGoogleDriveSyncEnabled by remember {
-        mutableStateOf(googleDriveSyncSettings.isSignedIn && googleDriveSyncSettings.isSyncEnabled)
+    GoogleDriveAuthorizationEffect(googleDriveSyncViewModel)
+    LaunchedEffect(googleDriveState.isSignedIn) {
+        if (googleDriveState.isSignedIn) isGoogleSignInRequested = false
+    }
+    LaunchedEffect(viewModel.onDirectoryRequired) {
+        viewModel.onDirectoryRequired.collect { event ->
+            event?.consume { onPickBackupDirectory(true) }
+        }
     }
     val backupFrequencyLabels = context.resources.getStringArray(R.array.backup_frequency)
     val backupFrequencyValues = context.resources.getStringArray(R.array.values_backup_frequency)
@@ -167,18 +182,22 @@ fun BackupsSettingsRoute(
     }
     val isAnyWebDavBusy = isWebDavBusy || isWebDavRemoteBackupBusy
     val state = BackupsSettingsUiState(
+        autoSyncMethod = autoSyncMethod,
+        isGoogleDriveSectionVisible = autoSyncMethod == AutoSyncMethod.GOOGLE_DRIVE ||
+            (isGoogleSignInRequested && !googleDriveState.isSignedIn),
+        googleDriveAccountSummary = (googleDriveState.accountName ?: googleDriveState.accountEmail)
+            .takeIf { googleDriveState.isSignedIn },
         backupOutputSummary = when (backupDirectory) {
-            null -> context.getString(R.string.invalid_value_message)
-            "" -> ""
-            else -> backupDirectory
+            null -> ""
+            BackupDirectoryState.NotPicked -> context.getString(R.string.not_set)
+            BackupDirectoryState.Unavailable -> context.getString(R.string.backups_output_directory_unavailable)
+            is BackupDirectoryState.Ready -> backupDirectory.path
         },
-        isBackupOutputInvalid = backupDirectory == null,
+        isBackupOutputInvalid = backupDirectory == BackupDirectoryState.Unavailable,
         backupFrequency = backupFrequency,
         isPeriodicalTrimEnabled = isPeriodicalTrimEnabled,
         periodicalBackupCount = periodicalBackupCount,
         lastBackupSummary = lastBackupSummary,
-        isWebDavEnabled = isWebDavEnabled,
-        isGoogleDriveSyncEnabled = isGoogleDriveSyncEnabled,
         webDavServerUrl = webDavServerUrl,
         webDavUsername = webDavUsername,
         webDavPassword = webDavPassword,
@@ -187,7 +206,6 @@ fun BackupsSettingsRoute(
         isWebDavAutoRestoreEnabled = isWebDavAutoRestoreEnabled,
         isWebDavKeepLocalCopyEnabled = isWebDavKeepLocalCopyEnabled,
         webDavLastActionSummary = webDavLastActionSummary,
-        isWebDavPolicyNoteVisible = !isWebDavKeepLocalCopyEnabled && isWebDavEnabled,
         webDavUploadBusySummary = webDavUploadBusyMessageRes?.let(context::getString),
         webDavRestoreBusySummary = webDavRestoreBusyMessageRes?.let(context::getString),
         webDavRemoteBackupBusySummary = if (isWebDavRemoteBackupBusy) {
@@ -200,11 +218,19 @@ fun BackupsSettingsRoute(
     )
 
     BackupsSettingsScreen(
-        backupRestoreTitle = context.getString(R.string.backup_restore),
         state = state,
         snackbarHostState = snackbarHostState,
         backupFrequencyOptions = backupFrequencyOptions,
-        onBackupOutputClick = onBackupOutputClick,
+        onAutoSyncMethodChange = { method ->
+            isGoogleSignInRequested = method == AutoSyncMethod.GOOGLE_DRIVE && !googleDriveState.isSignedIn
+            when {
+                isGoogleSignInRequested -> googleDriveSyncViewModel.requestSignIn() // Turns the sync on.
+                method == AutoSyncMethod.LOCAL_DIRECTORY -> viewModel.selectLocalDirectory()
+                else -> viewModel.selectAutoSyncMethod(method)
+            }
+        },
+        onGoogleDriveSignOutClick = { googleDriveSyncViewModel.signOut() },
+        onBackupOutputClick = { onPickBackupDirectory(false) },
         onBackupFrequencyChange = { settings.periodicalBackupFrequency = it },
         onPeriodicalTrimChange = { settings.isPeriodicalBackupTrimEnabled = it },
         onPeriodicalBackupCountChange = { settings.periodicalBackupCount = it },
@@ -215,12 +241,6 @@ fun BackupsSettingsRoute(
         onExportAniyomiBackupClick = onExportAniyomiBackupClick,
         onExportUsagiBackupClick = onExportUsagiBackupClick,
         onImportExternalBackupClick = onImportExternalBackupFilePick,
-        onWebDavEnabledChange = {
-            viewModel.setWebDavEnabled(it)
-            if (it) {
-                isGoogleDriveSyncEnabled = false
-            }
-        },
         onWebDavServerUrlChange = { settings.backupWebDavServerUrl = it },
         onWebDavUsernameChange = { settings.backupWebDavUsername = it },
         onWebDavPasswordChange = { settings.backupWebDavPassword = it },
@@ -292,5 +312,20 @@ fun BackupsSettingsRoute(
         },
         onWebDavAutoRestoreChange = { settings.isBackupWebDavAutoRestoreEnabled = it },
         onWebDavKeepLocalCopyChange = { settings.isBackupWebDavKeepLocalCopyEnabled = it },
+        googleDriveSection = {
+            GoogleDriveSyncSection(
+                viewModel = googleDriveSyncViewModel,
+                state = googleDriveState,
+                isWebDavEnabled = autoSyncMethod == AutoSyncMethod.WEBDAV,
+            )
+        },
+        nearbyDevicesSection = if (BuildConfig.LAN_SYNC_AVAILABLE) {
+            {
+                LanPairingSettingsEntry()
+                LanSyncSettingsEntry()
+            }
+        } else {
+            null
+        },
     )
 }

@@ -42,8 +42,12 @@ class BackupFlowPolicy @Inject constructor(
 
     fun periodicalBackupPlan(telegramAvailable: Boolean): PeriodicalBackupPlan {
         val destinations = PeriodicalBackupDestinations(
-            hasLocalCopyDestination = settings.isBackupWebDavKeepLocalCopyEnabled &&
-                settings.periodicalBackupDirectory != null,
+            hasLocalCopyDestination = settings.periodicalBackupDirectory != null &&
+                if (settings.isBackupWebDavUploadEnabled) {
+                    settings.isBackupWebDavKeepLocalCopyEnabled
+                } else {
+                    settings.isLocalAutoBackupEnabled
+                },
             hasTelegramDestination = settings.isBackupTelegramUploadEnabled && telegramAvailable,
             hasWebDavDestination = settings.isBackupWebDavUploadEnabled,
         )

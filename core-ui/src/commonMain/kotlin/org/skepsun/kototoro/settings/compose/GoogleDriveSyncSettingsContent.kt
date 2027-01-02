@@ -1,11 +1,13 @@
 package org.skepsun.kototoro.settings.compose
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.text.uiString
 import org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons
 
@@ -52,6 +54,8 @@ fun GoogleDriveSyncSettingsContent(
     supportsLegacyImport: Boolean = true,
     /** Kototoro Pure shares the library file with the full app and may only delete its own settings. */
     deletesOnlySettings: Boolean = false,
+    /** The host offers the sync methods as one choice: no switch here, and the rarely changed rows are folded. */
+    isMethodChosenByHost: Boolean = false,
 ) {
     var isDeleteRemoteDialogVisible by rememberSaveable { mutableStateOf(false) }
     var isImportLegacyDialogVisible by rememberSaveable { mutableStateOf(false) }
@@ -64,8 +68,86 @@ fun GoogleDriveSyncSettingsContent(
             onGoogleDriveSignInClick()
         }
     }
+    val secondaryItems: SettingsItemGroupScope.() -> Unit = {
+        item {
+            SettingsChoicePreference(
+                title = uiString("sync_frequency"),
+                icon = rememberVectorPainter(ReaderPanelIcons.Schedule),
+                value = state.googleDriveIntervalMinutes,
+                options = listOf(
+                    SettingsChoiceOption(0, uiString("sync_freq_off")),
+                    SettingsChoiceOption(360, uiString("sync_freq_6h")),
+                    SettingsChoiceOption(720, uiString("sync_freq_12h")),
+                    SettingsChoiceOption(1440, uiString("sync_freq_daily")),
+                    SettingsChoiceOption(10080, uiString("sync_freq_weekly")),
+                ),
+                enabled = enabled && state.isGoogleDriveEnabled,
+                onValueChange = onGoogleDriveIntervalChange,
+            )
+        }
+        if (supportsWifiOnly) item {
+            SettingsSwitchPreference(
+                title = uiString("sync_wifi_only"),
+                icon = rememberVectorPainter(ReaderPanelIcons.Wifi),
+                checked = state.isGoogleDriveWifiOnly,
+                enabled = enabled && state.isGoogleDriveEnabled,
+                onCheckedChange = onGoogleDriveWifiOnlyChange,
+            )
+        }
+        item {
+            SettingsSwitchPreference(
+                title = uiString("sync_on_start"),
+                icon = rememberVectorPainter(ReaderPanelIcons.Bolt),
+                checked = state.isGoogleDriveSyncOnStart,
+                summary = uiString("sync_on_start_summary"),
+                enabled = enabled && state.isGoogleDriveEnabled,
+                onCheckedChange = onGoogleDriveSyncOnStartChange,
+            )
+        }
+        if (supportsSettingsSync) item {
+            SettingsSwitchPreference(
+                title = uiString("sync_settings_enabled_title"),
+                icon = rememberVectorPainter(ReaderPanelIcons.Settings),
+                checked = state.isGoogleDriveSettingsSyncEnabled,
+                summary = uiString("sync_settings_enabled_summary"),
+                enabled = enabled && state.isGoogleDriveEnabled,
+                onCheckedChange = onGoogleDriveSettingsSyncEnabledChange,
+            )
+        }
+        if (supportsRemoteDelete) item {
+            SettingsActionPreference(
+                title = if (deletesOnlySettings) uiString("sync_delete_pure_settings")
+                    else uiString("sync_delete_remote_data"),
+                icon = rememberVectorPainter(ReaderPanelIcons.DeleteAll),
+                summary = if (deletesOnlySettings) uiString("sync_delete_pure_settings_summary")
+                    else uiString("sync_delete_remote_data_summary"),
+                enabled = enabled && state.isGoogleDriveEnabled && !state.isGoogleDriveSyncing,
+                onClick = { isDeleteRemoteDialogVisible = true },
+            )
+        }
+        if (supportsLegacyImport) item {
+            SettingsActionPreference(
+                title = uiString("sync_import_legacy_remote_data"),
+                icon = rememberVectorPainter(ReaderPanelIcons.Import),
+                summary = uiString("sync_import_legacy_remote_data_summary"),
+                enabled = enabled && state.isGoogleDriveEnabled && !state.isGoogleDriveSyncing,
+                onClick = { isImportLegacyDialogVisible = true },
+            )
+        }
+        if (state.isGoogleDriveSignedIn) item {
+            SettingsActionPreference(
+                title = uiString("sync_sign_out"),
+                icon = rememberVectorPainter(ReaderPanelIcons.LockOpen),
+                enabled = enabled && !state.isGoogleDriveSyncing,
+                modifier = Modifier.testTag("drive-sign-out"),
+                onClick = onGoogleDriveSignOutClick,
+            )
+        }
+    }
+    val isConnected = state.isGoogleDriveSignedIn ||
+        (state.isGoogleDriveEnabled && state.googleDriveAuthorizationRequired)
     SettingsPreferenceGroup(title = uiString("google_drive_sync")) {
-        if (state.isGoogleDriveSignedIn || (state.isGoogleDriveEnabled && state.googleDriveAuthorizationRequired)) {
+        if (isConnected) {
             if (state.googleDriveAuthorizationRequired) item {
                 SettingsActionPreference(
                     title = uiString("sync_sign_in"),
@@ -83,7 +165,7 @@ fun GoogleDriveSyncSettingsContent(
                         ?: uiString("google_drive_sync"),
                 )
             }
-            item {
+            if (!isMethodChosenByHost) item {
                 SettingsSwitchPreference(
                     title = uiString("sync_google_drive_enable"),
                     icon = rememberVectorPainter(ReaderPanelIcons.Sync),
@@ -119,80 +201,7 @@ fun GoogleDriveSyncSettingsContent(
                     onClick = onGoogleDriveSyncNowClick,
                 )
             }
-            item {
-                SettingsChoicePreference(
-                    title = uiString("sync_frequency"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.Schedule),
-                    value = state.googleDriveIntervalMinutes,
-                    options = listOf(
-                        SettingsChoiceOption(0, uiString("sync_freq_off")),
-                        SettingsChoiceOption(360, uiString("sync_freq_6h")),
-                        SettingsChoiceOption(720, uiString("sync_freq_12h")),
-                        SettingsChoiceOption(1440, uiString("sync_freq_daily")),
-                        SettingsChoiceOption(10080, uiString("sync_freq_weekly")),
-                    ),
-                    enabled = enabled && state.isGoogleDriveEnabled,
-                    onValueChange = onGoogleDriveIntervalChange,
-                )
-            }
-            if (supportsWifiOnly) item {
-                SettingsSwitchPreference(
-                    title = uiString("sync_wifi_only"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.Wifi),
-                    checked = state.isGoogleDriveWifiOnly,
-                    enabled = enabled && state.isGoogleDriveEnabled,
-                    onCheckedChange = onGoogleDriveWifiOnlyChange,
-                )
-            }
-            item {
-                SettingsSwitchPreference(
-                    title = uiString("sync_on_start"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.Bolt),
-                    checked = state.isGoogleDriveSyncOnStart,
-                    summary = uiString("sync_on_start_summary"),
-                    enabled = enabled && state.isGoogleDriveEnabled,
-                    onCheckedChange = onGoogleDriveSyncOnStartChange,
-                )
-            }
-            if (supportsSettingsSync) item {
-                SettingsSwitchPreference(
-                    title = uiString("sync_settings_enabled_title"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.Settings),
-                    checked = state.isGoogleDriveSettingsSyncEnabled,
-                    summary = uiString("sync_settings_enabled_summary"),
-                    enabled = enabled && state.isGoogleDriveEnabled,
-                    onCheckedChange = onGoogleDriveSettingsSyncEnabledChange,
-                )
-            }
-            if (supportsRemoteDelete) item {
-                SettingsActionPreference(
-                    title = if (deletesOnlySettings) uiString("sync_delete_pure_settings")
-                        else uiString("sync_delete_remote_data"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.DeleteAll),
-                    summary = if (deletesOnlySettings) uiString("sync_delete_pure_settings_summary")
-                        else uiString("sync_delete_remote_data_summary"),
-                    enabled = enabled && state.isGoogleDriveEnabled && !state.isGoogleDriveSyncing,
-                    onClick = { isDeleteRemoteDialogVisible = true },
-                )
-            }
-            if (supportsLegacyImport) item {
-                SettingsActionPreference(
-                    title = uiString("sync_import_legacy_remote_data"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.Import),
-                    summary = uiString("sync_import_legacy_remote_data_summary"),
-                    enabled = enabled && state.isGoogleDriveEnabled && !state.isGoogleDriveSyncing,
-                    onClick = { isImportLegacyDialogVisible = true },
-                )
-            }
-            if (state.isGoogleDriveSignedIn) item {
-                SettingsActionPreference(
-                    title = uiString("sync_sign_out"),
-                    icon = rememberVectorPainter(ReaderPanelIcons.LockOpen),
-                    enabled = enabled && !state.isGoogleDriveSyncing,
-                    modifier = Modifier.testTag("drive-sign-out"),
-                    onClick = onGoogleDriveSignOutClick,
-                )
-            }
+            if (!isMethodChosenByHost) secondaryItems()
         } else {
             item {
                 SettingsActionPreference(
@@ -208,6 +217,13 @@ fun GoogleDriveSyncSettingsContent(
                 )
             }
         }
+    }
+    if (isMethodChosenByHost && isConnected) {
+        SettingsCollapsiblePreferenceGroup(
+            title = uiString("advanced"),
+            modifier = Modifier.padding(top = 16.dp),
+            content = secondaryItems,
+        )
     }
     if (isDeleteRemoteDialogVisible) {
         SettingsAlertDialog(

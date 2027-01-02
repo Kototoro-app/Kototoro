@@ -43,10 +43,7 @@
     <string name="pure_settings_download_location_summary">设置存储路径、本地漫画目录与下载格式</string>
 
     <string name="pure_settings_group_data_tracking">数据与追踪</string>
-    <string name="pure_settings_local_backup_title">本地备份与恢复</string>
-    <string name="pure_settings_local_backup_summary">导出、恢复本地备份或导入 Mihon 备份</string>
     <string name="pure_settings_cloud_sync_title">云同步</string>
-    <string name="pure_settings_cloud_sync_summary">跨设备同步作品库与阅读记录</string>
     <string name="pure_settings_tracking_accounts_title">进度追踪账号</string>
     <string name="pure_settings_tracking_accounts_summary">绑定漫画追踪平台（AniList、MAL、Bangumi 等）</string>
     <string name="pure_settings_clear_cache_title">清理缓存</string>

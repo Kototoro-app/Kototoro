@@ -151,7 +151,6 @@ internal fun PureSettingsTabContentInternal(
             SettingsDestination.UsersSettings -> appRouter.openTrackingAccountsSettings()
             SettingsDestination.AboutSettings -> appRouter.openAbout()
             SettingsDestination.BackupsSettings,
-            SettingsDestination.SyncSettings,
             SettingsDestination.DataCleanupSettings,
             SettingsDestination.ChangelogSettings,
             -> {
@@ -468,23 +467,15 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 4 · 数据与追踪 (Items 17–20)
+        // Group 4 · 数据与追踪 (Items 17–19)
         item(key = "pure_group_data_tracking") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.DATA.titleRes)) {
                 row(PureSettingsRow.LOCAL_BACKUP) { title ->
                     SettingsActionPreference(
                         title = title,
-                        summary = stringResource(R.string.pure_settings_local_backup_summary),
+                        summary = stringResource(R.string.backup_and_sync_summary),
                         iconRes = R.drawable.ic_backup_restore,
                         onClick = { openSettingsDestination(SettingsDestination.BackupsSettings) },
-                    )
-                }
-                row(PureSettingsRow.CLOUD_SYNC) { title ->
-                    SettingsActionPreference(
-                        title = title,
-                        summary = stringResource(R.string.pure_settings_cloud_sync_summary),
-                        iconRes = R.drawable.ic_sync,
-                        onClick = { openSettingsDestination(SettingsDestination.SyncSettings) },
                     )
                 }
                 row(PureSettingsRow.TRACKING_ACCOUNTS) { title ->
@@ -506,7 +497,7 @@ internal fun PureSettingsTabContentInternal(
             }
         }
 
-        // Group 5 · 隐私与关于 (Items 21–23)
+        // Group 5 · 隐私与关于 (Items 20–22)
         item(key = "pure_group_privacy_about") {
             SettingsPreferenceGroup(title = stringResource(PureSettingsGroup.PRIVACY.titleRes)) {
                 row(PureSettingsRow.APP_LOCK) { title ->
