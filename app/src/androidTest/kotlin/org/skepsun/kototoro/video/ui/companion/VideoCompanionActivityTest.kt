@@ -10,11 +10,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import javax.inject.Inject
+import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.network.ContentHttpClient
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -25,6 +28,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 @HiltAndroidTest
 class VideoCompanionActivityTest {
     @get:Rule val hiltRule = HiltAndroidRule(this)
+
+    // The production app prewarms the network singleton before the themed UI is composed.
+    // HiltAndroidTest uses a different Application, so initialize the real dependency on
+    // the instrumentation thread (as VideoPlayerTimelineScrubIntegrationTest does).
+    @Inject
+    @ContentHttpClient
+    lateinit var contentClient: OkHttpClient
 
     @Test
     fun realControlSurfaceRoutesOnlyToCurrentSessionAndRevocationFinishesActivity() {
