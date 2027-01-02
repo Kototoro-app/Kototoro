@@ -1,0 +1,174 @@
+package org.skepsun.kototoro.video.ui.companion
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.ui.theme.KototoroTheme
+
+/** A separate local display/task. It must never create a media engine or persist reading state. */
+class VideoCompanionActivity : ComponentActivity() {
+    private var session: VideoCompanionSession? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        @Suppress("DEPRECATION")
+        val displayId = windowManager.defaultDisplay.displayId
+        val attached = VideoCompanionSessions.find(intent.getStringExtra(EXTRA_TOKEN), displayId)
+        if (attached == null) {
+            finish()
+            return
+        }
+        session = attached
+        // Even normal sessions might render a private title. No task snapshot or screen recording.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        lifecycleScope.launch {
+            attached.state.collect { if (it == null) finish() }
+        }
+        setContent {
+            KototoroTheme {
+                val snapshot by attached.state.collectAsState()
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    snapshot?.let { VideoCompanionContent(it, attached::dispatch, ::finish) }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        // A hidden task must no longer control the visible owner. Configuration recreation is safe.
+        if (!isChangingConfigurations) {
+            session?.let(VideoCompanionSessions::release)
+            finish()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) session?.let(VideoCompanionSessions::release)
+        session = null
+        super.onDestroy()
+    }
+
+    companion object {
+        internal const val EXTRA_TOKEN = "video-companion-token"
+    }
+}
+
+@Composable
+private fun VideoCompanionContent(
+    state: VideoCompanionSnapshot,
+    dispatch: (VideoCompanionCommand) -> Boolean,
+    close: () -> Unit,
+) {
+    var streams by remember { mutableStateOf(false) }
+    var scrub by remember(state.revision) { mutableStateOf<Float?>(null) }
+    val enabled = !state.locked && !state.loading
+    val selectedEpisode = state.episodes.indexOfFirst { it.id == state.episodeId }
+    val duration = state.durationMs.coerceAtLeast(1L).toFloat()
+    Column(
+        modifier = Modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(state.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                state.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            TextButton(onClick = close) { Text(stringResource(R.string.close)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(formatCompanionTime((scrub ?: state.positionMs.toFloat()).toLong()))
+            Slider(
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                value = (scrub ?: state.positionMs.toFloat()).coerceIn(0f, duration),
+                onValueChange = { scrub = it },
+                onValueChangeFinished = {
+                    scrub?.let { dispatch(VideoCompanionCommand.Seek(state.revision, it.toLong().coerceIn(0, state.durationMs))) }
+                    scrub = null
+                },
+                valueRange = 0f..duration,
+                enabled = enabled && state.durationMs > 0L,
+            )
+            Text(formatCompanionTime(state.durationMs))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(modifier = Modifier.weight(1f), enabled = enabled && selectedEpisode > 0,
+                onClick = { dispatch(VideoCompanionCommand.Episode(state.revision, state.episodes[selectedEpisode - 1].id)) }) {
+                Text(stringResource(R.string.reader_a11y_previous_chapter))
+            }
+            Button(modifier = Modifier.weight(1f), enabled = enabled, onClick = { dispatch(VideoCompanionCommand.TogglePlayback) }) {
+                Text(stringResource(if (state.playing) R.string.video_pause else R.string.video_play))
+            }
+            Button(modifier = Modifier.weight(1f), enabled = enabled && selectedEpisode >= 0 && selectedEpisode < state.episodes.lastIndex,
+                onClick = { dispatch(VideoCompanionCommand.Episode(state.revision, state.episodes[selectedEpisode + 1].id)) }) {
+                Text(stringResource(R.string.reader_a11y_next_chapter))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !streams, onClick = { streams = false }, label = { Text(stringResource(R.string.chapters)) })
+            FilterChip(selected = streams, onClick = { streams = true }, label = { Text(stringResource(R.string.video_quality)) })
+            Spacer(Modifier.weight(1f))
+            if (state.locked) Text(stringResource(R.string.video_screen_lock))
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            if (streams) {
+                itemsIndexed(state.streams) { index, title ->
+                    FilterChip(
+                        modifier = Modifier.fillMaxWidth(),
+                        selected = index == state.streamIndex,
+                        enabled = enabled,
+                        onClick = { dispatch(VideoCompanionCommand.Stream(state.revision, index)) },
+                        label = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            } else {
+                itemsIndexed(state.episodes) { _, episode ->
+                    FilterChip(
+                        modifier = Modifier.fillMaxWidth(),
+                        selected = episode.id == state.episodeId,
+                        enabled = enabled,
+                        onClick = { dispatch(VideoCompanionCommand.Episode(state.revision, episode.id)) },
+                        label = { Text(episode.label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatCompanionTime(positionMs: Long): String {
+    val seconds = positionMs.coerceAtLeast(0L) / 1000L
+    return java.lang.String.format(java.util.Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}

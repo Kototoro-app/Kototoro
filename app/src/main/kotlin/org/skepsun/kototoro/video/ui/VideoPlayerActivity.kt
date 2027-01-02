@@ -96,6 +96,13 @@ import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.parser.tvbox.TVBoxPlayback
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
+import org.skepsun.kototoro.core.ui.adaptive.DualScreenCoordinator
+import org.skepsun.kototoro.video.ui.companion.CompanionEpisode
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionActivity
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionCommand
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSession
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSessions
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSnapshot
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
@@ -480,6 +487,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var torrentConsent: Boolean? = null
     private var cloudstreamPlaybackInstance: Long = 0L
     private var playbackRequestGeneration: Long = 0L
+    // A companion is an opt-in control surface of this exact player. No second playback owner.
+    private var companionSession: VideoCompanionSession? = null
+    private var companionStateJob: Job? = null
+    private var companionDisplayJob: Job? = null
+    private var companionRevision = 0L
+    private var companionCatalog: PlaybackVideoCatalog? = null
+    private var companionRequestGeneration = -1L
+    private var companionEpisodeId: Long? = null
+    private var companionStreamIndex = -1
+    private var companionEpisodes: List<CompanionEpisode> = emptyList()
+
     private var loopbackDashErrorJob: Job? = null
     private var currentVideoIndex: Int = 0
     private var currentVideoSource: ParsersContentSource? = null
@@ -1631,6 +1649,144 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             restartControlsAutoHide()
         }
         syncComposeControlState()
+    }
+
+    private fun companionEligible(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !inVideoPip && !isFinishing && !isScreenLocked &&
+            !appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true) &&
+            DualScreenCoordinator.snapshot(this).secondaryDisplayId != null
+
+    private fun openVideoCompanion() {
+        if (companionSession?.isClosed == false) {
+            closeVideoCompanion()
+            return
+        }
+        if (!companionEligible()) return
+        val displayId = DualScreenCoordinator.snapshot(this).secondaryDisplayId ?: return
+        val session = VideoCompanionSession(displayId, ::dispatchCompanionCommand)
+        val intent = Intent(this, VideoCompanionActivity::class.java).apply {
+            putExtra(VideoCompanionActivity.EXTRA_TOKEN, session.token)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        val options = DualScreenCoordinator.launchOptions(this, intent, displayId) ?: return
+        closeVideoCompanion()
+        companionSession = session
+        VideoCompanionSessions.install(session)
+        publishCompanionSnapshot()
+        try {
+            startActivity(intent, options.toBundle())
+        } catch (e: Exception) {
+            closeVideoCompanion()
+            showPlayerMessage(R.string.operation_not_supported)
+            return
+        }
+        companionStateJob = lifecycleScope.launch {
+            // Position snapshots are throttled independently of renderer callbacks.
+            while (!session.isClosed) {
+                delay(500L)
+                publishCompanionSnapshot()
+            }
+            if (companionSession === session) closeVideoCompanion()
+        }
+        companionDisplayJob = lifecycleScope.launch {
+            DualScreenCoordinator.observe(this@VideoPlayerActivity).collect { display ->
+                if (display.secondaryDisplayId != displayId || display.currentDisplayId == displayId) {
+                    closeVideoCompanion()
+                }
+            }
+        }
+    }
+
+    private fun closeVideoCompanion() {
+        companionSession?.let(VideoCompanionSessions::release)
+        companionSession = null
+        companionStateJob?.cancel()
+        companionStateJob = null
+        companionDisplayJob?.cancel()
+        companionDisplayJob = null
+        companionCatalog = null
+        companionEpisodes = emptyList()
+    }
+
+    private fun publishCompanionSnapshot() {
+        val session = companionSession ?: return
+        if (session.isClosed) return
+        if (inVideoPip || isFinishing ||
+            appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)) {
+            closeVideoCompanion()
+            return
+        }
+        val chapters = navigationChapters().map { CompanionEpisode(it.id, it.title) }
+        val currentId = readerState?.chapterId
+        if (companionCatalog !== videoCatalog || companionRequestGeneration != playbackRequestGeneration ||
+            companionEpisodeId != currentId || companionStreamIndex != currentVideoIndex || companionEpisodes != chapters) {
+            companionRevision++
+            companionCatalog = videoCatalog
+            companionRequestGeneration = playbackRequestGeneration
+            companionEpisodeId = currentId
+            companionStreamIndex = currentVideoIndex
+            companionEpisodes = chapters
+        }
+        val player = videoPlayer
+        val (title, subtitle) = extractChapterInfo()
+        session.publish(
+            VideoCompanionSnapshot(
+                revision = companionRevision,
+                title = title,
+                subtitle = subtitle,
+                positionMs = player?.positionMs?.coerceAtLeast(0L) ?: 0L,
+                durationMs = player?.durationMs?.coerceAtLeast(0L) ?: 0L,
+                playing = player?.isPlaying == true,
+                locked = isScreenLocked,
+                loading = !hasCurrentMediaLoaded || chapterSelectionJob?.isActive == true || aniyomiHostedStartupJob?.isActive == true,
+                episodes = companionEpisodes,
+                episodeId = currentId,
+                streams = availableVideos.mapIndexed { index, video ->
+                    val label = video.videoTitle.trim().takeIf { it.isNotEmpty() && "://" !in it && video.videoUrl !in it }
+                    listOfNotNull(video.resolution?.takeIf { it > 0 }?.let { "${it}p" }, label)
+                        .joinToString(" - ").ifEmpty { getString(R.string.video_quality_line, index + 1) }
+                },
+                streamIndex = currentVideoIndex,
+            ),
+        )
+    }
+
+    private fun dispatchCompanionCommand(command: VideoCompanionCommand) {
+        // A command can arrive between state ticks: revalidate against the live owner and generation.
+        val session = companionSession ?: return
+        if (session.isClosed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            isScreenLocked || inVideoPip || !hasCurrentMediaLoaded ||
+            chapterSelectionJob?.isActive == true) return
+        publishCompanionSnapshot()
+        if (session.isClosed) return
+        val snapshot = session.state.value ?: return
+        if (snapshot.locked || snapshot.loading) return
+        when (command) {
+            VideoCompanionCommand.TogglePlayback -> onComposePlayerAction(VideoPlayerAction.TogglePlayback)
+            is VideoCompanionCommand.Seek -> {
+                if (command.revision != snapshot.revision) return
+                val duration = videoPlayer?.durationMs ?: return
+                if (command.positionMs !in 0..duration || duration <= 0) return
+                // Unlike a local touch, this command may originate from the other resumed display.
+                // Preserve all lock/PiP checks and require that this owner is still visible (STARTED).
+                hideSeekFeedback()
+                videoPlayer?.seekTo(command.positionMs)
+            }
+            is VideoCompanionCommand.Episode -> {
+                if (command.revision != snapshot.revision || command.id == snapshot.episodeId) return
+                navigationChapters().firstOrNull { it.id == command.id }?.let(::onChapterSelected)
+            }
+            is VideoCompanionCommand.Stream -> {
+                if (command.revision != snapshot.revision || command.index == snapshot.streamIndex) return
+                val selectedVideo = availableVideos.getOrNull(command.index) ?: return
+                currentMangaContent()?.id?.takeIf { it != 0L }?.let { mangaId ->
+                    appSettings.setRememberedVideoStream(mangaId, RememberedVideoStream.of(selectedVideo).encode())
+                }
+                switchVideoQuality(selectedVideo)
+            }
+        }
+        publishCompanionSnapshot()
     }
 
     private fun prepareDirectMenu(anchorBounds: IntRect) {
@@ -3700,6 +3856,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     iconRes = R.drawable.ic_retry,
                     onClick = ::reloadPlayback,
                 ),
+                VideoActionDialogItem(
+                    title = getString(if (companionSession?.isClosed == false) R.string.video_companion_close else R.string.video_companion_open),
+                    iconRes = R.drawable.ic_picture_in_picture,
+                    onClick = ::openVideoCompanion,
+                ).takeIf { companionSession?.isClosed == false || companionEligible() },
                 VideoActionDialogItem(
                     title = getString(R.string.open_external_player),
                     iconRes = R.drawable.ic_open_external,
@@ -5941,6 +6102,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onStop() {
+        closeVideoCompanion()
         playerRoot.removeCallbacks(hideUiRunnable)
         playerRoot.removeCallbacks(progressUpdateRunnable)
         playerRoot.removeCallbacks(controllerProgressRunnable)
@@ -6006,6 +6168,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        closeVideoCompanion()
         closeOnlineSubtitleSearch(restoreTracks = false)
         cancelPendingSubtitleOffset()
         subtitleExportJob?.cancel()
@@ -6226,6 +6389,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun leaveVideoPlayer() {
+        closeVideoCompanion()
         if (!shouldAutoEnterPip() || !enterPictureInPicture()) {
             finishAfterTransition()
         }
@@ -6340,6 +6504,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inVideoPip = isInPictureInPictureMode
+        if (inVideoPip) closeVideoCompanion()
         resetTimelinePreview()
         if (inVideoPip) collapsePortraitEpisodes()
         danmakuController.setPipMode(inVideoPip)
@@ -7267,6 +7432,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val title = composeControlState.title
         if (!ExternalPlayerHelper.openInExternalPlayer(this, playableUri, title)) {
             showPlayerMessage(R.string.no_external_player)
+        } else {
+            closeVideoCompanion()
         }
     }
 
@@ -7319,6 +7486,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
             val setOk = DlnaController.setAVTransportURI(contentHttpClient, device, lanUrl)
             if (setOk) {
+                closeVideoCompanion()
                 DlnaController.play(contentHttpClient, device)
                 if (positionMs > 5000L) {
                     DlnaController.seek(contentHttpClient, device, positionMs)

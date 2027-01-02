@@ -382,6 +382,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true" />
+        <activity
+            android:name="org.skepsun.kototoro.video.ui.companion.VideoCompanionActivity"
+            android:exported="false"
+            android:label="@string/content_type_video"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.video.companion"
+            android:resizeableActivity="true" />
 		<activity
 			android:name="org.skepsun.kototoro.scrobbling.comick.ui.ComickAuthActivity"
 			android:exported="true"
