@@ -46,7 +46,8 @@ import org.skepsun.kototoro.core.ui.compose.performSelectionHapticFeedback
 import org.skepsun.kototoro.details.ui.compose.state.DetailsPaneState
 import org.skepsun.kototoro.details.ui.compose.state.rememberDetailsPaneNestedScrollConnection
 import org.skepsun.kototoro.core.ui.widgets.ChipModel
-import org.skepsun.kototoro.details.ui.model.chapterFastScrollLabelAt
+import org.skepsun.kototoro.details.ui.model.ChapterFastScrollLabels
+import org.skepsun.kototoro.details.ui.model.fastScrollLabel
 import org.skepsun.kototoro.details.ui.model.ChapterGapItem
 import org.skepsun.kototoro.details.ui.model.ChapterListItem
 import org.skepsun.kototoro.list.domain.ListFilterOption
@@ -120,8 +121,13 @@ fun ChaptersScreen(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex)
     val focusTargetIndex = initialIndex ?: items.indexOfFirst { it is ChapterListItem }
     val defaultFocusRequester = remember { FocusRequester() }
-    val fastScrollLabelProvider: (Int) -> String = remember(items) {
-        { index -> items.chapterFastScrollLabelAt(index).orEmpty() }
+    val hasMissingBanner = missingChapterTotal > 0
+    val labels = remember(items, hasMissingBanner) { ChapterFastScrollLabels(items, hasMissingBanner) }
+    val unnamedChapter = stringResource(R.string.unnamed_chapter)
+    val fastScrollLabelProvider: (Int) -> String = { index ->
+        labels.chapterAt(index)?.fastScrollLabel(unnamedChapter) { volume, number ->
+            context.getString(R.string.chapter_volume_number, volume, number)
+        }.orEmpty()
     }
     LaunchedEffect(isTvPresentation, requestInitialFocus, focusTargetIndex >= 0, isGridView, isScrollEnabled) {
         if (isTvPresentation && requestInitialFocus && isScrollEnabled && focusTargetIndex >= 0) {
