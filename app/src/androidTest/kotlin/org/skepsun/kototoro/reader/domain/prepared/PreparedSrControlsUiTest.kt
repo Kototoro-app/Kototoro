@@ -111,7 +111,9 @@ class PreparedSrControlsUiTest {
         }
     }
     private fun waitFor(condition: () -> Boolean) {
-        val limit = SystemClock.uptimeMillis() + 12_000
+        // A cold, non-AOT installed application can spend > 12s rendering its first
+        // Compose screen on a low-resource emulator; still wait for the actual node/action.
+        val limit = SystemClock.uptimeMillis() + 45_000
         while (SystemClock.uptimeMillis() < limit) {
             if (condition()) return
             SystemClock.sleep(60)

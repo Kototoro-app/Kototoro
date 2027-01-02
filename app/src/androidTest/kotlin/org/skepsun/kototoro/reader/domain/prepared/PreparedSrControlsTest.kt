@@ -34,6 +34,12 @@ class PreparedSrControlsTest {
         }
         val bridge = App::class.java.getDeclaredField("bridgeContext").apply { isAccessible = true }
         val old = bridge.get(null)
+        val instance = App::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        val oldInstance = instance.get(null)
+        // HiltTestApplication replaces the target Application in instrumentation. Give the
+        // real parser bridge an attached Android context, including its real ContentResolver.
+        val testApp = App()
+        App::class.java.getDeclaredMethod("attach", Context::class.java).apply { isAccessible = true }.invoke(testApp, context)
         bridge.set(null, context)
         val settings = AppSettings(context)
         val client = OkHttpClient.Builder().addInterceptor { throw IOException("No network in offline test") }.build()
@@ -60,13 +66,44 @@ class PreparedSrControlsTest {
             assertEquals(catalogue.chapters!!.map { it.id to it.url }, reloaded.map { it.id to it.url })
             assertFalse(reloaded.isEmpty())
             val document = androidx.core.content.FileProvider.getUriForFile(base, "${base.packageName}.files", archive)
-            val selectedViaDocument = LocalContentParser(document).getContent(withDetails = true).manga.chapters!!
+            // HiltTestApplication isn't the production Application. Hand the parser the same
+            // real provider-backed UniFile using the attached Android instrumentation context.
+            val providerFile = requireNotNull(com.hippo.unifile.UniFile.fromUri(base, document))
+            val selectedViaDocument = LocalContentParser(providerFile, base.cacheDir).getContent(withDetails = true).manga.chapters!!
             assertEquals(selectedViaDocument.map { it.id to it.url },
-                LocalContentParser(document).getPersistentPreparationCatalogue().map { it.id to it.url })
+                LocalContentParser(providerFile, base.cacheDir).getPersistentPreparationCatalogue().map { it.id to it.url })
             val dir = File(root, "readonly-scan").apply { mkdirs() }
-            archive.copyTo(File(dir, "chapter1.cbz"))
+            val fileName = "chapter #%2F 集.cbz"
+            archive.copyTo(File(dir, fileName))
             val filesBefore = dir.list()!!.toSet()
-            assertEquals(1, LocalContentParser(dir.toURI().toString().toUri()).getPersistentPreparationCatalogue().size)
+            val dirUri = dir.toURI().toString().toUri()
+            val child = LocalContentParser(dirUri).getPersistentPreparationCatalogue().single()
+            assertEquals(fileName, child.url.toUri().fragment)
+            val expectedPage = File(dir, fileName).toZipUri("1.jpg")
+            val actualPage = LocalContentParser(child.url.toUri()).getSeekableArchivePages(child).single().url.toUri()
+            assertEquals(expectedPage.scheme, actualPage.scheme)
+            assertEquals(File(requireNotNull(expectedPage.path)).canonicalPath, File(requireNotNull(actualPage.path)).canonicalPath)
+            assertEquals("1.jpg", actualPage.fragment)
+            val ordinary = LocalContentParser(child.url.toUri()).getPages(child).single().url.toUri()
+            assertNotNull(PreparedSrArchiveSource.page(actualPage))
+            assertEquals(PreparedSrArchiveSource.page(ordinary), PreparedSrArchiveSource.page(actualPage))
+            val normalDir = File(root, "normal-catalogue").apply { mkdirs() }
+            archive.copyTo(File(normalDir, fileName))
+            assertEquals(fileName, LocalContentParser(normalDir).getContent(withDetails = true)
+                .manga.chapters!!.single().url.toUri().fragment)
+            val escape = child.copy(url = dirUri.buildUpon().fragment("../book.cbz").build().toString())
+            assertTrue(runCatching { LocalContentParser(escape.url.toUri()).getSeekableArchivePages(escape) }.isFailure)
+            val symlink = File(dir, "outside.cbz")
+            android.system.Os.symlink(archive.absolutePath, symlink.absolutePath)
+            try {
+                val escapedLink = child.copy(url = dirUri.buildUpon().fragment(symlink.name).build().toString())
+                assertTrue(runCatching { LocalContentParser(escapedLink.url.toUri()).getSeekableArchivePages(escapedLink) }.isFailure)
+            } finally { symlink.delete() }
+            val invalid = File(dir, "invalid.cbz").apply { writeText("not a ZIP") }
+            try {
+                val notZip = child.copy(url = dirUri.buildUpon().fragment(invalid.name).build().toString())
+                assertTrue(runCatching { LocalContentParser(notZip.url.toUri()).getSeekableArchivePages(notZip) }.isFailure)
+            } finally { invalid.delete() }
             assertEquals(filesBefore, dir.list()!!.toSet())
             val unexpected = File(dir, "replaced.txt").apply { writeText("synthetic") }
             assertTrue(runCatching {
@@ -129,6 +166,7 @@ class PreparedSrControlsTest {
         } finally {
             manager.release()
             bridge.set(null, old)
+            instance.set(null, oldInstance)
             root.deleteRecursively()
         }
     }
