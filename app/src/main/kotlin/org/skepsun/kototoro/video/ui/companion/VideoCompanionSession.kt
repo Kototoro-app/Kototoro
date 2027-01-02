@@ -84,6 +84,19 @@ internal object VideoCompanionSessions {
     fun find(token: String?, displayId: Int): VideoCompanionSession? =
         active?.takeIf { !it.isClosed && it.token == token && it.displayId == displayId }
 
+    /**
+     * A system display removal can recreate the control Activity on another display.
+     * Only the exact active capability may revoke itself, and only when the original
+     * destination has actually disappeared. A wrong token/display or normal rotation
+     * must not revoke a session that can still live on its assigned display.
+     */
+    fun revokeUnavailableDestination(token: String?, isUnavailable: (Int) -> Boolean): Boolean {
+        val session = active?.takeIf { !it.isClosed && it.token == token } ?: return false
+        if (!isUnavailable(session.displayId)) return false
+        release(session)
+        return true
+    }
+
     fun release(session: VideoCompanionSession) {
         session.close()
         if (active === session) active = null

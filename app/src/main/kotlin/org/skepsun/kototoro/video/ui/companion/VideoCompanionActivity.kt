@@ -1,6 +1,9 @@
 package org.skepsun.kototoro.video.ui.companion
 
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -59,18 +62,26 @@ import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 /** A separate local display/task. It must never create a media engine or persist reading state. */
 class VideoCompanionActivity : AppCompatActivity() {
     private var session: VideoCompanionSession? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val settings = AppSettings(applicationContext)
         applyKototoroActivityTheme(settings)
         super.onCreate(savedInstanceState)
         configureKototoroEdgeToEdge()
+        // Android can recreate a removed-display Activity on the default display.
+        // Reject that launch, but revoke its exact capability only if its destination is gone.
+        if (revokeMissingDestination()) {
+            finish()
+            return
+        }
         val attached = VideoCompanionSessions.find(intent.getStringExtra(EXTRA_TOKEN), currentDisplayId())
         if (attached == null) {
             finish()
             return
         }
         session = attached
+        observeDestinationRemoval(attached.displayId)
         // Even normal sessions might render a private title. No task snapshot or screen recording.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         lifecycleScope.launch {
@@ -95,22 +106,60 @@ class VideoCompanionActivity : AppCompatActivity() {
     private fun currentDisplayId(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) display?.displayId ?: -1 else windowManager.defaultDisplay.displayId
 
+    private fun revokeMissingDestination(): Boolean {
+        val manager = getSystemService(DisplayManager::class.java) ?: return false
+        return VideoCompanionSessions.revokeUnavailableDestination(intent.getStringExtra(EXTRA_TOKEN)) { id ->
+            // A missing service or failed query is not evidence of removal. The normal owner
+            // topology observer remains independent of this companion-side safety check.
+            runCatching { manager.getDisplay(id)?.isValid != true }.getOrDefault(false)
+        }
+    }
+
+    private fun observeDestinationRemoval(expectedDisplayId: Int) {
+        val manager = getSystemService(DisplayManager::class.java) ?: return
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) {
+                if (displayId == expectedDisplayId && revokeMissingDestination()) finish()
+            }
+        }
+        manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        displayListener = listener
+    }
+
+    private fun releaseAttachedSession() {
+        val attached = session ?: return
+        val actual = currentDisplayId()
+        // A window relocated to a different, still-available display has no authority there.
+        // Do not revoke the capability of a correctly placed Activity solely on that mismatch.
+        if (actual < 0 || actual == attached.displayId) VideoCompanionSessions.release(attached)
+        session = null
+    }
+
     override fun onResume() {
         super.onResume()
-        if (session?.displayId != currentDisplayId()) finish()
+        if (revokeMissingDestination() || session?.displayId != currentDisplayId()) {
+            if (session?.displayId != currentDisplayId()) session = null
+            finish()
+        }
     }
 
     override fun onStop() {
-        // A hidden task must no longer control the visible owner. Configuration recreation is safe.
-        if (!isChangingConfigurations) {
-            session?.let(VideoCompanionSessions::release)
+        // Configuration recreation on a valid display is safe; disappearing displays are not.
+        val removed = revokeMissingDestination()
+        if (removed || !isChangingConfigurations) {
+            releaseAttachedSession()
             finish()
         }
         super.onStop()
     }
 
     override fun onDestroy() {
-        if (isFinishing) session?.let(VideoCompanionSessions::release)
+        displayListener?.let { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(it) }
+        displayListener = null
+        revokeMissingDestination()
+        if (isFinishing) releaseAttachedSession()
         session = null
         super.onDestroy()
     }
