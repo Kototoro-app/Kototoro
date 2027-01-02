@@ -146,7 +146,7 @@ class FavouriteLibrarySnapshotStore @Inject constructor(
                 isNsfw = base.displayNsfw == true,
                 rating = base.displayRating ?: -1f,
                 readingStatus = (base.readingStatus?.let(::parseReadingStatus)
-                    ?: resolveReadingStatus(base.historyPercent)).name,
+                    ?: resolveReadingStatus(base.historyPercent, base.displayState?.let(::parseContentState))).name,
                 newChapters = base.trackingNewChapters ?: 0,
                 lastChapterDate = base.trackingLastChapterDate ?: 0L,
                 progressPercent = base.historyPercent,
@@ -223,8 +223,9 @@ class FavouriteLibrarySnapshotStore @Inject constructor(
         return originFlag(origin)
     }
 
-    private fun resolveReadingStatus(percent: Float?): ScrobblingStatus = when {
-        percent != null && ReadingProgressIsCompleted(percent) -> ScrobblingStatus.COMPLETED
+    private fun resolveReadingStatus(percent: Float?, publicationState: ContentState?): ScrobblingStatus = when {
+        percent != null && ReadingProgressIsCompleted(percent) && publicationState != ContentState.ONGOING ->
+            ScrobblingStatus.COMPLETED
         percent != null -> ScrobblingStatus.READING
         else -> ScrobblingStatus.PLANNED
     }

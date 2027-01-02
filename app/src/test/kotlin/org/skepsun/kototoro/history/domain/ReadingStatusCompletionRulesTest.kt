@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.list.domain.ReadingProgress
+import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblingStatus
 
 class ReadingStatusCompletionRulesTest {
@@ -28,6 +29,23 @@ class ReadingStatusCompletionRulesTest {
             )
 
             assertEquals(ScrobblingStatus.COMPLETED, result, "initial status $initial")
+        }
+    }
+
+    @Test
+    fun `catching up on an ongoing publication changes no reading status`() {
+        for (initial in ScrobblingStatus.entries + null) {
+            assertNull(readingStatusAfterCompletion(initial, 1f, true, ContentState.ONGOING),
+                "initial status $initial")
+        }
+    }
+
+    @Test
+    fun `finished and unknown publications keep read-through completion`() {
+        for (state in listOf(ContentState.FINISHED, null)) {
+            for (initial in untouchedStatuses) {
+                assertEquals(ScrobblingStatus.COMPLETED, readingStatusAfterCompletion(initial, 1f, true, state))
+            }
         }
     }
 

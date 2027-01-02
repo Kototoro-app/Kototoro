@@ -297,15 +297,20 @@ class HistoryRepository @Inject constructor(
     }
 
     /**
-     * Finishing a title (or tapping "mark as read") promotes an untouched reading status to [ScrobblingStatus.COMPLETED].
+     * Finishing a title (or tapping "mark as read") promotes an untouched reading status to [ScrobblingStatus.COMPLETED]
+     * unless the source says the publication is ongoing. Catching up still stores the full reading progress.
      * Statuses the user chose explicitly are left alone; [ReadingStatusCompletionRules] owns that decision.
      */
     internal suspend fun applyAutoCompletedStatus(mangaId: Long, percent: Float) {
+        val enabled = settings.isAutoMarkCompletedEnabled
+        if (!enabled || !ReadingProgress.isCompleted(percent)) return
         val current = mangaRepository.getReadingStatus(mangaId)
+        val publicationState = mangaRepository.findContentById(mangaId, withChapters = false)?.state
         val target = readingStatusAfterCompletion(
             current = current,
             percent = percent,
-            enabled = settings.isAutoMarkCompletedEnabled,
+            enabled = enabled,
+            publicationState = publicationState,
         ) ?: return
         mangaRepository.setReadingStatus(mangaId, target)
     }
