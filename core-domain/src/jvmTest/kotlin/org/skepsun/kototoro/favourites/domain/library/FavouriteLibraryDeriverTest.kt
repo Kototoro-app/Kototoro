@@ -233,6 +233,38 @@ class FavouriteLibraryDeriverTest {
     }
 
     @Test
+    fun `alphabetical ordering uses the effective title in all categories and folders`() {
+        val snap = snapshot(
+            listOf(
+                row(1, title = "Zeta", metadataTrackingService = 1, metadataTrackingTitle = "alpha"),
+                row(2, title = "Beta"),
+                row(3, title = "Aardvark", overrideTitle = "Gamma", metadataTrackingService = 1, metadataTrackingTitle = "A"),
+                row(4, title = "Delta", overrideTitle = " ", metadataTrackingService = 1, metadataTrackingTitle = " "),
+                row(5, title = "Omega", overrideTitle = " ", metadataTrackingService = 1, metadataTrackingTitle = "epsilon"),
+                row(6, title = "Zulu", isPinned = true),
+            ),
+        )
+        for ((order, expected) in mapOf(
+            ListSortOrder.ALPHABETIC to listOf(6L, 1L, 2L, 4L, 5L, 3L),
+            ListSortOrder.ALPHABETIC_REVERSE to listOf(6L, 3L, 5L, 4L, 2L, 1L),
+        )) {
+            val state = deriveFavouriteLibraryState(
+                snap,
+                FavouriteLibraryDerivationInput(defaultOrder = order, ordersByCategory = mapOf(10L to order)),
+            )
+            assertEquals(expected, state.allVisibleIds)
+            assertEquals(expected, state.visibleIdsByCategory.getValue(10L))
+            assertEquals(
+                expected,
+                sortFavouriteFolderIds(
+                    snap.allEntityIds, order, emptyList(), snap.rowsByEntityId,
+                    snap.membershipsByCategory.getValue(10L), setOf(6L),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `remaining chapters count includes unstarted works and preserves pins in every direction`() {
         val snap = snapshot(
             listOf(

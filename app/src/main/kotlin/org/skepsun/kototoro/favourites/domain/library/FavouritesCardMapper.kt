@@ -231,7 +231,7 @@ internal fun FavouriteCardRow.chosenCoverUrl(
 private fun FavouriteCardRow.toDisplayOverride(chosenCoverUrl: String?): ContentOverride? {
     val merged = ContentOverride(
         coverUrl = chosenCoverUrl ?: overrideCoverUrl?.takeIf { it.isNotBlank() } ?: metadataTrackingCoverUrl,
-        title = overrideTitle?.takeIf { it.isNotBlank() } ?: metadataTrackingTitle,
+        title = displayTitleOverride,
         contentRating = null,
     )
     return if (merged.title == null && merged.coverUrl == null) null else merged

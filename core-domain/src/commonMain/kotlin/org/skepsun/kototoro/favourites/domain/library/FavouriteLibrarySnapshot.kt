@@ -61,9 +61,14 @@ data class FavouriteCardRow(
     val unreadChapterCount: Int? =
         cachedUnreadChapterCount ?: ReadingProgress.estimateUnreadChapters(progressPercent, progressTotalChapters)
 
-    /** Display title after the entity-level manual override. */
+    /** The same title override used by card rendering and alphabetical ordering. */
+    val displayTitleOverride: String?
+        get() = overrideTitle?.takeIf { it.isNotBlank() }
+            ?: metadataTrackingTitle?.takeIf { it.isNotBlank() }
+
+    /** Manual title, then the selected tracking metadata authority, then the source title. */
     val resolvedTitle: String
-        get() = overrideTitle?.takeIf { it.isNotBlank() } ?: title
+        get() = displayTitleOverride ?: title
 
     /** Display cover after the entity-level manual override. */
     val resolvedCoverUrl: String?
