@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
@@ -44,7 +45,8 @@ class VideoCompanionActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
-        val displayId = windowManager.defaultDisplay.displayId
+        val displayId = if (android.os.Build.VERSION.SDK_INT >= 30) display?.displayId ?: -1
+            else windowManager.defaultDisplay.displayId
         val attached = VideoCompanionSessions.find(intent.getStringExtra(EXTRA_TOKEN), displayId)
         if (attached == null) {
             finish()
@@ -98,7 +100,7 @@ private fun VideoCompanionContent(
     val selectedEpisode = state.episodes.indexOfFirst { it.id == state.episodeId }
     val duration = state.durationMs.coerceAtLeast(1L).toFloat()
     Column(
-        modifier = Modifier.fillMaxSize().padding(12.dp),
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,7 +130,7 @@ private fun VideoCompanionContent(
                 onClick = { dispatch(VideoCompanionCommand.Episode(state.revision, state.episodes[selectedEpisode - 1].id)) }) {
                 Text(stringResource(R.string.reader_a11y_previous_chapter))
             }
-            Button(modifier = Modifier.weight(1f), enabled = enabled, onClick = { dispatch(VideoCompanionCommand.TogglePlayback) }) {
+            Button(modifier = Modifier.weight(1f), enabled = enabled, onClick = { dispatch(VideoCompanionCommand.TogglePlayback(state.revision)) }) {
                 Text(stringResource(if (state.playing) R.string.video_pause else R.string.video_play))
             }
             Button(modifier = Modifier.weight(1f), enabled = enabled && selectedEpisode >= 0 && selectedEpisode < state.episodes.lastIndex,

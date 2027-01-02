@@ -23,7 +23,7 @@ class VideoCompanionSessionTest {
             VideoCompanionSessions.install(second)
             assertNull(first.state.value)
             assertTrue(first.isClosed)
-            assertFalse(first.dispatch(VideoCompanionCommand.TogglePlayback))
+            assertFalse(first.dispatch(VideoCompanionCommand.TogglePlayback(1)))
             assertNull(VideoCompanionSessions.find(first.token, 3))
             VideoCompanionSessions.release(first)
             assertSame(second, VideoCompanionSessions.find(second.token, 4))
@@ -50,6 +50,7 @@ class VideoCompanionSessionTest {
         assertTrue(session.dispatch(VideoCompanionCommand.Seek(1, 70)))
         session.publish(snapshot(2))
         assertFalse(session.dispatch(VideoCompanionCommand.Stream(1, 1)))
+        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         assertFalse(session.dispatch(VideoCompanionCommand.Seek(1, 70)))
         assertEquals(3, commands.size)
     }
@@ -58,21 +59,18 @@ class VideoCompanionSessionTest {
     fun lockedLoadingAndClosedSessionsNeverExecuteCommands() {
         var executed = 0
         val session = VideoCompanionSession(3) { executed++ }
-        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback))
+        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         session.publish(snapshot().copy(locked = true))
-        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback))
+        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         session.publish(snapshot().copy(loading = true))
-        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback))
+        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         session.publish(snapshot())
-        assertTrue(session.dispatch(VideoCompanionCommand.TogglePlayback))
+        assertTrue(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         session.close()
         session.publish(snapshot())
         assertNull(session.state.value)
-        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback))
+        assertFalse(session.dispatch(VideoCompanionCommand.TogglePlayback(1)))
         assertEquals(1, executed)
     }
 
-    private fun MutableList<VideoCompanionCommand>.addAsUnit(command: VideoCompanionCommand) {
-        add(command)
-    }
 }

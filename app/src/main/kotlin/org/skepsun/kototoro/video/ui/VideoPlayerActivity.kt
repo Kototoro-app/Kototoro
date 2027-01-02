@@ -1669,7 +1669,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             putExtra(VideoCompanionActivity.EXTRA_TOKEN, session.token)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         }
-        val options = DualScreenCoordinator.launchOptions(this, intent, displayId) ?: return
+        val options = DualScreenCoordinator.launchOptions(this, intent, displayId) ?: run {
+            showPlayerMessage(R.string.operation_not_supported)
+            return
+        }
         closeVideoCompanion()
         companionSession = session
         VideoCompanionSessions.install(session)
@@ -1763,7 +1766,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val snapshot = session.state.value ?: return
         if (snapshot.locked || snapshot.loading) return
         when (command) {
-            VideoCompanionCommand.TogglePlayback -> onComposePlayerAction(VideoPlayerAction.TogglePlayback)
+            is VideoCompanionCommand.TogglePlayback -> {
+                if (command.revision != snapshot.revision) return
+                onComposePlayerAction(VideoPlayerAction.TogglePlayback)
+            }
             is VideoCompanionCommand.Seek -> {
                 if (command.revision != snapshot.revision) return
                 val duration = videoPlayer?.durationMs ?: return

@@ -22,7 +22,7 @@ internal data class VideoCompanionSnapshot(
 )
 
 internal sealed interface VideoCompanionCommand {
-    data object TogglePlayback : VideoCompanionCommand
+    data class TogglePlayback(val revision: Long) : VideoCompanionCommand
     data class Seek(val revision: Long, val positionMs: Long) : VideoCompanionCommand
     data class Episode(val revision: Long, val id: Long) : VideoCompanionCommand
     data class Stream(val revision: Long, val index: Int) : VideoCompanionCommand
@@ -51,7 +51,7 @@ internal class VideoCompanionSession(
         val callback = handler ?: return false
         if (current.locked || current.loading) return false
         val valid = when (command) {
-            VideoCompanionCommand.TogglePlayback -> true
+            is VideoCompanionCommand.TogglePlayback -> command.revision == current.revision
             is VideoCompanionCommand.Seek ->
                 command.revision == current.revision && current.durationMs > 0 &&
                     command.positionMs in 0..current.durationMs
