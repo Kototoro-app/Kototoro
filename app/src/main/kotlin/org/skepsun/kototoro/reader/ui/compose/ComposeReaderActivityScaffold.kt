@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -1597,8 +1598,14 @@ internal fun BoxScope.ReaderPageInfoBar(
     }
 }
 
+internal fun readerMessagePadding(message: ReaderMessage?, isTv: Boolean): PaddingValues {
+    val horizontal = if (isTv) 20.dp else 10.dp
+    val hasAction = message?.actionLabel != null || message?.secondaryActionLabel != null
+    return PaddingValues(start = horizontal, end = if (hasAction && !isTv) 0.dp else horizontal)
+}
+
 @Composable
-private fun ReaderMessageHost(
+internal fun ReaderMessageHost(
     message: ReaderMessage?,
     animationsEnabled: Boolean,
     onExpired: (Long) -> Unit,
@@ -1642,10 +1649,7 @@ private fun ReaderMessageHost(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(
-                    start = if (isTvPresentation) 20.dp else 10.dp,
-                    end = if (isTvPresentation) 20.dp else 0.dp,
-                ),
+                modifier = Modifier.padding(readerMessagePadding(current, isTvPresentation)),
             ) {
                 Text(
                     text = displayedMessage?.text.orEmpty(),

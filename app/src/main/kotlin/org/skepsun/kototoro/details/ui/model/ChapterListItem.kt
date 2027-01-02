@@ -76,7 +76,13 @@ data class ChapterListItem(
         }
     }
 
-    private fun buildDescription(): String {
+    /** Only omit the row label when it names the very same branch as the visible filter chip. */
+    internal fun descriptionForFilter(activeBranch: String?): String? =
+        if (activeBranch != null && chapter.branch == activeBranch &&
+            (chapter.scanlator?.takeIf(String::isNotBlank) ?: chapter.branch) == activeBranch
+        ) buildDescription(includeGroup = false) else description
+
+    private fun buildDescription(includeGroup: Boolean = true): String {
         val joiner = StringJoiner(" • ")
         chapter.numberString()?.let {
             joiner.add("#").append(it)
@@ -85,7 +91,7 @@ data class ChapterListItem(
             joiner.add(date.toString())
         }
         val scanlator = chapter.scanlator?.takeIf { it.isNotBlank() } ?: chapter.branch?.takeIf { it.isNotBlank() }
-        scanlator?.let {
+        scanlator?.takeIf { includeGroup }?.let {
             joiner.add(it)
         }
         return joiner.complete()

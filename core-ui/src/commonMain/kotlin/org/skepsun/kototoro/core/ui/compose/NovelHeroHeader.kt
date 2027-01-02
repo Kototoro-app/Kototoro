@@ -136,6 +136,7 @@ fun NovelHeroHeaderContent(
     sourceChipsSlot: @Composable () -> Unit = {},
     quickActionsSlot: @Composable () -> Unit = {},
     titleModifier: Modifier = Modifier,
+    alternateTitlesSlot: (@Composable (Color) -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -182,7 +183,9 @@ fun NovelHeroHeaderContent(
                 )
             }
 
-            if (alternateTitlesText.isNotBlank()) {
+            if (alternateTitlesText.isNotBlank() && alternateTitlesSlot != null) {
+                alternateTitlesSlot(secondaryTextColor)
+            } else if (alternateTitlesText.isNotBlank()) {
                 Text(
                     text = alternateTitlesText,
                     style = MaterialTheme.typography.labelMedium,

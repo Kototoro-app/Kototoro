@@ -700,7 +700,8 @@ class SettingsSearchHelper @Inject constructor(
             "about_donate_afdian" to R.string.about_donate_afdian,
             "about_app_translation" to R.string.about_app_translation_summary,
             "about_discord" to R.string.about_discord,
-            "crash_logs" to R.string.crash_logs
+            "crash_logs" to R.string.crash_logs,
+            "diagnostic_session" to R.string.diag_title
         )
         aboutKeys.forEach { (key, titleRes) ->
             result.add(

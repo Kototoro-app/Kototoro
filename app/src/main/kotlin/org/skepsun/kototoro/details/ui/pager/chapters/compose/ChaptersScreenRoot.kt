@@ -94,6 +94,16 @@ fun ChaptersScreenRoot(
     val chapters by viewModel.chapters.collectAsStateWithLifecycle()
     val selectedBranch by viewModel.selectedBranch.collectAsStateWithLifecycle()
     val contentDetails by viewModel.mangaDetails.collectAsStateWithLifecycle()
+    val mergeRepeated by viewModel.isMergeRepeatedChapters.collectAsStateWithLifecycle()
+    val activeBranch = remember(quickFilter, contentDetails, mergeRepeated) {
+        val sources = contentDetails?.allChapters.orEmpty().asSequence().map { it.source.name }
+        chapterRowFilterLabel(
+            quickFilter.filter { it.isChecked }.map {
+                (it.data as? org.skepsun.kototoro.list.domain.ListFilterOption.Branch)?.titleText
+            },
+            mergeRepeated, sources,
+        )
+    }
     val contentType = contentDetails?.toContent()?.source?.getContentType()
     val canTranslateChapters = !EditionProfile.isPure &&
         contentType != ContentType.VIDEO &&
@@ -453,6 +463,7 @@ fun ChaptersScreenRoot(
             missingChapterTotal = missingChapterTotal,
             selectedItemIds = selectedIds,
             filterChips = quickFilter,
+            activeBranch = activeBranch,
             isLoading = isLoading,
         emptyMessageResId = emptyReason?.msgResId,
         initialChapterId = initialCurrentChapterId.takeUnless { hasFolded },
