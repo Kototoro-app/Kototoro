@@ -38,6 +38,7 @@ data class DualScreenDisplay(
     val isSecure: Boolean,
     val densityDpi: Int = 0,
     val refreshRates: Set<Int> = emptySet(),
+    val isDefaultDisplay: Boolean = false,
 ) {
     internal fun matchesPanel(shortSide: Int, longSide: Int): Boolean =
         minOf(width, height) == shortSide && maxOf(width, height) == longSide
@@ -51,12 +52,28 @@ data class DualScreenSnapshot(
     val trustedDisplayIds: Set<Int>,
     val hasGamepad: Boolean,
     val hasBuiltInGamepad: Boolean,
+    val isKnownHandheld: Boolean = false,
 ) {
     val isDualScreenHandheld: Boolean
         get() = trustedDisplayIds.size == 2
 
     val role: DualScreenRole
         get() = if (currentDisplayId in trustedDisplayIds) DualScreenRole.HANDHELD_SCREEN else DualScreenRole.NEITHER
+
+    /**
+     * Controller presentation is a device/UI policy, not destination availability.
+     * Verified stock handhelds still need the controller UI when the secondary panel
+     * is hidden or sleeping (some integrated gamepads report themselves as virtual).
+     * An unrelated current external/private screen never supplies this evidence.
+     */
+    val prefersControllerUi: Boolean
+        get() {
+            if (currentDisplayId == null) return isDualScreenHandheld || isKnownHandheld
+            val current = displays.firstOrNull { it.id == currentDisplayId } ?: return false
+            if (current.isPrivate || current.origin == DisplayOrigin.EXTERNAL) return false
+            return role == DualScreenRole.HANDHELD_SCREEN ||
+                (isKnownHandheld && (current.origin == DisplayOrigin.BUILT_IN || current.isDefaultDisplay))
+        }
 
     /** The other panel relative to the activity, never an assumed display 0/1/2. */
     val secondaryDisplayId: Int?
@@ -140,6 +157,7 @@ internal object DualScreenTopology {
             trustedDisplayIds = trusted.mapTo(linkedSetOf()) { it.id },
             hasGamepad = hasGamepad,
             hasBuiltInGamepad = hasBuiltInGamepad,
+            isKnownHandheld = knownHandheld,
         )
     }
 }
@@ -172,6 +190,7 @@ object DualScreenCoordinator {
                     isSecure = display.flags and Display.FLAG_SECURE != 0,
                     densityDpi = metrics.densityDpi,
                     refreshRates = display.supportedModes.mapTo(linkedSetOf()) { kotlin.math.round(it.refreshRate).toInt() },
+                    isDefaultDisplay = display.displayId == Display.DEFAULT_DISPLAY,
                 ).takeIf { display.isValid }
             }.getOrNull()
         }.sortedBy { it.id }

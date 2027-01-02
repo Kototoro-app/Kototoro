@@ -22,6 +22,7 @@ data class UiDeviceCharacteristics(
     val hasLeanbackFeature: Boolean = false,
     val uiModeType: Int = Configuration.UI_MODE_TYPE_UNDEFINED,
     val isDualScreenHandheld: Boolean = false,
+    val prefersControllerUi: Boolean = false,
 ) {
     val isTvDevice: Boolean
         get() = isTelevision ||
@@ -41,6 +42,7 @@ data class UiDeviceCharacteristics(
                 uiModeType = uiModeType,
                 isDualScreenHandheld = dualScreen.isDualScreenHandheld &&
                     (dualScreen.currentDisplayId == null || dualScreen.role == DualScreenRole.HANDHELD_SCREEN),
+                prefersControllerUi = dualScreen.prefersControllerUi,
             )
         }
     }
@@ -55,7 +57,7 @@ object UiPresentationModeResolver {
     ): UiPresentationMode = when (requestedMode) {
         UiPresentationMode.TV -> UiPresentationMode.TV
         UiPresentationMode.STANDARD -> UiPresentationMode.STANDARD
-        UiPresentationMode.AUTO -> if (device.isTvDevice || device.isDualScreenHandheld) {
+        UiPresentationMode.AUTO -> if (device.isTvDevice || device.isDualScreenHandheld || device.prefersControllerUi) {
             UiPresentationMode.TV
         } else {
             UiPresentationMode.STANDARD

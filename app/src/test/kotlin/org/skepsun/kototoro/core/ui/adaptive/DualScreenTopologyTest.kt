@@ -141,4 +141,24 @@ class DualScreenTopologyTest {
         assertNull(pocket(listOf(panels.first().copy(refreshRates = setOf(60)), panels.last())).secondaryDisplayId)
         assertNull(pocket(listOf(panels.first(), panels.last().copy(origin = DisplayOrigin.EXTERNAL))).secondaryDisplayId)
     }
+
+    @Test
+    fun `known handheld can retain controller ui with missing panel without allowing companion`() {
+        val current = display(17, DisplayOrigin.UNKNOWN).copy(isDefaultDisplay = true)
+        val known = topology(
+            listOf(current), manufacturer = "AYN", model = "AYN Thor",
+            gamepad = false, builtInGamepad = false, canIdentify = false,
+        )
+        assertTrue(known.isKnownHandheld)
+        assertTrue(known.prefersControllerUi)
+        assertFalse(known.isDualScreenHandheld)
+        assertNull(known.secondaryDisplayId)
+        val withExternal = topology(
+            listOf(current, display(54, DisplayOrigin.EXTERNAL)), currentId = 54,
+            manufacturer = "AYN", model = "AYN Thor", canIdentify = false,
+        )
+        assertFalse(withExternal.prefersControllerUi)
+        assertNull(withExternal.secondaryDisplayId)
+        assertFalse(topology(listOf(current)).prefersControllerUi)
+    }
 }
