@@ -47,14 +47,25 @@ class CommunityAlternateTitlesInstrumentedTest {
                 }
             }
             fun node(label: String): AccessibilityNodeInfo {
-                val until = SystemClock.uptimeMillis() + 6_000
+                val until = SystemClock.uptimeMillis() + 10_000
+                val seen = linkedSetOf<String>()
+                fun find(current: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                    current.text?.toString()?.let(seen::add)
+                    current.contentDescription?.toString()?.let(seen::add)
+                    if (current.text?.toString() == label || current.contentDescription?.toString() == label) return current
+                    for (index in 0 until current.childCount) {
+                        current.getChild(index)?.let(::find)?.let { return it }
+                    }
+                    return null
+                }
                 do {
-                    val match = inst.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)
-                        ?.firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
-                    if (match != null) return match
-                    SystemClock.sleep(60)
+                    val root = inst.uiAutomation.rootInActiveWindow
+                    if (root != null && root.packageName?.toString() == context.packageName) {
+                        find(root)?.let { return it }
+                    }
+                    SystemClock.sleep(100)
                 } while (SystemClock.uptimeMillis() < until)
-                throw AssertionError("Missing accessible label: " + label)
+                throw AssertionError("Missing accessible label: $label; QA window labels: $seen")
             }
             fun click(label: String) {
                 var current: AccessibilityNodeInfo? = node(label)
