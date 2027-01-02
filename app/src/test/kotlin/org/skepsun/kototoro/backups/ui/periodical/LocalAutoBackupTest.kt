@@ -78,7 +78,7 @@ class LocalAutoBackupTest {
         lastBackup = Date(System.currentTimeMillis() - 2 * DAY)
         runner().run()
         coVerify(exactly = 2) { storage.put(any()) }
-        coVerify(exactly = 0) { uploader.uploadBackup(any()) }
+        coVerify(exactly = 0) { uploader.uploadBackup(any(), any(), any()) }
     }
 
     @Test
