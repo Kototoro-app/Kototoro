@@ -24,6 +24,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.model.parcelable.ParcelableContent
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.model.LocalVideoSource
 import org.skepsun.kototoro.core.nav.AppRouter
 import org.skepsun.kototoro.video.ui.VideoPlayerActivity
@@ -38,6 +42,129 @@ class VideoPlayerTimelineScrubIntegrationTest {
     // Production startup prewarms this singleton off the UI thread; the Hilt test app has no
     // KototoroApp startup, so request it on the instrumentation thread before creating Activity.
     @Inject @ContentHttpClient lateinit var contentClient: OkHttpClient
+
+    @Inject lateinit var settings: AppSettings
+
+    @Test
+    fun savedMarkersCanBeReadAndClearedFromPlayerOptions() {
+        hiltRule.inject()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val ui = instrumentation.uiAutomation
+        val fixture = File.createTempFile("skip-marker-", ".mp4", context.cacheDir)
+        val uri = Uri.fromFile(fixture)
+        val work = Content(
+            id = 987654001L, title = "Marker fixture", altTitles = emptySet(),
+            url = uri.toString(), publicUrl = uri.toString(), rating = -1f, contentRating = null,
+            coverUrl = null, tags = emptySet(), state = null, authors = emptySet(), source = LocalVideoSource,
+        )
+        fun openWork(item: Content) = ActivityScenario.launch<VideoPlayerActivity>(
+            Intent(context, VideoPlayerActivity::class.java).setData(uri)
+                .putExtra(AppRouter.KEY_URL, uri.toString())
+                .putExtra(AppRouter.KEY_SOURCE, LocalVideoSource.name)
+                .putExtra(AppRouter.KEY_MANGA, ParcelableContent(item)),
+        )
+        fun find(node: AccessibilityNodeInfo?, label: String, visibleOnly: Boolean = true): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if ((node.text?.toString() == label || node.contentDescription?.toString() == label) &&
+                (!visibleOnly || node.isVisibleToUser)) return node
+            for (i in 0 until node.childCount) find(node.getChild(i), label, visibleOnly)?.let { return it }
+            return null
+        }
+        fun waitFor(label: String): AccessibilityNodeInfo {
+            val until = SystemClock.uptimeMillis() + 8_000L
+            while (SystemClock.uptimeMillis() < until) {
+                find(ui.rootInActiveWindow, label)?.let { return it }
+                SystemClock.sleep(80)
+            }
+            error("Player did not display $label")
+        }
+        fun click(label: String) {
+            var target: AccessibilityNodeInfo? = waitFor(label)
+            while (target != null && !target.isClickable) target = target.parent
+            check(target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) { "Cannot click $label" }
+        }
+        val intro = context.getString(R.string.video_mark_intro)
+        val outro = context.getString(R.string.video_mark_outro)
+        val more = context.getString(R.string.options)
+        fun openOptions() {
+            instrumentation.waitForIdleSync()
+            if (find(ui.rootInActiveWindow, more) == null) {
+                // The production overlay auto-hides on touch devices. Tap an empty part of the video.
+                val screen = requireNotNull(ui.takeScreenshot())
+                val x = screen.width * .2f
+                val y = screen.height * .3f
+                screen.recycle()
+                val down = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply {
+                        source = InputDevice.SOURCE_TOUCHSCREEN
+                        instrumentation.sendPointerSync(this)
+                        recycle()
+                    }
+                }
+            }
+            click(more)
+        }
+        val oldOrientation = settings.videoOrientation
+        settings.videoOrientation = org.skepsun.kototoro.core.prefs.VideoOrientation.PORTRAIT
+        val other = work.copy(id = work.id + 1, title = "Other fixture")
+        try {
+            instrumentation.context.assets.open("video/scrub-colors.mp4").use { input ->
+                fixture.outputStream().use(input::copyTo)
+            }
+            // Long and short positions use the same clock irrespective of this episode's duration.
+            settings.setIntroEndMs(work.id, 2_000L)
+            settings.setOutroStartMs(work.id, 3_725_000L)
+            openWork(work).use { scenario ->
+                // Keep the fixture still while selecting its current position in the actual menu.
+                val engineField = VideoPlayerActivity::class.java.getDeclaredField("videoPlayer").apply { isAccessible = true }
+                var prepared = false
+                val deadline = SystemClock.uptimeMillis() + 12_000L
+                while (!prepared && SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity {
+                        val player = engineField.get(it) as? VideoPlayerEngine
+                        if (player?.snapshot?.status == VideoPlaybackStatus.READY) {
+                            player.pause()
+                            player.seekTo(6_000L)
+                            prepared = true
+                        }
+                    }
+                    if (!prepared) SystemClock.sleep(80)
+                }
+                check(prepared) { "Local fixture not ready" }
+                openOptions()
+                waitFor("$intro 00:02")
+                waitFor("$outro 01:02:05")
+                ui.takeScreenshot()?.let { bitmap ->
+                    File(context.getExternalFilesDir(null), "saved-player-markers.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    bitmap.recycle()
+                }
+                click("$intro 00:02")
+                openOptions()
+                waitFor(intro)
+                waitFor("$outro 01:02:05")
+                assertEquals(0L, settings.getIntroEndMs(work.id))
+                click(intro)
+                openOptions()
+                waitFor("$intro 00:06")
+                assertEquals(6_000L, settings.getIntroEndMs(work.id))
+            }
+            openWork(other).use {
+                openOptions()
+                waitFor(intro)
+                waitFor(outro)
+                assertTrue(find(ui.rootInActiveWindow, "$outro 01:02:05", false) == null)
+            }
+        } finally {
+            settings.videoOrientation = oldOrientation
+            settings.clearIntroEndMs(work.id)
+            settings.clearOutroStartMs(work.id)
+            fixture.delete()
+        }
+    }
 
     @Test
     fun localVideoPlayerShowsTargetFrameWithoutSeekingUntilRelease() {

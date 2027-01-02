@@ -21,3 +21,7 @@ fun formatPlaybackTime(millis: Long, padMinutes: Boolean = false, forceHours: Bo
 }
 
 private fun two(value: Long): String = if (value < 10L) "0$value" else value.toString()
+
+/** Zero is the persisted unset sentinel; the outro marker is not time remaining. */
+fun videoMarkerTime(positionMs: Long): String? =
+    positionMs.takeIf { it > 0L }?.let { formatPlaybackTime(it, padMinutes = true) }
