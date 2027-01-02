@@ -2,7 +2,7 @@ package org.skepsun.kototoro.video.ui.companion
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,18 +36,20 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.ui.applyKototoroActivityTheme
+import org.skepsun.kototoro.core.ui.configureKototoroEdgeToEdge
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 
 /** A separate local display/task. It must never create a media engine or persist reading state. */
-class VideoCompanionActivity : ComponentActivity() {
+class VideoCompanionActivity : AppCompatActivity() {
     private var session: VideoCompanionSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applyKototoroActivityTheme(AppSettings(applicationContext))
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        val displayId = if (android.os.Build.VERSION.SDK_INT >= 30) display?.displayId ?: -1
-            else windowManager.defaultDisplay.displayId
-        val attached = VideoCompanionSessions.find(intent.getStringExtra(EXTRA_TOKEN), displayId)
+        configureKototoroEdgeToEdge()
+        val attached = VideoCompanionSessions.find(intent.getStringExtra(EXTRA_TOKEN), currentDisplayId())
         if (attached == null) {
             finish()
             return
@@ -66,6 +68,15 @@ class VideoCompanionActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentDisplayId(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 30) display?.displayId ?: -1 else windowManager.defaultDisplay.displayId
+
+    override fun onResume() {
+        super.onResume()
+        if (session?.displayId != currentDisplayId()) finish()
     }
 
     override fun onStop() {

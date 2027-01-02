@@ -494,6 +494,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var companionRevision = 0L
     private var companionCatalog: PlaybackVideoCatalog? = null
     private var companionRequestGeneration = -1L
+    private var companionOwnerDisplayId: Int? = null
     private var companionEpisodeId: Long? = null
     private var companionStreamIndex = -1
     private var companionEpisodes: List<CompanionEpisode> = emptyList()
@@ -1663,7 +1664,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             return
         }
         if (!companionEligible()) return
-        val displayId = DualScreenCoordinator.snapshot(this).secondaryDisplayId ?: return
+        val display = DualScreenCoordinator.snapshot(this)
+        val displayId = display.secondaryDisplayId ?: return
+        val ownerDisplayId = display.currentDisplayId ?: return
         val session = VideoCompanionSession(displayId, ::dispatchCompanionCommand)
         val intent = Intent(this, VideoCompanionActivity::class.java).apply {
             putExtra(VideoCompanionActivity.EXTRA_TOKEN, session.token)
@@ -1675,7 +1678,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         closeVideoCompanion()
         companionSession = session
+        companionOwnerDisplayId = ownerDisplayId
         VideoCompanionSessions.install(session)
+        // Launching/focusing another panel must not trigger automatic PiP on the video panel.
+        refreshPipParams()
         publishCompanionSnapshot()
         try {
             startActivity(intent, options.toBundle())
@@ -1694,7 +1700,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         companionDisplayJob = lifecycleScope.launch {
             DualScreenCoordinator.observe(this@VideoPlayerActivity).collect { display ->
-                if (display.secondaryDisplayId != displayId || display.currentDisplayId == displayId) {
+                if (display.secondaryDisplayId != displayId || display.currentDisplayId != ownerDisplayId) {
                     closeVideoCompanion()
                 }
             }
@@ -1702,20 +1708,27 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun closeVideoCompanion() {
+        val hadCompanion = companionSession != null
         companionSession?.let(VideoCompanionSessions::release)
         companionSession = null
+        companionOwnerDisplayId = null
         companionStateJob?.cancel()
         companionStateJob = null
         companionDisplayJob?.cancel()
         companionDisplayJob = null
         companionCatalog = null
         companionEpisodes = emptyList()
+        if (hadCompanion && !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            refreshPipParams()
+        }
     }
 
     private fun publishCompanionSnapshot() {
         val session = companionSession ?: return
         if (session.isClosed) return
-        if (inVideoPip || isFinishing ||
+        @Suppress("DEPRECATION")
+        val ownerDisplayId = if (Build.VERSION.SDK_INT >= 30) display?.displayId else windowManager.defaultDisplay.displayId
+        if (inVideoPip || isFinishing || companionOwnerDisplayId != ownerDisplayId ||
             appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)) {
             closeVideoCompanion()
             return
@@ -6408,7 +6421,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun shouldAutoEnterPip(): Boolean = !localSubtitleState.inFlight && onlineSubtitleMedia == null &&
+    private fun shouldAutoEnterPip(): Boolean = companionSession?.isClosed != false &&
+        !localSubtitleState.inFlight && onlineSubtitleMedia == null &&
         pendingOnlineSubtitleSave == null && shouldAutoEnterVideoPip(
         enabled = appSettings.videoAutoPictureInPicture,
         supported = supportsVideoPip,
@@ -6430,6 +6444,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             if (showUnsupported) showPlayerMessage(R.string.operation_not_supported)
             return false
         }
+        closeVideoCompanion()
         ensurePipReceiver()
         val state = currentPipActionState()
         val entered = try {
