@@ -16,6 +16,7 @@ import android.os.Looper
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.InputDevice
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -102,9 +103,8 @@ internal object DualScreenTopology {
         // Pocket DS: armada-os/armada#173 (stock Android product/model), ayaneo.com/article/892
         // (native sizes and 165 Hz upper panel). Never interpret ambiguous third displays as a panel.
         val legacyPanels = if (knownHandheld && !platformCanIdentifyBuiltIn) {
-            // Explicitly external sinks are excluded. The Thor OEM's documented Screen-2
-            // can be exposed as an external presentation, so only its exact named signature
-            // is eligible even if product metadata says external.
+            // Explicitly external sinks are excluded, including on known models. An OEM
+            // presentation flag alone is not proof of external origin.
             fun panel(matches: (DualScreenDisplay) -> Boolean): DualScreenDisplay? =
                 publicPanels.singleOrNull { it.isSecure && matches(it) }
             val main = panel {
@@ -117,7 +117,8 @@ internal object DualScreenTopology {
             }
             val secondary = panel {
                 when {
-                    isThor -> it.name == "Screen-2" && it.matchesPanel(1080, 1240)
+                    isThor -> it.origin != DisplayOrigin.EXTERNAL &&
+                        it.name == "Screen-2" && it.matchesPanel(1080, 1240)
                     isRetroid -> it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(960, 1280) &&
                         it.densityDpi == 320 && 120 in it.refreshRates && 60 in it.refreshRates
                     isPocketDs -> it.origin != DisplayOrigin.EXTERNAL && it.matchesPanel(768, 1024)
@@ -197,8 +198,16 @@ object DualScreenCoordinator {
         val displayManager = context.getSystemService(DisplayManager::class.java)
         val inputManager = context.getSystemService(InputManager::class.java)
         val handler = Handler(Looper.getMainLooper())
+        // Coalesce simultaneous display/config and input changes into one main-loop probe.
+        // Downstream conflation and distinctUntilChanged avoid duplicate UI updates.
+        val pending = AtomicBoolean(false)
+        val closed = AtomicBoolean(false)
+        val probe = Runnable {
+            pending.set(false)
+            if (!closed.get()) trySend(snapshot(context))
+        }
         fun publish() {
-            trySend(snapshot(context))
+            if (!closed.get() && pending.compareAndSet(false, true)) handler.post(probe)
         }
         val displayListener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) = publish()
@@ -215,6 +224,8 @@ object DualScreenCoordinator {
         // Register first so we cannot miss a change between initial read and subscription.
         publish()
         awaitClose {
+            closed.set(true)
+            handler.removeCallbacks(probe)
             displayManager?.unregisterDisplayListener(displayListener)
             inputManager?.unregisterInputDeviceListener(inputListener)
         }

@@ -104,6 +104,7 @@ class DualScreenTopologyTest {
         assertNull(thor(panels, model = "AYN Odin").secondaryDisplayId)
         assertNull(thor(panels, identify = true).secondaryDisplayId)
         assertNull(thor(listOf(panels.first(), panels.last().copy(name = "HDMI"))).secondaryDisplayId)
+        assertNull(thor(listOf(panels.first(), panels.last().copy(origin = DisplayOrigin.EXTERNAL))).secondaryDisplayId)
         assertNull(thor(listOf(panels.first(), panels.last().copy(isSecure = false))).secondaryDisplayId)
         assertNull(thor(listOf(panels.first(), panels.last().copy(isPrivate = true))).secondaryDisplayId)
         assertNull(thor(listOf(panels.first(), panels.last().copy(isActive = false))).secondaryDisplayId)
