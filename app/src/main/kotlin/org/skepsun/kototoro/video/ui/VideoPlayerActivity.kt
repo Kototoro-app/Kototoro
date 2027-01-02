@@ -161,6 +161,7 @@ import org.skepsun.kototoro.video.player.EnhancedVideoSurfaceView
 import org.skepsun.kototoro.video.player.VideoEnhancementConfig
 import org.skepsun.kototoro.video.player.PlaybackMediaKind
 import org.skepsun.kototoro.video.player.PlaybackRequest
+import org.skepsun.kototoro.video.ui.compose.VideoTimelineScrub
 import org.skepsun.kototoro.video.player.PlaybackRequestNormalizer
 import org.skepsun.kototoro.video.player.HlsManifestProbe
 import org.skepsun.kototoro.video.player.VideoStreamSizeProbe
@@ -576,6 +577,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var subtitleOverlayState by mutableStateOf(VideoSubtitleOverlayState())
     private var assVideoGeometry by mutableStateOf(AssVideoGeometry())
     private var unlockButtonVisible by mutableStateOf(false)
+    private val timelinePreview by lazy { VideoScrubPreviewController(lifecycleScope) }
+    private var timelinePreviewGeneration by mutableStateOf(0L)
     private var seekFeedbackState by mutableStateOf<VideoSeekFeedbackState?>(null)
     private var seekFeedbackDismissJob: Job? = null
     private var aspectRatioToast: Toast? = null
@@ -1182,13 +1185,44 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                                 null
                             },
                         ) {
+                        val previewGeneration = timelinePreviewGeneration
                         VideoPlayerControls(
                             state = composeControlState,
-                            onAction = ::onComposePlayerAction,
+                            onAction = { action ->
+                                if (action !is VideoPlayerAction.SeekTo || previewGeneration == timelinePreviewGeneration) {
+                                    onComposePlayerAction(action)
+                                }
+                            },
                             onInteractionStart = ::pauseControlsAutoHide,
                             onInteractionEnd = ::restartControlsAutoHide,
                             noteButtonFocusRequester = noteButtonFocusRequester,
                             compactPreview = compactPreview,
+                            timelineScrub = if (presentationConfig.isTv) null else VideoTimelineScrub(
+                                sessionKey = previewGeneration,
+                                frame = timelinePreview.frame,
+                                isCurrent = {
+                                    previewGeneration == timelinePreviewGeneration && !isScreenLocked && !inVideoPip &&
+                                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                                },
+                                onPreview = { position ->
+                                    if (previewGeneration == timelinePreviewGeneration && !isScreenLocked && !inVideoPip
+                                        && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                        hideSeekFeedback()
+                                        timelinePreview.request(position, composeControlState.durationMs) {
+                                            (videoPlayer as? Media3VideoPlayerEngine)?.createScrubFrameSource()
+                                        }
+                                    }
+                                },
+                                onFinish = { position ->
+                                    if (previewGeneration == timelinePreviewGeneration) {
+                                        timelinePreview.end()
+                                        if (position != null && !isScreenLocked && !inVideoPip
+                                            && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                            onComposePlayerAction(VideoPlayerAction.SeekTo(position))
+                                        }
+                                    }
+                                },
+                            ),
                             modifier = if (presentationConfig.isTv) {
                                 Modifier.padding(horizontal = 12.dp)
                             } else {
@@ -1548,8 +1582,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 if (player.isPlaying) player.pause() else player.play()
             }
             is VideoPlayerAction.SeekTo -> {
-                hideSeekFeedback()
-                videoPlayer?.seekTo(action.positionMs)
+                if (!isScreenLocked && !inVideoPip && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    hideSeekFeedback()
+                    videoPlayer?.seekTo(action.positionMs)
+                }
             }
             is VideoPlayerAction.SkipForward -> videoPlayer?.let { player ->
                 hideSeekFeedback()
@@ -2847,6 +2883,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             videoZoomController.reset()
         }
         val player = videoPlayer ?: return
+        resetTimelinePreview()
+        val scrubPreviewOrigin = videoLocalCacheProxy.scrubPreviewOrigin(playUrl)
         startup.load {
             player.load(
                 PlaybackRequest(
@@ -2861,6 +2899,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                         },
                     startPositionMs = initialStartMs ?: 0L,
                     httpInterceptor = videoInterceptor,
+                    // Avoid previewing through dynamic extension servers or the caching proxy's
+                    // unrelated upstream request. Preserve the exact registered origin where known.
+                    scrubPreviewOrigin = scrubPreviewOrigin,
+                    allowScrubPreview = hostedStream == null &&
+                        (!useProxy || playUrl == url || scrubPreviewOrigin != null),
                     maxVideoHeight = streamingHeightLimit(
                         appSettings.videoStreamingQuality,
                         currentMangaContent()?.id?.let { id ->
@@ -3457,6 +3500,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        resetTimelinePreview()
         super.onConfigurationChanged(newConfig)
         if (newConfig.orientation != Configuration.ORIENTATION_PORTRAIT) collapsePortraitEpisodes()
         applyPlayerUiState(playerUiState)
@@ -3556,6 +3600,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private val hideLockUiRunnable = Runnable { unlockButtonVisible = false }
 
     private fun enterScreenLock() {
+        resetTimelinePreview()
         collapsePortraitEpisodes()
         isScreenLocked = true
         spaceSwitcherDelegate.invalidateAvailability()
@@ -5882,6 +5927,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onPause() {
+        resetTimelinePreview()
         hideSeekFeedback()
         tvKeyDispatcher.reset()
         super.onPause()
@@ -6287,6 +6333,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inVideoPip = isInPictureInPictureMode
+        resetTimelinePreview()
         if (inVideoPip) collapsePortraitEpisodes()
         danmakuController.setPipMode(inVideoPip)
         lastPipParams = null
@@ -7177,6 +7224,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         // The bubble's shape (jump sentence, padded clock, hour digits taken from the length) is shared with desktop.
         seekFeedbackState = videoSeekFeedbackState(posMs, durationMs, delta)
+    }
+
+    private fun resetTimelinePreview() {
+        timelinePreviewGeneration++
+        timelinePreview.reset()
     }
 
     private fun hideSeekFeedback() {

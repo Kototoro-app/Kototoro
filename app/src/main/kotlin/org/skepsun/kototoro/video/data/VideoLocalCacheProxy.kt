@@ -1,6 +1,7 @@
 package org.skepsun.kototoro.video.data
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import fi.iki.elonen.NanoHTTPD
 import okhttp3.CookieJar
@@ -11,6 +12,7 @@ import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.network.GZipOptions
 import org.skepsun.kototoro.video.dlna.NetworkUtils
+import org.skepsun.kototoro.video.player.VideoScrubPreviewOrigin
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -164,6 +166,22 @@ class VideoLocalCacheProxy @Inject constructor(
         val runningServer = ensureServer()
         Log.d(TAG, "register source key=$key url=$url")
         return "http://127.0.0.1:${runningServer.listeningPort}/video/$key"
+    }
+
+    /**
+     * Snapshot only an exact registered cache URL. The preview reader can keep the same source
+     * headers and cookie authority while independently enforcing its own Range/time limits.
+     */
+    internal fun scrubPreviewOrigin(proxyUrl: String): VideoScrubPreviewOrigin? {
+        val uri = runCatching { URI(proxyUrl) }.getOrNull() ?: return null
+        val activeServer = server ?: return null
+        if (uri.scheme != "http" || uri.host != "127.0.0.1" || uri.port != activeServer.listeningPort ||
+            uri.rawQuery != null || uri.rawFragment != null || uri.rawUserInfo != null) return null
+        val key = uri.path?.removePrefix("/video/") ?: return null
+        if (uri.path != "/video/$key" || key.isEmpty() || key.contains('/')) return null
+        val entry = sourceMap[key] ?: return null
+        if (entry.sanitizeHls || entry.forcePlaylist) return null
+        return VideoScrubPreviewOrigin(Uri.parse(entry.url), entry.headers.toMap(), entry.source)
     }
 
     /**
