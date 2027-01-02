@@ -48,6 +48,7 @@ import org.skepsun.kototoro.core.source.MihonModelRules
 import org.skepsun.kototoro.history.data.HistoryEntity
 import org.skepsun.kototoro.tracker.domain.remapLegacyExtensionChapterId
 import org.skepsun.kototoro.backups.data.model.SourceBackup
+import org.skepsun.kototoro.scrobbling.common.data.restoreScrobbling
 import org.skepsun.kototoro.settings.sources.groups.SOURCE_GROUP_MAX_BYTES
 import org.skepsun.kototoro.settings.sources.groups.SourceGroup
 import org.skepsun.kototoro.settings.sources.groups.SourceGroupJson
@@ -635,6 +636,7 @@ class BackupRepository @Inject constructor(
         val restoredSections = linkedSetOf<BackupSection>()
         val legacyCategoryIdMapping = LinkedHashMap<Long, Long>()
         val restoredContentIdMap = LinkedHashMap<Long, Long>()
+        val restoredLinks = HashSet<Pair<Int, Long>>()
         fun mapContentId(id: Long): Long = restoredContentIdMap[id] ?: id
         val deferredEntries = LinkedHashMap<BackupSection, ByteArray>()
         var backupIndex: BackupIndex? = null
@@ -922,7 +924,7 @@ class BackupRepository @Inject constructor(
                                 rawVolume = entity.rawVolume,
                             )
                         }
-                        getScrobblingDao().upsert(mapped)
+                        restoreScrobbling(mapped, restoredLinks)
                     }
 
                     BackupSection.TRACKS -> sectionInput.readJsonArray<TrackBackup>(serializer()).restoreToDb("TRACKS") {

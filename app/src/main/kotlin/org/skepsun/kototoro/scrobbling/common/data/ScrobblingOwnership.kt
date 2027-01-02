@@ -64,8 +64,7 @@ private suspend fun rebindScrobblingToManga(
     if (current != null && (current.mangaId != targetMangaId || current.mediaType != rebound.mediaType || current.id != rebound.id)) {
         dao.delete(current)
     }
-    dao.upsert(rebound)
-    return rebound
+    return dao.bind(rebound)
 }
 
 /** Notes the progress a tracker has confirmed for [entity], unless it was unlinked or changed while the site answered. */
@@ -75,15 +74,25 @@ suspend fun MangaDatabase.updateScrobblingProgress(
     status: String? = null,
 ) = getScrobblingDao().updateCachedChapter(entity, progress, status)
 
+/** Saves [entity] as the one link that the title has to this tracker. */
 suspend fun MangaDatabase.upsertScrobblingForManga(
     entity: ScrobblingEntity,
     mangaId: Long = entity.mangaId,
-): ScrobblingEntity {
-    val normalized = entity.copy(
-        mangaId = mangaId,
-    )
-    getScrobblingDao().upsert(normalized)
-    return normalized
+): ScrobblingEntity = getScrobblingDao().bind(entity.copy(mangaId = mangaId))
+
+/**
+ * A backup does not tell when a title was linked, so it never moves a title away from the entry it is linked to now.
+ * Older versions could save several links for one title; of those the last one counts, as it did in the app.
+ * [restored] collects the links that came from this backup, as tracker and title.
+ */
+suspend fun MangaDatabase.restoreScrobbling(entity: ScrobblingEntity, restored: MutableSet<Pair<Int, Long>>) {
+    val dao = getScrobblingDao()
+    val link = entity.scrobbler to entity.mangaId
+    val current = if (entity.mangaId != 0L) dao.findByLocalManga(entity.scrobbler, entity.mangaId) else null
+    if (current == null || current.isSameEntry(entity) || link in restored) {
+        dao.bind(entity)
+        if (current == null) restored += link
+    }
 }
 
 suspend fun MangaDatabase.upsertScrobbling(

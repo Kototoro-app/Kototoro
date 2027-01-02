@@ -21,9 +21,13 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
     internal var generation: Job = Job()
         private set
 
+    /** The generation that the current one continues with a renewed token. None after a login or logout. */
+    private var renewedGeneration: Job? = null
+
     private fun invalidateReports() {
         generation.cancel()
         generation = Job()
+        renewedGeneration = null
     }
 
     /** A late OAuth refresh must not restore credentials after logout or replace a subsequent login. */
@@ -31,6 +35,7 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
     internal fun replaceTokens(expected: Job, access: String, refresh: String?, isRefresh: Boolean) {
         check(expected === generation) { "Tracker account changed during authorization" }
         invalidateReports()
+        if (isRefresh) renewedGeneration = expected
         prefs.edit(commit = true) {
             putString(KEY_ACCESS_TOKEN, access)
             putString(KEY_REFRESH_TOKEN, refresh)
@@ -44,6 +49,15 @@ class ScrobblerStorage(context: Context, service: ScrobblerService) {
         val account = user?.takeIf { it.service == service } ?: return null
         return ReportSession(account.id, token, generation)
     }
+
+    /** Whether the login of that time still holds. Renewing its token does not end it, a logout or another login does. */
+    @Synchronized
+    internal fun isSameLogin(since: Job): Boolean = since === generation || since === renewedGeneration
+
+    /** The login of [session] with its new token, null if it was not renewed or has ended. */
+    @Synchronized
+    internal fun renewed(service: ScrobblerService, session: ReportSession): ReportSession? =
+        reportSession(service)?.takeIf { renewedGeneration === session.generation && it.userId == session.userId }
 
     @Synchronized
     internal fun matches(session: ReportSession): Boolean =

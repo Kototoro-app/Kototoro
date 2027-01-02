@@ -30,6 +30,7 @@ import org.skepsun.kototoro.scrobbling.common.data.ScrobblingEntity
 import org.skepsun.kototoro.scrobbling.common.data.deleteScrobblingByManga
 import org.skepsun.kototoro.scrobbling.common.data.preferredMangaMappingByTargetId
 import org.skepsun.kototoro.scrobbling.common.data.upsertScrobbling
+import org.skepsun.kototoro.scrobbling.common.data.upsertScrobblingForManga
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContent
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerContentInfo
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
@@ -286,7 +287,7 @@ class AniListRepository @Inject constructor(
         saveRate(response.getJSONObject("data").getJSONObject("SaveMediaListEntry"), mangaId)
     }
 
-    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.ANILIST) { report ->
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.ANILIST, ::loadUser) { report ->
         progressGateway.reportChapterProgress(report)
     }
 
@@ -983,7 +984,7 @@ class AniListRepository @Inject constructor(
             comment = json.getString("notes"),
             rating = normalizeAniListScore100(json.getDouble("score")),
         )
-        db.upsertScrobbling(entity)
+        db.upsertScrobblingForManga(entity)
     }
 
     private fun preferredTitle(title: JSONObject): String? {

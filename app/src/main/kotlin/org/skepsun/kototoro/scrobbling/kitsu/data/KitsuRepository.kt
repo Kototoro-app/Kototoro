@@ -126,10 +126,6 @@ class KitsuRepository(
     }
 
     override suspend fun loadUser(): ScrobblerUser {
-        return loadUserProfile().user
-    }
-
-    override suspend fun loadUserProfile(): ScrobblerUserProfile {
         val request = Request.Builder()
             .get()
             .url("$BASE_WEB_URL/api/edge/users?filter[self]=true")
@@ -137,12 +133,16 @@ class KitsuRepository(
             .getJSONArray("data")
             .getJSONObject(0)
         val attrs = response.getJSONObject("attributes")
-        val user = ScrobblerUser(
+        return ScrobblerUser(
             id = response.getAsLong("id"),
             nickname = attrs.getString("name"),
             avatar = attrs.optJSONObject("avatar")?.getStringOrNull("small"),
             service = ScrobblerService.KITSU,
         ).also { storage.user = it }
+    }
+
+    override suspend fun loadUserProfile(): ScrobblerUserProfile {
+        val user = loadUser()
         val stats = runCatching {
             loadStats(user.id)
         }.getOrNull()
@@ -953,7 +953,7 @@ class KitsuRepository(
         val isAnime = isAnimeContent(mangaId)
         val typeKey = if (isAnime) "anime" else "manga"
         findExistingRate(scrobblerContentId, isAnime)?.let {
-            saveRate(it, mangaId, typeKey)
+            saveRate(it, mangaId, typeKey, scrobblerContentId)
             return
         }
         val user = cachedUser ?: loadUser()
@@ -983,10 +983,10 @@ class KitsuRepository(
             .url("$BASE_WEB_URL/api/edge/library-entries?include=$typeKey")
             .post(payload.toKitsuRequestBody())
         val response = okHttp.newCall(request.build()).await().parseJson().ensureSuccess().getJSONObject("data")
-        saveRate(response, mangaId, typeKey)
+        saveRate(response, mangaId, typeKey, scrobblerContentId)
     }
 
-    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.KITSU) { report ->
+    override val readerProgress = ReaderProgress(db, storage, ScrobblerService.KITSU, ::loadUser) { report ->
         val entry = report.entry
         progressGateway.reportChapterProgress(report, typeFor(entry.mediaType, entry.mangaId) == "anime")
     }
@@ -1289,10 +1289,11 @@ class KitsuRepository(
         return data.optJSONObject(0)
     }
 
-    private suspend fun saveRate(json: JSONObject, mangaId: Long, typeKey: String) {
+    /** [linkedId] is the entry that the title is being linked to. An edit leaves it at the one it has. */
+    private suspend fun saveRate(json: JSONObject, mangaId: Long, typeKey: String, linkedId: Long? = null) {
         val attrs = json.getJSONObject("attributes")
         val existingEntity = db.findScrobblingByManga(ScrobblerService.KITSU.id, mangaId)
-        val mediaId = existingEntity?.targetId ?: json.optJSONObject("relationships")
+        val mediaId = linkedId ?: existingEntity?.targetId ?: json.optJSONObject("relationships")
             ?.optJSONObject(typeKey)
             ?.optJSONObject("data")
             ?.let { media ->
@@ -1300,6 +1301,8 @@ class KitsuRepository(
             }
             ?: throw IllegalArgumentException("Kitsu $typeKey relationship missing for manga $mangaId")
         val preview = existingEntity?.takeIf {
+            it.targetId == mediaId && it.mediaType == typeKey
+        }?.takeIf {
             !it.remoteTitle.isNullOrBlank() || !it.remoteCoverUrl.isNullOrBlank() || !it.remoteUrl.isNullOrBlank()
         } ?: findPreviewInfo(mediaId = mediaId, typeKey = typeKey)
         val entity = ScrobblingEntity(
