@@ -3666,11 +3666,15 @@ final class LocalImportTests: XCTestCase {
         XCTAssertLessThanOrEqual(intro.frame.maxX, outro.frame.minX + 0.5)
         if intro.label.contains("清除") { intro.tap() }
         if outro.label.contains("清除") { outro.tap() }
+        let emptyWidth = intro.frame.width
         intro.tap()
         XCTAssertTrue(intro.label.contains("清除片头"))
+        XCTAssertGreaterThan(intro.frame.width, emptyWidth, "Saved time is visible beside the icon, not only in VoiceOver")
+        XCTAssertLessThanOrEqual(intro.frame.maxX, outro.frame.minX + 0.5)
         XCTAssertFalse(outro.label.contains("清除片尾"))
         intro.tap()
         XCTAssertFalse(intro.label.contains("清除片头"))
+        XCTAssertEqual(intro.frame.width, emptyWidth, accuracy: 1)
         closePlayer()
     }
 
