@@ -128,7 +128,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
             counter = 0,
             id = row.uiId,
             progress = progress,
-            readingStatus = deriveReadingStatus(null, progress),
+            readingStatus = deriveReadingStatus(null, progress, row.publicationState),
             // History mixes favourite and non-favourite works, so the heart badge is meaningful here.
             isFavorite = row.isFavourite,
             isSaved = false,
@@ -145,7 +145,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
             counter = 0,
             id = row.uiId,
             progress = progress,
-            readingStatus = deriveReadingStatus(null, progress),
+            readingStatus = deriveReadingStatus(null, progress, row.publicationState),
             isPinned = row.isPinned,
             metadataTrackingService = trackingService,
         )
@@ -158,7 +158,7 @@ internal fun buildHistoryCardModel(request: HistoryCardModelRequest): ContentLis
             counter = 0,
             id = row.uiId,
             progress = progress,
-            readingStatus = deriveReadingStatus(null, progress),
+            readingStatus = deriveReadingStatus(null, progress, row.publicationState),
             isFavorite = row.isFavourite,
             isSaved = false,
             tags =row.tags.map {

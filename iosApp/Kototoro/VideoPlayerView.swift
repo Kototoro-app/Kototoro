@@ -56,6 +56,10 @@ final class VideoPlayerModel: ObservableObject {
     @Published private(set) var isLoading = false
     let clock = VideoPlaybackClock()
     private let seekSession = VideoSeekSession()
+    @Published private(set) var pausedLayerRefresh = 0
+    @Published private(set) var pausedSeekFailed = false
+    fileprivate var sceneAllowsPausedRecovery = false
+    fileprivate var pipAllowsPausedRecovery: @MainActor () -> Bool = { false }
     private let markerKey: String
     @Published private(set) var markers: VideoSkipMarkers
     private var skipSession = VideoSkipSession()
@@ -322,6 +326,7 @@ final class VideoPlayerModel: ObservableObject {
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         seekSession.reset()
+        pausedSeekFailed = false
         clearExternalSubtitle()
         if let directory = onlineSubtitleDirectory {
             try? FileManager.default.removeItem(at: directory)
@@ -352,7 +357,15 @@ final class VideoPlayerModel: ObservableObject {
     func togglePlay() {
         guard let player else { return }
         endFastHold()
-        if player.timeControlStatus == .paused { player.playImmediately(atRate: rate) } else { player.pause() }
+        if player.timeControlStatus == .paused {
+            seekSession.playbackWillResume()
+            pausedSeekFailed = false
+            player.playImmediately(atRate: rate)
+        } else { player.pause() }
+    }
+
+    func cancelPausedSeekRecovery() {
+        seekSession.cancelPausedRecoveryForPresentation()
     }
 
     func toggleMarker(_ kind: VideoSkipMarkers.Kind) {
@@ -374,8 +387,22 @@ final class VideoPlayerModel: ObservableObject {
     private func performSeek(to seconds: Double) {
         guard let player, seconds.isFinite else { return }
         let target = max(0, duration > 0 ? min(seconds, duration - 0.5) : seconds)
+        pausedSeekFailed = false
         clock.setPosition(target)
-        seekSession.seek(player: player, to: target) { [weak self] actual in
+        seekSession.seek(player: player, to: target, presentationAllowsRecovery: { [weak self] in
+            guard let self else { return false }
+            return self.sceneAllowsPausedRecovery && self.pipAllowsPausedRecovery()
+        }, refreshPausedLayer: { [weak self, weak player] in
+            guard let self, let player, self.player === player, !self.isClosing,
+                  player.timeControlStatus == .paused, player.rate == 0 else { return }
+            self.pausedLayerRefresh &+= 1
+        }, recoveryFailed: { [weak self, weak player] confirmed in
+            guard let self, let player, self.player === player, !self.isClosing,
+                  player.timeControlStatus == .paused else { return }
+            if let confirmed { self.clock.setPosition(confirmed) }
+            self.pausedSeekFailed = true
+            self.publishNowPlaying()
+        }) { [weak self] actual in
             self?.clock.setPosition(actual)
             self?.publishNowPlaying()
         }
@@ -716,7 +743,9 @@ final class VideoPlayerModel: ObservableObject {
 
     func persist() async {
         guard !incognito, !isClosing, let library,
-              let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
+              let snapshot = makeSnapshot(chapter: chapter,
+                                          seconds: seekSession.unconfirmedHistoryPosition ?? position,
+                                          duration: currentDuration()) else { return }
         await enqueuePersist(snapshot, library: library).value
     }
 
@@ -732,6 +761,7 @@ final class VideoPlayerModel: ObservableObject {
         playbackGeneration += 1
         player?.pause()
         let seconds = currentPlaybackSeconds()
+        seekSession.reset()
         if seconds.isFinite, seconds > 0 { clock.setPosition(seconds) }
         let snapshot = incognito ? nil
             : makeSnapshot(chapter: chapter, seconds: seconds, duration: currentDuration())
@@ -764,6 +794,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     private func currentPlaybackSeconds() -> Double {
+        if let previous = seekSession.unconfirmedHistoryPosition { return previous }
         if let pending = seekSession.pending { return pending }
         let current = player?.currentTime().seconds ?? .nan
         return current.isFinite && current > 0 ? current : position
@@ -783,7 +814,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     private func schedulePersist() {
-        guard !incognito, !isClosing, let library,
+        guard !incognito, !isClosing, seekSession.unconfirmedHistoryPosition == nil, let library,
               let snapshot = makeSnapshot(chapter: chapter, seconds: position, duration: currentDuration()) else { return }
         enqueuePersist(snapshot, library: library)
     }
@@ -833,6 +864,10 @@ final class VideoPlayerModel: ObservableObject {
                 guard let self, let player, self.player === player, self.playbackGeneration == generation, !self.isClosing else { return }
                 if let total = player.currentItem?.duration.seconds { self.clock.setDuration(total) }
                 guard self.seekSession.pending == nil else { return }
+                if self.seekSession.unconfirmedHistoryPosition != nil {
+                    guard player.timeControlStatus == .playing else { return }
+                    self.seekSession.playbackStarted()
+                }
                 // Read now, not the timestamp captured by an already-queued pre-seek tick.
                 let sample = player.currentTime().seconds
                 guard sample.isFinite else { return }
@@ -874,7 +909,13 @@ final class VideoPlayerModel: ObservableObject {
             .sink { [weak self] status in
                 guard let self, self.player === player, self.playbackGeneration == generation,
                       !self.isClosing else { return }
-                if status == .paused { self.endFastHold() }
+                if status == .paused {
+                    self.endFastHold()
+                } else {
+                    self.pausedSeekFailed = false
+                    if status == .playing { self.seekSession.playbackStarted() }
+                    else { self.seekSession.playbackWillResume() }
+                }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
                 self.publishNowPlaying()
@@ -925,6 +966,8 @@ final class VideoPlayerModel: ObservableObject {
         on(center.playCommand) { [weak self] _ in
             guard let player = self?.player else { return .commandFailed }
             self?.endFastHold()
+            self?.seekSession.playbackWillResume()
+            self?.pausedSeekFailed = false
             player.playImmediately(atRate: self?.rate ?? 1); return .success
         }
         on(center.pauseCommand) { [weak self] _ in
@@ -1089,7 +1132,8 @@ struct VideoPlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let player = model.player {
-                PlayerLayerView(player: player, fill: fill, pip: pip)
+                PlayerLayerView(player: player, fill: fill, pip: pip,
+                                pausedLayerRefresh: model.pausedLayerRefresh)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
             }
@@ -1123,10 +1167,25 @@ struct VideoPlayerView: View {
                 controls.transition(.opacity)
             }
             gestureIndicator
+            if model.pausedSeekFailed {
+                Text("暂停时未能完成跳转，请重试或继续播放")
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.black.opacity(0.75), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 66)
+                    .allowsHitTesting(false)
+            }
             // Above the controls' gradient, which would otherwise dim it; it never takes touches.
             if let text = model.subtitleText {
                 SubtitleOverlay(text: text, bottomInset: VideoPlayerLayout.subtitleBottomInset(
                     bottomBarHeight: bottomBarHeight, controlsVisible: controlsVisible))
+                    // Both subtitles and the scrub preview are above the timeline. Keep the selected frame legible
+                    // during a drag, then restore subtitles immediately without changing the selected track.
+                    .opacity(isScrubbing ? 0 : 1)
             }
             // Progress probe for UI tests; VoiceOver reads the same value from the video surface instead.
             VideoPlaybackProgressText(clock: model.clock)
@@ -1135,7 +1194,12 @@ struct VideoPlayerView: View {
         .background(PlayerRotationWindowProbe(rotation: screenRotation).allowsHitTesting(false))
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
-        .task { model.library = library.library; await model.load() }
+        .task {
+            model.sceneAllowsPausedRecovery = scenePhase == .active
+            model.pipAllowsPausedRecovery = { [weak pip = pip] in pip?.isPresenting == false }
+            model.library = library.library
+            await model.load()
+        }
         .onChange(of: model.isPlaying) { _, playing in if playing { scheduleHide() } else { setControls(true) } }
         .onChange(of: focusedControl) { _, _ in refreshAutoHide() }
         .onChange(of: voiceOver) { _, enabled in
@@ -1143,7 +1207,11 @@ struct VideoPlayerView: View {
             refreshAutoHide()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.endFastHold() }
+            model.sceneAllowsPausedRecovery = phase == .active
+            if phase != .active {
+                model.endFastHold()
+                model.cancelPausedSeekRecovery()
+            }
         }
         .onChange(of: canUseSurfaceGestures) { _, allowed in
             if !allowed { model.endFastHold() }
@@ -1387,8 +1455,12 @@ struct VideoPlayerView: View {
     }
 
     private var pipButton: some View {
-        Button("画中画", systemImage: "pip.enter") { model.endFastHold(); pip.start() }
-            .accessibilityIdentifier("player.pip")
+        Button("画中画", systemImage: "pip.enter") {
+            model.endFastHold()
+            model.cancelPausedSeekRecovery()
+            pip.start()
+        }
+        .accessibilityIdentifier("player.pip")
     }
 
     private var centerBar: some View {
@@ -1448,7 +1520,8 @@ struct VideoPlayerView: View {
 
     private var bottomBar: some View {
         VStack(spacing: 12) {
-            VideoProgressRow(clock: model.clock, focus: $focusedControl) { editing in
+            VideoProgressRow(clock: model.clock, asset: model.player?.currentItem?.asset,
+                             interactive: canUseTimeline, focus: $focusedControl) { editing in
                 isScrubbing = editing
                 if editing { hideTask?.cancel() } else { scheduleHide() }
             } onCommit: { model.seek(to: $0) }
@@ -1715,10 +1788,18 @@ struct VideoPlayerView: View {
             })
     }
 
-    private var canUseSurfaceGestures: Bool {
-        !screenLocked && !voiceOver && model.player != nil && model.error == nil &&
+    private var playerInteractionAvailable: Bool {
+        !screenLocked && model.player != nil && model.error == nil &&
         scenePhase == .active && !showingTracks && !showingEpisodes && streamPicker == nil &&
         subtitleSearch == nil && subtitleTiming == nil && !noting && downloadError == nil && noteMessage == nil
+    }
+
+    private var canUseSurfaceGestures: Bool {
+        playerInteractionAvailable && !voiceOver && !isScrubbing
+    }
+
+    private var canUseTimeline: Bool {
+        playerInteractionAvailable && !model.temporarilyFast
     }
 
     private func handleDoubleTap(_ fraction: CGFloat) {
@@ -2014,30 +2095,106 @@ private struct VideoPlaybackProgressText: View {
 /// rebuild the top bar, center controls, or bottom tool rows.
 private struct VideoProgressRow: View {
     let clock: VideoPlaybackClock
-    @State private var preview: Double?
+    let asset: AVAsset?
+    let interactive: Bool
+    @State private var preview: VideoTimelinePoint?
+    @State private var thumbnails = VideoScrubPreviewSession()
     let focus: AccessibilityFocusState<PlayerControlFocus?>.Binding
     let onEditingChanged: (Bool) -> Void
     let onCommit: (Double) -> Void
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
+    private var enabled: Bool { interactive && clock.duration > 0 }
+
     var body: some View {
-        let current = preview ?? clock.position
+        let current = preview?.seconds ?? clock.position
         HStack(spacing: 10) {
             Text(VideoPlayerView.time(current)).font(.caption.monospacedDigit()).fixedSize()
-            VideoTimelineSlider(position: current, duration: clock.duration, onPreview: { value in
-                // Redraw just the small progress row; rebuilding the whole glass control layer mid-touch
-                // can replace a UIKit tracking view before it receives the release.
-                let wasEditing = preview != nil
-                preview = value
-                if wasEditing != (value != nil) { onEditingChanged(value != nil) }
-            }, onCommit: onCommit)
+            VideoTimelineSlider(position: current, duration: clock.duration, enabled: enabled, onPreview: { value in
+                // The native slider is never replaced mid-touch. Only this small progress row observes previews.
+                if let value {
+                    guard enabled else { return }
+                    let starting = preview == nil
+                    preview = value
+                    thumbnails.preview(asset: asset, position: value.seconds, duration: clock.duration)
+                    if starting { onEditingChanged(true) }
+                } else {
+                    finishPreview()
+                }
+            }, onCommit: { value in
+                guard enabled else { return }
+                onCommit(value)
+            })
                 .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .topLeading) {
+                    // The overlay never enlarges the hit area or consumes the active touch. Centre it on the
+                    // native thumb, clamping at the track's edges in both portrait and landscape.
+                    GeometryReader { geometry in
+                        if let preview, enabled, geometry.size.width > 0 {
+                            let width = min(thumbnails.frame == nil ? 100.0 : 160.0, geometry.size.width)
+                            let center = min(geometry.size.width - width / 2,
+                                             max(width / 2, geometry.size.width * preview.anchor))
+                            VideoScrubPreviewCard(frame: thumbnails.frame, time: preview.seconds,
+                                                  loading: thumbnails.loading, width: width)
+                                .frame(width: width, height: 122, alignment: .bottom)
+                                .offset(x: center - width / 2, y: -128)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
                 // Seconds for VoiceOver only: UI tests adjust the slider through its default percentage value.
                 .accessibilityValue(Text("已播放 \(Int(current)) 秒"), isEnabled: voiceOver)
                 .accessibilityIdentifier("player.scrubber")
                 .accessibilityFocused(focus, equals: .scrubber)
             Text(VideoPlayerView.time(clock.duration)).font(.caption.monospacedDigit()).fixedSize()
         }
+        .onChange(of: enabled) { _, available in if !available { finishPreview() } }
+        .onDisappear { thumbnails.reset() }
+    }
+
+    private func finishPreview() {
+        let wasEditing = preview != nil
+        preview = nil
+        thumbnails.end()
+        if wasEditing { onEditingChanged(false) }
+    }
+}
+
+/// One compact card, expanding only when an actual, current frame is available. No fake video image, no
+/// dependency on stream support; the time-only capsule is also the fallback for slow or inaccessible media.
+private struct VideoScrubPreviewCard: View {
+    let frame: VideoScrubPreviewSession.Frame?
+    let time: Double
+    let loading: Bool
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let frame {
+                Image(decorative: frame.image, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: width, height: width * 9 / 16)
+                    .background(.black)
+            }
+            HStack(spacing: 6) {
+                if loading && frame == nil {
+                    ProgressView().tint(.white).controlSize(.mini)
+                }
+                Text(VideoPlayerView.time(time))
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .foregroundStyle(.white)
+        .frame(width: width)
+        .background(.black.opacity(0.78))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+        .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
     }
 }
 
@@ -2202,10 +2359,13 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     private(set) var isPossible = false
     private var controller: AVPictureInPictureController?
     private var observation: NSKeyValueObservation?
+    private var transitionInProgress = false
 
     func attach(_ layer: AVPlayerLayer) {
         guard controller?.playerLayer !== layer, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        transitionInProgress = false
         let controller = AVPictureInPictureController(playerLayer: layer)
+        controller?.delegate = self
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
         observation = controller?.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] pip, _ in
             let possible = pip.isPictureInPicturePossible
@@ -2214,7 +2374,42 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
         self.controller = controller
     }
 
-    func start() { controller?.startPictureInPicture() }
+    var isPresenting: Bool {
+        transitionInProgress || controller?.isPictureInPictureActive == true ||
+        controller?.isPictureInPictureSuspended == true
+    }
+
+    func start() {
+        guard let controller, controller.isPictureInPicturePossible else { return }
+        transitionInProgress = true
+        controller.startPictureInPicture()
+    }
+
+    func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = true
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
+
+    func pictureInPictureControllerWillStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = true
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        guard controller === pictureInPictureController else { return }
+        transitionInProgress = false
+    }
 }
 
 /// A manual player rotation changes the entire window scene, not just the player.
@@ -2289,8 +2484,10 @@ private struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     let fill: Bool
     let pip: PictureInPicture
+    let pausedLayerRefresh: Int
 
     final class LayerView: UIView {
+        var lastPausedLayerRefresh = 0
         override static var layerClass: AnyClass { AVPlayerLayer.self }
         var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
@@ -2299,12 +2496,25 @@ private struct PlayerLayerView: UIViewRepresentable {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.player = player
+        view.lastPausedLayerRefresh = pausedLayerRefresh
         pip.attach(view.playerLayer)
         return view
     }
 
     func updateUIView(_ view: LayerView, context: Context) {
-        if view.playerLayer.player !== player { view.playerLayer.player = player }
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+            view.lastPausedLayerRefresh = pausedLayerRefresh
+        } else if view.lastPausedLayerRefresh != pausedLayerRefresh {
+            view.lastPausedLayerRefresh = pausedLayerRefresh
+            // Preroll has completed the actual seek. iOS may still retain its old paused surface.
+            // Refresh the attachment, not the AVPlayer, item, layer, UI hierarchy or PiP controller.
+            if player.timeControlStatus == .paused, player.rate == 0, !player.isExternalPlaybackActive,
+               !pip.isPresenting, view.window?.windowScene?.activationState == .foregroundActive {
+                view.playerLayer.player = nil
+                view.playerLayer.player = player
+            }
+        }
         view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         pip.attach(view.playerLayer)
     }

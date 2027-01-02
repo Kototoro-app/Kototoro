@@ -53,13 +53,20 @@ kotlin {
 			}
 		}
 		// One Jsoup adapter for Android/JVM; common policy and text anchors remain portable.
-		getByName('androidMain').kotlin.srcDir('src/jvmSharedMain/kotlin')
-		getByName('jvmMain').kotlin.srcDir('src/jvmSharedMain/kotlin')
+		getByName('androidMain') {
+			kotlin.srcDir('src/jvmSharedMain/kotlin')
+			dependencies { implementation libs.okio }
+		}
+		getByName('jvmMain') {
+			kotlin.srcDir('src/jvmSharedMain/kotlin')
+			dependencies { implementation libs.okio }
+		}
 	}
 }
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+	inputs.files(providers.environmentVariable('KOTOTORO_JMDICT_DIR').map { new File(it).listFiles().toList() }.orElse([]))
 	inputs.files(providers.environmentVariable('KOTOTORO_LAN_JPAKE_FIXTURE').map { [new File(it)] }.orElse([]))
 	// Scores the suggestion rules against a real library: -PsuggestionEvalBackup=/path/to/kototoro.bk.zip
 	if (project.hasProperty('suggestionEvalBackup')) {

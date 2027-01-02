@@ -5323,7 +5323,8 @@
     <string name="lnreader_real_cheerio_summary">Use the real full HTML parser for this source. Large pages may exceed the device resource budget and fail explicitly. The next request uses this parser; no automatic fallback.</string>
     <string name="dictionary_select_shorter_text">Select a shorter passage to look up</string>
     <string name="offline_dictionaries">Offline dictionaries</string>
-    <string name="offline_dictionary_format">Select the .ifo, .idx and uncompressed .dict files with the same base name. Supports 32-bit UTF-8 text, phonetics and HTML. The first enabled dictionary with an exact match wins.</string>
+    <string name="offline_dictionary_format">Select the .ifo, .idx and either .dict or .dict.dz with the same base name. Include the .syn file if supplied. Exact headwords and aliases are looked up in the first matching enabled dictionary.</string>
+    <string name="offline_dictionary_missing_synonyms">This dictionary needs its .syn file. Select it together with the other three files, then import again.</string>
     <string name="offline_dictionary_failed">Could not update dictionaries. Check for a duplicate, unsupported format, size limit or insufficient storage.</string>
     <string name="offline_dictionary_none">No offline dictionaries enabled</string>
     <string name="offline_dictionary_no_match">No exact match in your enabled dictionaries</string>

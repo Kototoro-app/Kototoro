@@ -12,10 +12,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.skepsun.kototoro.core.dictionary.MissingStarDictSynonymsException
 import org.skepsun.kototoro.core.dictionary.OfflineDictionary
 import org.skepsun.kototoro.core.dictionary.OfflineDictionaryLibrary
 import org.skepsun.kototoro.core.dictionary.OfflineLookup
 import org.skepsun.kototoro.core.ui.text.uiString
+
+private enum class DictionaryManagerError { MissingSynonyms, Other }
 
 @Composable
 fun OfflineDictionaryManager(
@@ -26,17 +29,19 @@ fun OfflineDictionaryManager(
     val scope = rememberCoroutineScope()
     var books by remember { mutableStateOf(emptyList<OfflineDictionary>()) }
     var busy by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<DictionaryManagerError?>(null) }
     var removing by remember { mutableStateOf<OfflineDictionary?>(null) }
     suspend fun update(operation: suspend () -> Unit) {
-        failed = false
+        error = null
         try {
             operation()
             books = library.dictionaries()
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (_: MissingStarDictSynonymsException) {
+            error = DictionaryManagerError.MissingSynonyms
         } catch (_: Exception) {
-            failed = true
+            error = DictionaryManagerError.Other
         } finally {
             busy = false
         }
@@ -51,7 +56,13 @@ fun OfflineDictionaryManager(
         Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(uiString("offline_dictionary_format"))
-            if (failed) Text(uiString("offline_dictionary_failed"), color = MaterialTheme.colorScheme.error)
+            error?.let {
+                val label = when (it) {
+                    DictionaryManagerError.MissingSynonyms -> uiString("offline_dictionary_missing_synonyms")
+                    DictionaryManagerError.Other -> uiString("offline_dictionary_failed")
+                }
+                Text(label, color = MaterialTheme.colorScheme.error)
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             books.forEachIndexed { index, book ->
                 HorizontalDivider()

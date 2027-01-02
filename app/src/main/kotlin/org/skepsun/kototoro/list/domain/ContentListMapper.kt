@@ -331,7 +331,7 @@ class ContentListMapper @Inject constructor(
             progress = resolvedProgress,
             isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress, manga.state),
         )
     }
 
@@ -358,7 +358,7 @@ class ContentListMapper @Inject constructor(
             tags = mapTags(manga.tags),
             isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress, manga.state),
         )
     }
 
@@ -384,7 +384,7 @@ class ContentListMapper @Inject constructor(
             isSaved = lookupId?.let { isSaved(it, options) } == true,
             isPinned = lookupId?.let { isPinned(it, options, pinnedIds) } == true,
             metadataTrackingService = metadataTrackingService,
-            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress),
+            readingStatus = deriveReadingStatus(lookupId?.let { readingStatuses?.get(it) }, resolvedProgress, manga.state),
         )
     }
 

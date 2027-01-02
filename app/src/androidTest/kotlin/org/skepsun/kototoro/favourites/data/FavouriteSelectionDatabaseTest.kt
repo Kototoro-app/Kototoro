@@ -58,6 +58,44 @@ class FavouriteSelectionDatabaseTest {
     }
 
     @Test
+    fun largeRemoteListMembershipLookupRetainsAllIdsAndOrder() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MangaDatabase::class.java).build()
+        try {
+            val events = object : SourceTrackerEventEmitter {
+                override val events = MutableSharedFlow<SourceTrackerEvent>()
+                override fun emit(event: SourceTrackerEvent) = Unit
+            }
+            val repository = FavouritesRepository(db, AppSettings(context), events, StoredContentIdentityResolver(db))
+            val sql = db.openHelper.writableDatabase
+            FavouriteLibrarySeed.insertCategory(sql, 10, "First")
+            FavouriteLibrarySeed.insertCategory(sql, 11, "Second")
+            for (id in listOf(1L, 901L, 1801L, 2001L)) {
+                FavouriteLibrarySeed.insertManga(sql, id, "Title $id")
+            }
+            FavouriteLibrarySeed.insertFavourite(sql, 1, 10)
+            FavouriteLibrarySeed.insertFavourite(sql, 1, 11)
+            FavouriteLibrarySeed.insertFavourite(sql, 901, 10)
+            FavouriteLibrarySeed.insertFavourite(sql, 1801, 11, pinned = true)
+            FavouriteLibrarySeed.insertFavourite(sql, 2001, 10, deletedAt = 1)
+
+            // This is the repository entry point used by both source browsing and discovery feed.
+            val ids = (2001L downTo 1L).toList() + listOf(1L, 901L)
+            val categories = repository.getCategoriesIds(ids)
+            assertEquals(ids.distinct(), categories.keys.toList())
+            assertEquals(setOf(10L, 11L), categories[1L])
+            assertEquals(setOf(10L), categories[901L])
+            assertEquals(setOf(11L), categories[1801L])
+            assertEquals(emptySet<Long>(), categories[2001L])
+            assertEquals(emptySet<Long>(), categories[1000L])
+            assertEquals(setOf(1801L), repository.getPinnedIds(ids))
+            assertEquals(emptyMap<Long, Set<Long>>(), repository.getCategoriesIds(emptyList()))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun batchEditsAndUndoPreserveOtherMemberships() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, MangaDatabase::class.java).build()

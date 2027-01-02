@@ -48,6 +48,22 @@ jobs:
           # PR checkout is the merge commit; fetch its first parent for scoped LNReader test selection.
           fetch-depth: 2
 
+      # A real native image-generator contract, independent of the app's other model/framework dependencies.
+      - name: Test video scrub thumbnail generation
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = pull_request ] &&
+             git diff --quiet HEAD^1 HEAD -- iosApp/Kototoro/VideoScrubPreview.swift iosApp/Scripts/tests/VideoScrubPreview .github/workflows/ios-pr-build.yml; then
+            echo "Scrub preview decoder contract unchanged"
+            exit 0
+          fi
+          xcrun swiftc -O -swift-version 5 -parse-as-library \
+            iosApp/Kototoro/VideoScrubPreview.swift \
+            iosApp/Scripts/tests/VideoScrubPreview/main.swift \
+            -o "$RUNNER_TEMP/kototoro-scrub-preview-test"
+          "$RUNNER_TEMP/kototoro-scrub-preview-test" "$RUNNER_TEMP/fixture_scrub_preview.mp4"
+
       - name: Check whether LNReader contracts are affected
         id: lnreader
         env:
@@ -64,6 +80,14 @@ jobs:
             if [ "$status" -ne 1 ]; then exit "$status"; fi
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Test paused video seek settlement gate
+        run: |
+          set -euo pipefail
+          xcrun swiftc iosApp/Kototoro/VideoPausedSeekOutcome.swift \
+            iosApp/Scripts/tests/VideoPausedSeekOutcome/main.swift \
+            -o "$RUNNER_TEMP/kototoro-paused-seek-test"
+          "$RUNNER_TEMP/kototoro-paused-seek-test"
 
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.

@@ -2755,13 +2755,15 @@ class DetailsViewModel @Inject constructor(
         },
         history,
         linkedTrackingItems,
-    ) { localStatus, history, linkedTrackingItems ->
+        manga,
+    ) { localStatus, history, linkedTrackingItems, content ->
         localStatus
             ?: linkedTrackingItems.firstOrNull { it.isPreferred }?.status
             ?: linkedTrackingItems.firstOrNull()?.status
             ?: when {
                 history == null -> ScrobblingStatus.PLANNED
-                org.skepsun.kototoro.list.domain.ReadingProgress.isCompleted(history.percent) -> ScrobblingStatus.COMPLETED
+                content?.state != ContentState.ONGOING &&
+                    org.skepsun.kototoro.list.domain.ReadingProgress.isCompleted(history.percent) -> ScrobblingStatus.COMPLETED
                 else -> ScrobblingStatus.READING
             }
     }.stateIn(stateScope, SharingStarted.Eagerly, ScrobblingStatus.PLANNED)

@@ -3591,6 +3591,61 @@ final class LocalImportTests: XCTestCase {
         outro.tap()
     }
 
+    /// Genuine visible-frame regression for the paused sparse-GOP case. Stage the silent red/blue video with
+    /// Scripts/tests/PausedSeekRecovery/stage-fixture.py; ordinary progress labels alone cannot prove settlement.
+    @MainActor
+    func testPausedLocalVideoSeekRefreshesPicture() throws {
+        XCUIDevice.shared.orientation = .portrait
+        importFile(source: "LOCAL_VIDEO", file: "fixture_paused_seek_sparse")
+        openFirstChapter(title: "fixture_paused_seek_sparse")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 1 }, object: nil)
+        wait(for: [ready], timeout: 25)
+        showVideoControls()
+        let toggle = app.buttons["player.playPause"]
+        if toggle.label != "播放" { toggle.tap() }
+
+        func isVideoColor(blue: Bool) -> Bool {
+            guard let image = app.screenshot().image.cgImage else { return false }
+            // The video is letterboxed at mid-height in portrait. Sample near the left edge away from controls.
+            let x = Int(Double(image.width) * 0.12), y = Int(Double(image.height) * 0.5)
+            guard let sample = image.cropping(to: CGRect(x: x, y: y, width: 3, height: 3)) else { return false }
+            var bytes = [UInt8](repeating: 0, count: 4)
+            bytes.withUnsafeMutableBytes { buffer in
+                let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
+                                        bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                context?.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return blue ? (Int(bytes[2]) > 70 && Int(bytes[2]) > 2 * Int(bytes[0]))
+                        : (Int(bytes[0]) > 70 && Int(bytes[0]) > 2 * Int(bytes[2]))
+        }
+        XCTAssertTrue(isVideoColor(blue: false), "Initial paused frame must be red")
+        let slider = app.sliders["player.scrubber"]
+        XCTAssertTrue(slider.isHittable)
+        slider.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.15, thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)))
+        // AVPlayer.currentTime can change immediately while its presented layer is still red.
+        // Require the screen pixels to change blue with no second drag and while still paused.
+        var blue = false
+        for _ in 0..<20 {
+            if isVideoColor(blue: true) { blue = true; break }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertTrue(blue, "The same native layer must present the target blue frame after one release")
+        XCTAssertTrue((16...20).contains(playedSeconds))
+        XCTAssertEqual(toggle.label, "播放")
+        attach("稀疏关键帧视频暂停跳转后真实画面")
+        let pausedPosition = playedSeconds
+        toggle.tap()
+        let resumed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.playedSeconds > pausedPosition
+        }, object: nil)
+        wait(for: [resumed], timeout: 5)
+        showVideoControls()
+        if toggle.label != "播放" { toggle.tap() }
+        closePlayer()
+    }
+
     /// The wide player exposes the marker controls without opening a menu, with the same time/clear semantics.
     @MainActor
     func testWideVideoMarkerButtonsUseSeparateTouchTargets() throws {
@@ -3657,6 +3712,53 @@ final class LocalImportTests: XCTestCase {
         unlock.tap()
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["player.playPause"].exists)
+        closePlayer()
+    }
+
+    /// Use the same document-picker import and player as a user. The silent fixture transitions red to blue at
+    /// 12s. Hold over each target so an external simulator capture can inspect the live thumbnail before release.
+    @MainActor
+    func testVideoScrubPreviewKeepsSingleReleaseSeekingInBothOrientations() throws {
+        importFile(source: "LOCAL_VIDEO", file: "fixture_scrub_preview")
+        openFirstChapter(title: "fixture_scrub_preview")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playedSeconds >= 1 }, object: nil)
+        wait(for: [ready], timeout: 25)
+        showVideoControls()
+        let toggle = app.buttons["player.playPause"]
+        if toggle.label != "播放" { toggle.tap() }
+        let slider = app.sliders["player.scrubber"]
+        func heldDrag(from start: CGFloat, to target: CGFloat, landing: ClosedRange<Int>) {
+            XCTAssertTrue(slider.waitForExistence(timeout: 5))
+            slider.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+                .press(forDuration: 0.15, thenDragTo: slider.coordinate(
+                    withNormalizedOffset: CGVector(dx: target, dy: 0.5)),
+                    withVelocity: .fast, thenHoldForDuration: 1.5)
+            let landed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                landing.contains(self.playedSeconds)
+            }, object: nil)
+            wait(for: [landed], timeout: 5)
+            Thread.sleep(forTimeInterval: 0.8)
+            XCTAssertTrue(landing.contains(playedSeconds))
+        }
+        heldDrag(from: 0.1, to: 0.75, landing: 16...20)
+        heldDrag(from: 0.83, to: 0.2, landing: 3...7)
+        app.buttons["player.rotate"].tap()
+        XCTAssertTrue(app.buttons["player.lock.inline"].waitForExistence(timeout: 10))
+        heldDrag(from: 0.2, to: 0.8, landing: 17...21)
+        app.buttons["player.lock.inline"].tap()
+        let unlock = app.buttons["player.unlock"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 5))
+        XCTAssertFalse(slider.exists)
+        let locked = playedSeconds
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.75)).press(forDuration: 1)
+        XCTAssertEqual(playedSeconds, locked)
+        unlock.tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        app.buttons["player.tracks"].tap()
+        let done = app.buttons["完成"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        heldDrag(from: 0.8, to: 0.25, landing: 4...8)
         closePlayer()
     }
 
