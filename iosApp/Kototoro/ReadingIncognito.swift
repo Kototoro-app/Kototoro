@@ -159,36 +159,37 @@ extension AdultContentFilter {
 
 /// The stored switches behind `AdultContentVisibility`.
 struct AdultContentSwitches: DynamicProperty {
-    @AppStorage(AdultContentFilter.showsSourcesKey) var showsSources = false
+    @AppStorage(AdultContentFilter.showsSourcesKey) private var showsSources = false
     @AppStorage(AdultContentFilter.Target.favourites.rawValue) private var favourites = false
     @AppStorage(AdultContentFilter.Target.history.rawValue) private var history = false
     @AppStorage(AdultContentFilter.Target.feed.rawValue) private var feed = false
     @AppStorage(AdultContentFilter.Target.suggestions.rawValue) private var suggestions = false
     @AppStorage(AdultContentFilter.Target.bookmarks.rawValue) private var bookmarks = false
 
-    var visibility: AdultContentVisibility {
-        let hidden: [(AdultContentFilter.Target, Bool)] = [
-            (.favourites, favourites), (.history, history), (.feed, feed), (.suggestions, suggestions),
-            (.bookmarks, bookmarks),
-        ]
-        return .of(showsSources: showsSources, hidden: Set(hidden.filter(\.1).map(\.0)))
+    var state: AdultContentState {
+        get {
+            let targets = AdultContentFilter.Target.allCases
+            return AdultContentState(showsSources: showsSources,
+                                     hidden: Set(targets.filter { isHidden(in: $0).wrappedValue }))
+        }
+        nonmutating set {
+            let former = state
+            if newValue.showsSources != former.showsSources { showsSources = newValue.showsSources }
+            for target in newValue.hidden.symmetricDifference(former.hidden) {
+                isHidden(in: target).wrappedValue = newValue.hidden.contains(target)
+            }
+        }
     }
 
-    func isHidden(in target: AdultContentFilter.Target) -> Binding<Bool> {
+    var binding: Binding<AdultContentState> { Binding(get: { state }, set: { state = $0 }) }
+
+    private func isHidden(in target: AdultContentFilter.Target) -> Binding<Bool> {
         switch target {
         case .favourites: $favourites
         case .history: $history
         case .feed: $feed
         case .suggestions: $suggestions
         case .bookmarks: $bookmarks
-        }
-    }
-
-    func apply(_ visibility: AdultContentVisibility) {
-        guard let switches = visibility.switches else { return }
-        showsSources = switches.showsSources
-        for target in AdultContentFilter.Target.allCases {
-            isHidden(in: target).wrappedValue = switches.hidden.contains(target)
         }
     }
 }
@@ -200,28 +201,44 @@ struct AdultContentFilterLink: View {
     init() {}
 
     var body: some View {
-        NavigationLink { AdultContentFilterView() } label: {
-            LabeledContent("成人内容", value: switches.visibility.title)
+        NavigationLink { AdultContentSettingsPage() } label: {
+            LabeledContent("成人内容", value: switches.state.visibility.title)
         }
     }
 }
 
-/// Settings page for where adult works appear; the places are listed one by one only for a custom choice.
-struct AdultContentFilterView: View {
+/// The settings page: a choice is stored as soon as it is made.
+private struct AdultContentSettingsPage: View {
     private var switches = AdultContentSwitches()
-    /// Keeps the places open while they are being picked, even when they pass through one of the ready answers.
-    @State private var isCustomizing = false
 
     init() {}
 
-    private var visibility: AdultContentVisibility { isCustomizing ? .custom : switches.visibility }
+    var body: some View { AdultContentFilterView(state: switches.binding) }
+}
+
+/// Where adult works appear; the places are listed one by one only for a custom choice.
+/// What holds [state] decides when it is stored: the settings page at once, the suggestion preferences on Save.
+struct AdultContentFilterView: View {
+    @Binding private var state: AdultContentState
+    /// Keeps the places open while they are being picked, even when they pass through one of the ready answers.
+    @State private var isCustomizing = false
+
+    init(state: Binding<AdultContentState>) { _state = state }
+
+    private var visibility: AdultContentVisibility { isCustomizing ? .custom : state.visibility }
+
+    private func isHidden(in target: AdultContentFilter.Target) -> Binding<Bool> {
+        Binding(get: { state.hidden.contains(target) }, set: {
+            if $0 { state.hidden.insert(target) } else { state.hidden.remove(target) }
+        })
+    }
 
     var body: some View {
         Form {
             Section {
                 Picker("成人内容", selection: Binding(get: { visibility }, set: {
                     isCustomizing = $0 == .custom
-                    switches.apply($0)
+                    state.apply($0)
                 })) {
                     ForEach(AdultContentVisibility.allCases) { choice in
                         Text(choice.title).tag(choice).accessibilityIdentifier("adult.choice.\(choice.id)")
@@ -235,13 +252,13 @@ struct AdultContentFilterView: View {
             }
             if visibility == .custom {
                 Section {
-                    Toggle("显示成人来源", isOn: switches.$showsSources)
+                    Toggle("显示成人来源", isOn: $state.showsSources)
                         .accessibilityIdentifier("adult.sources")
                 }
                 Section("在这些地方隐藏成人作品") {
                     // Suggestions come from the sources: nothing to decide while adult sources are hidden.
-                    ForEach(AdultContentFilter.Target.allCases.filter { switches.showsSources || $0 != .suggestions }) {
-                        Toggle($0.title, isOn: switches.isHidden(in: $0))
+                    ForEach(AdultContentFilter.Target.allCases.filter { state.showsSources || $0 != .suggestions }) {
+                        Toggle($0.title, isOn: isHidden(in: $0))
                             .accessibilityIdentifier("adult.\($0)")
                     }
                 }

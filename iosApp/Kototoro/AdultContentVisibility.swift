@@ -71,3 +71,20 @@ enum AdultContentVisibility: String, CaseIterable, Identifiable {
         }
     }
 }
+
+/// The sources switch and the targets together, so a page can edit them as stored or as a draft.
+struct AdultContentState: Equatable {
+    var showsSources = false
+    var hidden: Set<AdultContentFilter.Target> = []
+
+    var visibility: AdultContentVisibility { .of(showsSources: showsSources, hidden: hidden) }
+
+    /// Whether adult works can be suggested: those come from the sources.
+    var suggestsAdult: Bool { showsSources && !hidden.contains(.suggestions) }
+
+    /// A custom answer leaves every switch where it is.
+    mutating func apply(_ visibility: AdultContentVisibility) {
+        guard let switches = visibility.switches else { return }
+        (showsSources, hidden) = switches
+    }
+}

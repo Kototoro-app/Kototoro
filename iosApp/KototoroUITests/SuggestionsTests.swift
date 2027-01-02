@@ -785,6 +785,18 @@ final class SuggestionsTests: XCTestCase {
         app.buttons["suggestions.settings"].tap()
         XCTAssertEqual(app.textFields["suggestions.preferredTags"].value as? String, "奇幻, 冒险")
         attach(app, "推荐偏好")
+        // The adult-content page belongs to the draft too: Cancel drops what was chosen there.
+        let adult = app.buttons["suggestions.adult"]
+        XCTAssertTrue(adult.label.contains("不会推荐"), app.debugDescription)
+        adult.tap()
+        let shown = app.buttons["adult.choice.shown"]
+        XCTAssertTrue(shown.waitForExistence(timeout: 5), app.debugDescription)
+        shown.tap()
+        app.navigationBars.buttons["BackButton"].tap()
+        XCTAssertTrue(adult.waitForExistence(timeout: 5) && !adult.label.contains("不会推荐"), app.debugDescription)
+        app.buttons["取消"].tap()
+        app.buttons["suggestions.settings"].tap()
+        XCTAssertTrue(adult.waitForExistence(timeout: 5) && adult.label.contains("不会推荐"), app.debugDescription)
         app.buttons["取消"].tap()
     }
 

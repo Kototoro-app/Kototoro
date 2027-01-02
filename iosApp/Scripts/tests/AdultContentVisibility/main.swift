@@ -22,4 +22,13 @@ for target in Target.allCases {
     precondition(AdultContentVisibility.of(showsSources: false, hidden: everything.subtracting([target]))
         == (isInert ? .hidden : .custom))
 }
+// A ready answer replaces the switches; choosing custom starts from the ones in place.
+var state = AdultContentState(showsSources: true, hidden: [.feed])
+precondition(state.visibility == .custom && state.suggestsAdult)
+state.apply(.custom)
+precondition(state == AdultContentState(showsSources: true, hidden: [.feed]))
+state.apply(.browseOnly)
+precondition(state.visibility == .browseOnly && !state.suggestsAdult)
+state.apply(.libraryOnly)
+precondition(state == AdultContentState() && !state.suggestsAdult)
 print("Adult content visibility contract passed")
