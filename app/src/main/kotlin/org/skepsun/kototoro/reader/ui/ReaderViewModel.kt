@@ -214,7 +214,8 @@ class ReaderViewModel @Inject constructor(
     private val windowMutex = Mutex()
     private var pageSaveJob: Job? = null
     private var bookmarkJob: Job? = null
-    private var stateChangeJob: Job? = null
+    internal var stateChangeJob: Job? = null
+        private set
     private var readerModeDetectionJob: Job? = null
     @Volatile
     private var readerWindowGeneration = 0L
@@ -1044,8 +1045,11 @@ class ReaderViewModel @Inject constructor(
         stateChangeJob = launchJob(Dispatchers.Default) {
             prevJob?.cancelAndJoin()
             val continuousWebtoon = readerMode.value?.isContinuous == true && !isWebtoonPullGestureEnabled.value
-            if (!continuousWebtoon) {
-                if (pages !== content.value.pages) {
+            // Details may have removed the selected chapter while the viewport callback was waiting.
+            // Commit selection and promotion together, without joining any network job under this lock.
+            windowMutex.withLock {
+                ensureActive()
+                if (!continuousWebtoon && pages !== content.value.pages) {
                     Log.d(
                         READER_WINDOW_LOG_TAG,
                         "drop stale paged callback captured=${pages.windowSummary()} " +
@@ -1053,93 +1057,91 @@ class ReaderViewModel @Inject constructor(
                     )
                     return@launchJob
                 }
-                // Visible-page state must not wait for an adjacent chapter's network load. The pager can
-                // continue settling while that request is in flight, especially when short chapters put
-                // every page inside the preload boundary. Waiting here freezes the page label and progress
-                // even though the reader has already moved to another page.
-                ensureActive()
-            }
-            val selectedPos = if (selectedPageKey != null) {
-                resolveWebtoonVisiblePageSelection(
-                    pages = pages,
-                    lowerPos = lowerPos,
-                    upperPos = upperPos,
-                    currentChapterId = readingState.value?.chapterId,
-                    activePageKey = selectedPageKey,
-                    boundsPageOffset = BOUNDS_PAGE_OFFSET,
-                )
-            } else {
-                resolveVisiblePageSelection(
-                    pages = pages,
-                    lowerPos = lowerPos,
-                    upperPos = upperPos,
-                    currentChapterId = readingState.value?.chapterId,
-                    boundsPageOffset = BOUNDS_PAGE_OFFSET,
-                )
-            }
-            val selectedPage = pages.getOrNull(selectedPos)?.takeUnless { it.isChapterBreak }
-            if (selectedPageKey == null) {
-                Log.d(
-                    LOG_TAG,
-                    "onCurrentPageChanged: lower=$lowerPos, upper=$upperPos, selected=$selectedPos, " +
-                        "selectedPage=${selectedPage?.chapterId}:${selectedPage?.index}, " +
-                        "currentState=${readingState.value}, pages=${pages.size}, " +
-                        "skipBoundary=${skipBoundaryLoadOnce.get()}, anchorState=$transientRestoreAnchorState, " +
-                        "suppressTransientCrossChapter=${suppressTransientCrossChapterUpdates.get()}",
-                )
-            }
-            val currentState = readingState.value
-            val anchorState = transientRestoreAnchorState ?: currentState
-            if (
-                suppressTransientCrossChapterUpdates.get() &&
-                anchorState != null &&
-                selectedPage != null &&
-                pages.any { it.chapterId == anchorState.chapterId && it.index == anchorState.page } &&
-                (
-                    selectedPage.chapterId != anchorState.chapterId ||
-                        kotlin.math.abs(selectedPage.index - anchorState.page) > 1
+                val selectedPos = if (selectedPageKey != null) {
+                    resolveWebtoonVisiblePageSelection(
+                        pages = pages,
+                        lowerPos = lowerPos,
+                        upperPos = upperPos,
+                        currentChapterId = readingState.value?.chapterId,
+                        activePageKey = selectedPageKey,
+                        boundsPageOffset = BOUNDS_PAGE_OFFSET,
                     )
-            ) {
-                Log.d(
-                    LOG_TAG,
-                    "onCurrentPageChanged: ignore transient restore update " +
-                        "selected=${selectedPage.chapterId}:${selectedPage.index}, " +
-                        "anchor=${anchorState.chapterId}:${anchorState.page}",
-                )
-                return@launchJob
-            }
-            val promotedChapter = selectedPage?.chapterId?.takeIf { activeChapterId ->
-                currentState != null &&
-                    activeChapterId != currentState.chapterId &&
-                    (continuousWebtoon || readerMode.value?.isPaged == true)
-            }
-            selectedPage?.let { page ->
-                readingState.update { cs ->
-                    cs?.copy(chapterId = page.chapterId, page = page.index)
+                } else {
+                    resolveVisiblePageSelection(
+                        pages = pages,
+                        lowerPos = lowerPos,
+                        upperPos = upperPos,
+                        currentChapterId = readingState.value?.chapterId,
+                        boundsPageOffset = BOUNDS_PAGE_OFFSET,
+                    )
                 }
-                updateTranslationStateForCurrentPage()
+                val selectedPage = pages.getOrNull(selectedPos)?.takeUnless { it.isChapterBreak }
+                if (pages !== content.value.pages && content.value.pages.indexOfSamePage(selectedPage) < 0) {
+                    return@launchJob
+                }
+                if (selectedPageKey == null) {
+                    Log.d(
+                        LOG_TAG,
+                        "onCurrentPageChanged: lower=$lowerPos, upper=$upperPos, selected=$selectedPos, " +
+                            "selectedPage=${selectedPage?.chapterId}:${selectedPage?.index}, " +
+                            "currentState=${readingState.value}, pages=${pages.size}, " +
+                            "skipBoundary=${skipBoundaryLoadOnce.get()}, anchorState=$transientRestoreAnchorState, " +
+                            "suppressTransientCrossChapter=${suppressTransientCrossChapterUpdates.get()}",
+                    )
+                }
+                val currentState = readingState.value
+                val anchorState = transientRestoreAnchorState ?: currentState
                 if (
                     suppressTransientCrossChapterUpdates.get() &&
                     anchorState != null &&
-                    page.chapterId == anchorState.chapterId &&
-                    kotlin.math.abs(page.index - anchorState.page) <= 1
+                    selectedPage != null &&
+                    pages.any { it.chapterId == anchorState.chapterId && it.index == anchorState.page } &&
+                    (
+                        selectedPage.chapterId != anchorState.chapterId ||
+                            kotlin.math.abs(selectedPage.index - anchorState.page) > 1
+                        )
                 ) {
-                    clearTransientCrossChapterSuppression()
+                    Log.d(
+                        LOG_TAG,
+                        "onCurrentPageChanged: ignore transient restore update " +
+                            "selected=${selectedPage.chapterId}:${selectedPage.index}, " +
+                            "anchor=${anchorState.chapterId}:${anchorState.page}",
+                    )
+                    return@launchJob
                 }
-            }
-            notifyStateChanged()
-            if (promotedChapter != null) {
-                readerWindowGeneration++
-                val promotedPages = getSplitPagesSnapshot()
-                content.value = ReaderContent(promotedPages, null)
-                val promotedForward = pages.indexOfFirst { it.chapterId == promotedChapter } >
-                    pages.indexOfFirst { it.chapterId == currentState?.chapterId }
-                Log.d(
-                    READER_WINDOW_LOG_TAG,
-                    "promote chapter=$promotedChapter forward=$promotedForward generation=$readerWindowGeneration " +
-                        "window=${promotedPages.windowSummary()}",
-                )
-                return@launchJob
+                val promotedChapter = selectedPage?.chapterId?.takeIf { activeChapterId ->
+                    currentState != null &&
+                        activeChapterId != currentState.chapterId &&
+                        (continuousWebtoon || readerMode.value?.isPaged == true)
+                }
+                selectedPage?.let { page ->
+                    readingState.update { cs ->
+                        cs?.copy(chapterId = page.chapterId, page = page.index)
+                    }
+                    updateTranslationStateForCurrentPage()
+                    if (
+                        suppressTransientCrossChapterUpdates.get() &&
+                        anchorState != null &&
+                        page.chapterId == anchorState.chapterId &&
+                        kotlin.math.abs(page.index - anchorState.page) <= 1
+                    ) {
+                        clearTransientCrossChapterSuppression()
+                    }
+                }
+                notifyStateChanged()
+                if (promotedChapter != null) {
+                    readerWindowGeneration++
+                    val promotedPages = getSplitPagesSnapshot()
+                    content.value = ReaderContent(promotedPages, null)
+                    val promotedForward = pages.indexOfFirst { it.chapterId == promotedChapter } >
+                        pages.indexOfFirst { it.chapterId == currentState?.chapterId }
+                    Log.d(
+                        READER_WINDOW_LOG_TAG,
+                        "promote chapter=$promotedChapter forward=$promotedForward " +
+                            "generation=$readerWindowGeneration window=${promotedPages.windowSummary()}",
+                    )
+                    return@launchJob
+                }
             }
             val isAwaitingDetails = openingJob?.isActive == true
             if (isAwaitingDetails && pages.isNotEmpty()) {
@@ -1576,7 +1578,13 @@ class ReaderViewModel @Inject constructor(
                 )
                 return@launchLoadingJob
             }
-            if (windowMutex.withLock { publishWindow() }) {
+            val published = windowMutex.withLock {
+                if (generation != readerWindowGeneration || readingState.value?.chapterId != currentId) {
+                    return@launchLoadingJob
+                }
+                publishWindow()
+            }
+            if (published) {
                 Log.d(
                     READER_WINDOW_LOG_TAG,
                     "publish adjacent chapter=$currentId next=$isNext loaded=$loaded generation=$generation " +

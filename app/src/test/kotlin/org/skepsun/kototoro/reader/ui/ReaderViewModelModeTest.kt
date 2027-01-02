@@ -1,5 +1,8 @@
 package org.skepsun.kototoro.reader.ui
 
+import android.net.Uri
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -31,6 +34,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import org.skepsun.kototoro.core.nav.ReaderIntent
+import org.skepsun.kototoro.core.parser.ContentDataRepository
+import org.skepsun.kototoro.reader.domain.LocalChapterPages
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.model.ContentHistory
@@ -107,6 +112,8 @@ class ReaderViewModelModeTest {
         detailsWithoutDownloads: Flow<ContentDetails> = emptyFlow(),
         historyUpdateUseCase: HistoryUpdateUseCase? = null,
         historyRepository: HistoryRepository = mockk(relaxed = true),
+        loader: ChaptersLoader = chaptersLoader,
+        data: ContentDataRepository = mockk(relaxed = true),
     ): ReaderViewModel {
         val settings = mockk<AppSettings>(relaxed = true) {
             every { observeChanges() } returns emptyFlow()
@@ -118,13 +125,13 @@ class ReaderViewModelModeTest {
             savedStateHandle = SavedStateHandle(
                 mapOf(ReaderIntent.EXTRA_INCOGNITO to (historyUpdateUseCase == null), ReaderIntent.EXTRA_STATE to state),
             ),
-            dataRepository = mockk(relaxed = true),
+            dataRepository = data,
             historyRepository = historyRepository,
             bookmarksRepository = mockk(relaxed = true),
             settings = settings,
             pageLoader = mockk(relaxed = true),
             enhancementController = mockk(relaxed = true),
-            chaptersLoader = chaptersLoader,
+            chaptersLoader = loader,
             appShortcutManager = mockk(relaxed = true),
             detailsLoadUseCase = mockk {
                 every { this@mockk.invoke(any(), any(), preferDownloads = true, request = any()) } returns details
@@ -317,6 +324,89 @@ class ReaderViewModelModeTest {
             } finally {
                 opened.viewModelScope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun `details dropping a download invalidate an already captured viewport`() = checkWindowRace(false)
+
+    @Test
+    fun `promotion before a details refresh keeps the download being read`() = checkWindowRace(true)
+
+    private fun checkWindowRace(promoteFirst: Boolean) = runBlocking {
+        val downloads = listOf(5L, 6L).map {
+            ContentChapter(it, null, it.toFloat(), 0, "file:///work/$it", null, 0L, null, source)
+        }
+        val inserted = downloads.first().copy(id = 55L, number = 5.5f, url = "https://example.org/55")
+        val refresh = CompletableDeferred<Unit>()
+        val updating = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val published = CompletableDeferred<Unit>()
+        val details = flow {
+            emit(ContentDetails(manga.copy(chapters = downloads)))
+            refresh.await()
+            val complete = manga.copy(chapters = listOf(downloads.first(), inserted, downloads.last()))
+            emit(ContentDetails(complete).copy(isLoaded = true))
+            published.complete(Unit)
+        }
+        val data = mockk<ContentDataRepository>(relaxed = true) {
+            coEvery { isChaptersReversed(7L) } returns false coAndThen {
+                updating.complete(Unit)
+                resume.await()
+                false
+            }
+        }
+        val loader = ChaptersLoader(
+            mangaRepositoryFactory = mockk(),
+            settings = mockk(relaxed = true),
+            epubStorageManager = mockk(relaxed = true),
+            networkState = mockk { every { isOfflineOrRestricted() } returns true },
+            pageTextHistory = mockk(relaxed = true),
+            localPages = mockk<LocalChapterPages> {
+                coEvery { load(any()) } answers {
+                    val chapter = firstArg<ContentChapter>()
+                    List(4) { ContentPage(chapter.id * 10 + it, "${chapter.url}/$it", null, source) }
+                }
+            },
+        )
+        shownMode.value = ReaderMode.WEBTOON
+        coEvery { session.open(any(), any()) } returns Unit
+        mockkStatic(Uri::class)
+        try {
+            every { Uri.parse(any()) } answers {
+                val url = firstArg<String>()
+                mockk(relaxed = true) { every { scheme } returns url.substringBefore(':') }
+            }
+            val opened = createViewModel(details, ReaderState(5L, 0, 0), loader = loader, data = data)
+            try {
+                withTimeout(30.seconds) {
+                    opened.content.first { it.pages.size == 4 }
+                    opened.onCurrentPageChanged(2, 3)
+                    val next = opened.content.first { it.pages.size == 8 }.pages[4].readerKey
+                    if (!promoteFirst) {
+                        refresh.complete(Unit)
+                        updating.await() // Refresh holds the window lock and still shows both downloads.
+                    }
+                    opened.onWebtoonPageChanged(next, next, next)
+                    if (promoteFirst) {
+                        opened.stateChangeJob!!.join()
+                        assertEquals(6L, opened.getCurrentState()?.chapterId)
+                        refresh.complete(Unit)
+                        updating.await()
+                    }
+                    resume.complete(Unit)
+                    published.await()
+                    opened.stateChangeJob!!.join()
+                    val expected = if (promoteFirst) 6L else 5L
+                    assertEquals(expected, opened.getCurrentState()?.chapterId)
+                    assertEquals(listOf(expected), loader.snapshot().map { it.chapterId }.distinct())
+                    assertEquals(loader.snapshot(), opened.content.value.pages)
+                }
+            } finally {
+                opened.viewModelScope.cancel()
+            }
+        } finally {
+            unmockkStatic(Uri::class)
         }
     }
 
