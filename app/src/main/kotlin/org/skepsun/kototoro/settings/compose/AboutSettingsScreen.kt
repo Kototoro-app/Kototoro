@@ -47,6 +47,7 @@ fun AboutSettingsScreen(
     onChangelogClick: () -> Unit,
     onLinkClick: (key: String) -> Unit,
     onCrashLogsClick: () -> Unit,
+    onDiagnosticsClick: () -> Unit,
 ) {
     val isStableVersion = VersionId(BuildConfig.VERSION_NAME).isStable
 
@@ -114,6 +115,14 @@ fun AboutSettingsScreen(
                             iconRes = R.drawable.ic_error_small,
                             summary = stringResource(R.string.crash_logs_summary),
                             onClick = onCrashLogsClick,
+                        )
+                    }
+                    item {
+                        SettingsActionPreference(
+                            title = stringResource(R.string.diag_title),
+                            iconRes = R.drawable.ic_error_small,
+                            summary = stringResource(R.string.diag_short),
+                            onClick = onDiagnosticsClick,
                         )
                     }
                 }

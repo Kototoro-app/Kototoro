@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.reader.ui
 
+import org.skepsun.kototoro.core.logs.DiagnosticEvent
+import org.skepsun.kototoro.core.logs.appDiagnostics
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.local.data.LocalPdfPages
 import org.skepsun.kototoro.core.prefs.isLight
@@ -315,6 +317,7 @@ class ReaderActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appDiagnostics.record(DiagnosticEvent.COMIC_READER_OPEN)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
         remindToTakeReadingBreaks(settings)
         if (checkAndRedirectMedia(intent)) {
@@ -1920,6 +1923,7 @@ class ReaderActivity :
     }
 
     override fun onDestroy() {
+        appDiagnostics.record(DiagnosticEvent.COMIC_READER_CLOSE)
         if (isFinishing && !isChangingConfigurations) {
             resetTranslationSession()
             LocalPdfPages.clearPdfRenderers()

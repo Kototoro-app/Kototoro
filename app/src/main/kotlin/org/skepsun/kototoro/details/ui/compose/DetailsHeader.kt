@@ -265,14 +265,18 @@ internal fun DetailsHeader(
     }
     val isFavourite = favouriteCategories.isNotEmpty()
     val contentRating = content?.contentRating
-    val alternateTitlesText = remember(isShowingTranslation, originalTitle, displayTitle, content?.altTitles) {
-        buildList {
-            if (isShowingTranslation && originalTitle.isNotBlank() && originalTitle != displayTitle) {
-                add(originalTitle)
-            }
-            addAll(content?.altTitles.orEmpty().filter { it.isNotBlank() && it != displayTitle })
-        }.distinct().joinToString(" / ")
+    val alternateTitles = remember(isShowingTranslation, originalTitle, displayTitle, content?.altTitles) {
+        detailsAlternateTitles(displayTitle, originalTitle.takeIf { isShowingTranslation }, content?.altTitles.orEmpty())
     }
+    var showAlternateTitles by rememberSaveable(content?.id) { mutableStateOf(false) }
+    if (showAlternateTitles && alternateTitles.isNotEmpty()) {
+        DetailsAlternateTitlesSheet(
+            titles = alternateTitles,
+            onCopy = { context.copyToClipboard(it, it) },
+            onDismissRequest = { showAlternateTitles = false },
+        )
+    }
+    val alternateTitlesText = remember(alternateTitles) { alternateTitles.joinToString(" / ") }
     val ratingLabel = remember(content?.hasRating, content?.rating, defaultLocale) {
         content
             ?.takeIf { it.hasRating }
@@ -457,6 +461,9 @@ internal fun DetailsHeader(
                 actionsModifier = { Modifier.detailsReveal(RevealGroup.Metadata) },
                 title = titleForDisplay,
                 alternateTitlesText = alternateTitlesText,
+                alternateTitlesSlot = { color ->
+                    DetailsAlternateTitlesRow(alternateTitlesText, color) { showAlternateTitles = true }
+                },
                 metadataSummary = videoMetadataSummary,
                 heroClearanceHeight = when {
                     coverModel == null && sharedElementKey == null -> 0.dp
@@ -598,6 +605,9 @@ internal fun DetailsHeader(
                 title = titleForDisplay,
                 authorText = novelAuthorsText,
                 alternateTitlesText = alternateTitlesText,
+                alternateTitlesSlot = { color ->
+                    DetailsAlternateTitlesRow(alternateTitlesText, color) { showAlternateTitles = true }
+                },
                 bookMetadataLine = novelMetadataLine,
                 titleColor = if (panoramaEnabled) immersiveTitleColor else MaterialTheme.colorScheme.onSurface,
                 secondaryTextColor = if (panoramaEnabled) {
@@ -845,16 +855,11 @@ internal fun DetailsHeader(
                     )
                 }
                 if (alternateTitlesText.isNotEmpty()) {
-                    Text(
+                    DetailsAlternateTitlesRow(
                         text = alternateTitlesText,
-                        style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
-                        color = if (panoramaEnabled) {
-                            immersiveTitleColor.copy(alpha = 0.82f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        color = if (panoramaEnabled) immersiveTitleColor.copy(alpha = 0.82f)
+                            else MaterialTheme.colorScheme.onSurface,
+                        onClick = { showAlternateTitles = true },
                     )
                 }
                 DetailsPartHost(DetailsPart.Facts) {
