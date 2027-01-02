@@ -81,6 +81,14 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Test paused video seek settlement gate
+        run: |
+          set -euo pipefail
+          xcrun swiftc iosApp/Kototoro/VideoPausedSeekOutcome.swift \
+            iosApp/Scripts/tests/VideoPausedSeekOutcome/main.swift \
+            -o "$RUNNER_TEMP/kototoro-paused-seek-test"
+          "$RUNNER_TEMP/kototoro-paused-seek-test"
+
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.
       - name: Set up JDK 24

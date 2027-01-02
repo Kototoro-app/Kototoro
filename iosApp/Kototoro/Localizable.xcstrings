@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "暂停时未能完成跳转，请重试或继续播放": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t finish seeking while paused. Try again or resume playback."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "暫停時未能完成跳轉，請重試或繼續播放"}}}},
     "稳定": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stable"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "穩定"}}}},
     "社区热度": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Community popularity"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "社群熱度"}}}},
     "稳定性": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stability"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "穩定性"}}}},
