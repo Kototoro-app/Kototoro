@@ -70,7 +70,20 @@ class VideoCompanionSecondaryDisplayTest {
     lateinit var contentClient: OkHttpClient
 
     @Test
-    fun actualSecondaryDisplayControlsRealOwnerAndBackAndRemovalRevokeCapability() {
+    fun actualSecondaryDisplayControlsRealOwnerAndBackAndRemovalRevokeCapability() =
+        runSecondaryDisplayFixture(verifyInput = true)
+
+    /**
+     * Separate opt-in scope for a real logical display whose secure input route cannot be
+     * exercised by the emulator's overlay. Proves the windows, existing player, and removal
+     * lifecycle only. The full test above still requires genuine secondary input.
+     * Run the two methods in separate instrumentation processes (Hilt cache isolation).
+     */
+    @Test
+    fun actualSecondaryDisplayLifecycleAndRemovalPreserveOwner() =
+        runSecondaryDisplayFixture(verifyInput = false)
+
+    private fun runSecondaryDisplayFixture(verifyInput: Boolean) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val suppliedDisplay = InstrumentationRegistry.getArguments().getString("duoSecondaryDisplayId")?.toIntOrNull()
         assumeTrue("Requires an externally created test display and duoSecondaryDisplayId", suppliedDisplay != null)
@@ -393,77 +406,110 @@ class VideoCompanionSecondaryDisplayTest {
                 }
                 recordUiState("opened actual secondary", first)
 
-                // Touch play on the secondary display. The real owner, not a fake command sink,
-                // must resume its existing Media3 engine and publish the new playing state.
-                val playBounds = control(R.string.video_play, first).bounds
-                val touchStart = secondaryInput.touches.size
-                val ownerTouchStart = ownerInput.touches.size
-                val commandStart = receivedCommands.size
-                input("tap ${playBounds.centerX()} ${playBounds.centerY()}")
-                try {
-                    await("actual Android touch DOWN and UP delivered to secondary window") {
-                        val delivered = secondaryInput.touches.drop(touchStart)
-                        delivered.any { it.action == MotionEvent.ACTION_DOWN } &&
-                            delivered.any { it.action == MotionEvent.ACTION_UP }
+                val second = if (verifyInput) {
+                    // Touch play on the secondary display. The real owner, not a fake command sink,
+                    // must resume its existing Media3 engine and publish the new playing state.
+                    val playBounds = control(R.string.video_play, first).bounds
+                    val touchStart = secondaryInput.touches.size
+                    val ownerTouchStart = ownerInput.touches.size
+                    val commandStart = receivedCommands.size
+                    input("tap ${playBounds.centerX()} ${playBounds.centerY()}")
+                    try {
+                        await("actual Android touch DOWN and UP delivered to secondary window") {
+                            val delivered = secondaryInput.touches.drop(touchStart)
+                            delivered.any { it.action == MotionEvent.ACTION_DOWN } &&
+                                delivered.any { it.action == MotionEvent.ACTION_UP }
+                        }
+                    } catch (failure: IllegalStateException) {
+                        Log.e(TAG, "TOUCH_DELIVERY_FAILURE target=$playBounds secondaryNew=${secondaryInput.touches.drop(touchStart)}" +
+                            " ownerNew=${ownerInput.touches.drop(ownerTouchStart)} commandsNew=${receivedCommands.size - commandStart}")
+                        recordUiState("no actual secondary touch delivery", first)
+                        throw failure
                     }
-                } catch (failure: IllegalStateException) {
-                    Log.e(TAG, "TOUCH_DELIVERY_FAILURE target=$playBounds secondaryNew=${secondaryInput.touches.drop(touchStart)}" +
-                        " ownerNew=${ownerInput.touches.drop(ownerTouchStart)} commandsNew=${receivedCommands.size - commandStart}")
-                    recordUiState("no actual secondary touch delivery", first)
-                    throw failure
-                }
-                assertTrue("Actual secondary touch must land in the placed Play control",
-                    secondaryInput.touches.drop(touchStart).any { it.action == MotionEvent.ACTION_UP &&
-                        playBounds.contains(it.rawX.roundToInt(), it.rawY.roundToInt()) })
-                await("actual secondary touch reached the real session command sink") {
-                    receivedCommands.drop(commandStart).any { it is VideoCompanionCommand.TogglePlayback }
-                }
-                await("real owner playing after secondary touch") {
-                    onMain {
-                        // The fixture did not install the production topology subscription;
-                        // sample through the real owner publication method rather than fabricating state.
-                        publish.invoke(actualOwner)
-                        originalPlayer.isPlaying && first.state.value?.playing == true && originalPlayer.positionMs > 1_250L
+                    assertTrue("Actual secondary touch must land in the placed Play control",
+                        secondaryInput.touches.drop(touchStart).any { it.action == MotionEvent.ACTION_UP &&
+                            playBounds.contains(it.rawX.roundToInt(), it.rawY.roundToInt()) })
+                    await("actual secondary touch reached the real session command sink") {
+                        receivedCommands.drop(commandStart).any { it is VideoCompanionCommand.TogglePlayback }
                     }
-                }
-
-                control(R.string.video_pause, first)
-                focusUsingDpad(R.string.video_pause, first)
-                val keyStart = secondaryInput.keys.size
-                val pauseCommandStart = receivedCommands.size
-                input("keyevent KEYCODE_DPAD_CENTER")
-                await("actual DPAD CENTER DOWN and UP delivered to secondary window") {
-                    val delivered = secondaryInput.keys.drop(keyStart).filter { it.keyCode == KeyEvent.KEYCODE_DPAD_CENTER }
-                    delivered.any { it.action == KeyEvent.ACTION_DOWN } && delivered.any { it.action == KeyEvent.ACTION_UP }
-                }
-                await("actual DPAD center reached the real session command sink") {
-                    receivedCommands.drop(pauseCommandStart).any { it is VideoCompanionCommand.TogglePlayback }
-                }
-                await("real owner paused after secondary DPAD center") {
-                    onMain {
-                        publish.invoke(actualOwner)
-                        !originalPlayer.isPlaying && first.state.value?.playing == false
+                    await("real owner playing after secondary touch") {
+                        onMain {
+                            // The fixture did not install the production topology subscription;
+                            // sample through the real owner publication method rather than fabricating state.
+                            publish.invoke(actualOwner)
+                            originalPlayer.isPlaying && first.state.value?.playing == true && originalPlayer.positionMs > 1_250L
+                        }
                     }
-                }
 
-                input("keyevent KEYCODE_BACK")
-                await("secondary Back revokes the capability") { onMain { first.isClosed } }
-                await("secondary Activity removed after Back") { !activeCompanionOnSecondary() }
-                ownerScenario.onActivity { owner ->
-                    assertTrue("Secondary Back must not dismiss the owner", owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-                    assertSame(originalPlayer, engineField.get(owner))
-                }
+                    control(R.string.video_pause, first)
+                    focusUsingDpad(R.string.video_pause, first)
+                    val keyStart = secondaryInput.keys.size
+                    val pauseCommandStart = receivedCommands.size
+                    input("keyevent KEYCODE_DPAD_CENTER")
+                    await("actual DPAD CENTER DOWN and UP delivered to secondary window") {
+                        val delivered = secondaryInput.keys.drop(keyStart).filter { it.keyCode == KeyEvent.KEYCODE_DPAD_CENTER }
+                        delivered.any { it.action == KeyEvent.ACTION_DOWN } && delivered.any { it.action == KeyEvent.ACTION_UP }
+                    }
+                    await("actual DPAD center reached the real session command sink") {
+                        receivedCommands.drop(pauseCommandStart).any { it is VideoCompanionCommand.TogglePlayback }
+                    }
+                    await("real owner paused after secondary DPAD center") {
+                        onMain {
+                            publish.invoke(actualOwner)
+                            !originalPlayer.isPlaying && first.state.value?.playing == false
+                        }
+                    }
 
-                val second = openTestCompanion()
+                    input("keyevent KEYCODE_BACK")
+                    await("secondary Back revokes the capability") { onMain { first.isClosed } }
+                    await("secondary Activity removed after Back") { !activeCompanionOnSecondary() }
+                    ownerScenario.onActivity { owner ->
+                        assertTrue("Secondary Back must not dismiss the owner", owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+                        assertSame(originalPlayer, engineField.get(owner))
+                    }
+                    openTestCompanion()
+                } else {
+                    // Lifecycle-only scope: prepare/play the existing owner directly as a test
+                    // fixture, NOT a simulated secondary click or evidence of controller input.
+                    // Verify that real playback continues while both Activity windows are alive.
+                    ownerScenario.onActivity { owner ->
+                        assertTrue(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+                        assertSame(originalPlayer, engineField.get(owner))
+                        originalPlayer.play()
+                    }
+                    await("existing owner playing with actual secondary window", timeoutMs = 35_000L) {
+                        onMain {
+                            publish.invoke(actualOwner)
+                            originalPlayer.isPlaying && originalPlayer.positionMs > 1_250L &&
+                                first.state.value?.playing == true
+                        } && activeCompanionOnSecondary()
+                    }
+                    await("actual secondary Activity is resumed alongside the playing owner") {
+                        onMain { actualCompanion()?.lifecycle?.currentState == Lifecycle.State.RESUMED }
+                    }
+                    assertTrue("Lifecycle-only fixture must not manufacture companion commands", receivedCommands.isEmpty())
+                    Log.i(TAG, "SECONDARY_LIFECYCLE_ONLY_OWNER_PLAYING display=$displayId")
+                    first
+                }
                 Log.i(TAG, "READY_TO_REMOVE_DISPLAY:$displayId")
                 // External, lock-owning test runner removes the test display now. Android may destroy
                 // or relocate the window; the real companion lifecycle must revoke either way.
                 await("external runner removed the test display", 45_000L) { displayManager.getDisplay(displayId) == null }
                 await("display removal invalidated real companion capability") { onMain { second.isClosed } }
+                if (!verifyInput) {
+                    var initialPosition = 0L
+                    instrumentation.runOnMainSync { initialPosition = originalPlayer.positionMs }
+                    await("existing Media3 owner advances after secondary display removal", timeoutMs = 35_000L) {
+                        onMain { originalPlayer.isPlaying && originalPlayer.positionMs > initialPosition + 250L }
+                    }
+                }
                 ownerScenario.onActivity { owner ->
                     assertTrue(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
                     assertSame(originalPlayer, engineField.get(owner))
                     assertNull(VideoCompanionSessions.find(second.token, displayId))
+                    if (!verifyInput) {
+                        assertTrue("Lifecycle-only fixture must never manufacture secondary commands", receivedCommands.isEmpty())
+                    }
                 }
             }
         } finally {
