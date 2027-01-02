@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "全部显示": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Show everywhere"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "全部顯示"}}}},
+    "只在浏览里显示": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only while browsing"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "只在瀏覽裡顯示"}}}},
+    "只在作品库和记录里显示": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Only in library and history"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "只在作品庫和記錄裡顯示"}}}},
+    "全部隐藏": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Hide everywhere"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "全部隱藏"}}}},
+    "成人来源和作品在各处都正常显示。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Adult sources and works appear everywhere."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "成人來源和作品在各處都正常顯示。"}}}},
+    "来源和搜索里能看到；作品库、记录、推荐、笔记与书签里不出现。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Visible in sources and search. Library, history, updates, suggestions, notes and bookmarks leave them out."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "來源和搜尋裡能看到；作品庫、記錄、推薦、筆記與書籤裡不出現。"}}}},
+    "来源、搜索和推荐里不出现；已收藏或读过的作品照常显示。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not in sources, search or suggestions. Works you saved or read still appear."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "來源、搜尋和推薦裡不出現；已收藏或讀過的作品照常顯示。"}}}},
+    "来源、搜索和所有列表里都不出现。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not in sources, search or any list."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "來源、搜尋和所有列表裡都不出現。"}}}},
+    "每个位置分别决定。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "You decide for every place."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "每個位置分別決定。"}}}},
+    "显示成人来源": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Show adult sources"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "顯示成人來源"}}}},
+    "会推荐": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Suggested"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "會推薦"}}}},
+    "不会推荐": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Not suggested"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "不會推薦"}}}},
     "暂停时未能完成跳转，请重试或继续播放": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t finish seeking while paused. Try again or resume playback."}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "暫停時未能完成跳轉，請重試或繼續播放"}}}},
     "稳定": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Stable"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "穩定"}}}},
     "社区热度": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Community popularity"}}, "zh-Hant": {"stringUnit": {"state": "translated", "value": "社群熱度"}}}},
@@ -11712,22 +11724,6 @@
         }
       }
     },
-    "包含成人内容源": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Include adult sources"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "包含成人內容源"
-          }
-        }
-      }
-    },
     "包含收藏分类、收藏、历史与阅读进度、书签、阅读统计和来源排序，与 Android 版的备份文件互通。": {
       "localizations": {
         "en": {
@@ -18151,22 +18147,6 @@
         }
       }
     },
-    "成人内容过滤": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adult content filter"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "成人內容過濾"
-          }
-        }
-      }
-    },
     "我的 %@ 列表": {
       "localizations": {
         "en": {
@@ -19224,22 +19204,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "排除"
-          }
-        }
-      }
-    },
-    "排除成人内容": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exclude adult content"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "排除成人內容"
           }
         }
       }
@@ -21509,22 +21473,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示原文"
-          }
-        }
-      }
-    },
-    "显示成人内容": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show adult content"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示成人內容"
           }
         }
       }
@@ -33457,22 +33405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "隱藏當前章之前的章節"
-          }
-        }
-      }
-    },
-    "隐藏成人来源（浏览与搜索）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide adult sources (browse and search)"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隱藏成人來源（瀏覽與搜尋）"
           }
         }
       }

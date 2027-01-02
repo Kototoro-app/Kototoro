@@ -533,7 +533,7 @@ struct RepositoriesView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("extension.sourceSort")
-            Toggle("显示成人内容", isOn: $showAdult)
+            Toggle("显示成人来源", isOn: $showAdult)
                 .menuActionDismissBehavior(.disabled)
             Section("类型（可多选）") {
                 ForEach(ExtensionEcosystem.allCases) { item in

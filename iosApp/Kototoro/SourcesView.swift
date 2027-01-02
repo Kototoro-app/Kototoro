@@ -1126,7 +1126,7 @@ struct SourceCatalogContent: View {
                     }
                     .menuActionDismissBehavior(.disabled)
                 }
-                Toggle("成人内容", isOn: $showAdult)
+                Toggle("显示成人来源", isOn: $showAdult)
                     .menuActionDismissBehavior(.disabled)
                 Toggle("仅本版本新增", isOn: $newOnly).accessibilityIdentifier("sources.newOnly")
                     .menuActionDismissBehavior(.disabled)

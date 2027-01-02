@@ -704,7 +704,7 @@ struct GlobalSearchView: View {
         }
         Toggle("仅搜索置顶来源", systemImage: "pin", isOn: $pinnedOnly)
             .menuActionDismissBehavior(.disabled)
-        Toggle("包含成人内容源", isOn: $showAdult)
+        Toggle("显示成人来源", isOn: $showAdult)
             .menuActionDismissBehavior(.disabled)
     }
 

@@ -101,7 +101,7 @@ You can customize recommendations in **Settings → Services → Recommendations
 - **Filter by Language**: Restrict recommendations to sources matching your system language or preferred reading languages.
 
 ### 4. Content Rating & Adult Works
-- **Exclude Adult / NSFW**: When enabled, adult works and Hentai/18+ sources are excluded from all recommendation directions.
+- **Adult content**: One choice in the source preferences (Android) or under Privacy and security (iOS). With "Hide everywhere", "Only while browsing", or suggestions hidden under "Custom", adult works and Hentai/18+ sources are excluded from all recommendation directions.
 - Also respects the global `Rate adult works` community toggle.
 
 ### 5. Refreshing & Shuffling

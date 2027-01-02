@@ -293,7 +293,7 @@ final class SuggestionsTests: XCTestCase {
         let pinned = toggle("仅搜索置顶来源")
         XCTAssertTrue(pinned.waitForExistence(timeout: 5), app.debugDescription)
         pinned.tap()
-        let adult = toggle("包含成人内容源")
+        let adult = toggle("显示成人来源")
         XCTAssertTrue(adult.waitForExistence(timeout: 2) && adult.isHittable,
                       "A filter toggle should keep the menu open: \(app.debugDescription)")
         adult.tap()
@@ -307,7 +307,7 @@ final class SuggestionsTests: XCTestCase {
         filter.tap()
         XCTAssertTrue(toggle("仅搜索置顶来源").waitForExistence(timeout: 5), app.debugDescription)
         toggle("仅搜索置顶来源").tap()
-        XCTAssertTrue(toggle("包含成人内容源").isHittable, "The menu should stay open across toggles")
+        XCTAssertTrue(toggle("显示成人来源").isHittable, "The menu should stay open across toggles")
     }
 
     @MainActor
