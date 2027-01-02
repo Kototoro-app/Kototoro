@@ -497,7 +497,7 @@ class LocalContentParser {
         val local = uniFile?.let { file ->
             getUniFileContent(file, withDetails = true, forceRefresh = false, seekableMangaOnly = true)
         } ?: run {
-            require(uri?.isFileUri() == true && (rootFile.isDirectory || rootFile.isZipArchive))
+            require(uri?.isFileUri() == true && (rootFile.isDirectory || (rootFile.isZipArchive && !rootFile.name.isNovelName())))
             getContentImpl(withDetails = true, forceRefresh = false, allowIndexWrite = false)
         }
         return local.manga.chapters.orEmpty()
@@ -510,7 +510,26 @@ class LocalContentParser {
             require(original.isZipUri() || original.isFileUri())
             // Unpacked folders, PDFs and loose images are not persistent ZIPs. In particular,
             // do not enumerate a folder's entire subtree merely to disable the offline action.
-            if (original.isFileUri()) require(original.toFile().isZipArchive)
+            if (original.isFileUri()) {
+                val base = original.toFile()
+                if (base.isDirectory) {
+                    // A folder catalogue addresses its chapters as file:///book#chapter.cbz.
+                    // Check precisely that child before opening anything, not the whole folder.
+                    val relative = original.fragment.orEmpty()
+                    require(relative.isNotBlank() && !File(relative).isAbsolute &&
+                        relative.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+                        "A downloaded chapter archive inside this work is required"
+                    }
+                    val child = File(base, relative)
+                    val parent = base.canonicalFile.toPath()
+                    val resolved = child.canonicalFile
+                    require(resolved.toPath().startsWith(parent) && resolved.isZipArchive && !resolved.name.isNovelName()) {
+                        "A downloaded chapter archive inside this work is required"
+                    }
+                    return getPages(chapter.copy(url = resolved.toUri().toString()))
+                }
+                require(base.isZipArchive && !base.name.isNovelName()) { "A downloaded ZIP archive is required" }
+            }
             return getPages(chapter)
         }
         val document = original.toUnderlyingZipUri().buildUpon().fragment(null).build()
@@ -1364,7 +1383,9 @@ class LocalContentParser {
                 if (relative.isBlank()) {
                     toURI().toString()
                 } else {
-                    "${toURI()}#$relative"
+                    // Encode the actual filename as fragment data (e.g. literal "%2F" or "#"),
+                    // not as a ready-made escaped URI component.
+                    toURI().toString().toUri().buildUpon().fragment(relative).build().toString()
                 }
             } else {
                 resolve(relative).toURI().toString()
