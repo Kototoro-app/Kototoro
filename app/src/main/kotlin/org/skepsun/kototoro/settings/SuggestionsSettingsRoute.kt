@@ -50,6 +50,8 @@ fun SuggestionsSettingsRoute(
     suggestionRepository: SuggestionRepository,
     excludeTagsFlow: MutableStateFlow<String>,
     preferredTagsFlow: MutableStateFlow<String>,
+    /** Opens the page that decides where adult works are hidden, the suggestions among them. */
+    onAdultContentClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -154,6 +156,7 @@ fun SuggestionsSettingsRoute(
         onExcludedSourcesChanged = { sourceIds ->
             settings.prefs.edit().putStringSet(AppSettings.KEY_SUGGESTIONS_EXCLUDED_SOURCES, sourceIds).apply()
         },
+        onAdultContentClick = onAdultContentClick,
     )
 }
 

@@ -200,36 +200,7 @@ fun SourcesSettingsRoute(
         onSetupWizardClick = onSetupWizardClick,
         onJarPriorityOrderChange = viewModel::persistJarPriorityOrder,
         onAdultContentFilterTargetsChange = { targets ->
-            val hideFromSourcesAndBrowse = AdultContentFilterTarget.SOURCES_AND_BROWSE in targets
-            val hideFromHistory = AdultContentFilterTarget.HISTORY in targets
-            val hideFromFavourites = AdultContentFilterTarget.FAVOURITES in targets
-            val hideFromFeed = AdultContentFilterTarget.FEED in targets
-            val hideFromUpdates = AdultContentFilterTarget.UPDATES in targets
-            val hideFromSuggestions = AdultContentFilterTarget.SUGGESTIONS in targets
-            val hideFromBookmarks = AdultContentFilterTarget.BOOKMARKS in targets
-            if (hideFromSourcesAndBrowse != isNsfwContentDisabled) {
-                settings.isNsfwContentDisabled = hideFromSourcesAndBrowse
-            }
-            if (hideFromHistory != isHistoryExcludeNsfw) {
-                settings.isHistoryExcludeNsfw = hideFromHistory
-            }
-            if (hideFromFavourites != isFavouritesExcludeNsfw) {
-                settings.isFavouritesExcludeNsfw = hideFromFavourites
-            }
-            if (hideFromFeed != isFeedExcludeNsfw) {
-                settings.isFeedExcludeNsfw = hideFromFeed
-            }
-            if (hideFromUpdates != isTrackerNsfwDisabled) {
-                settings.isTrackerNsfwDisabled = hideFromUpdates
-            }
-            if (hideFromSuggestions != isSuggestionsExcludeNsfw) {
-                settings.isSuggestionsExcludeNsfw = hideFromSuggestions
-            }
-            if (hideFromBookmarks != isBookmarksExcludeNsfw) {
-                settings.isBookmarksExcludeNsfw = hideFromBookmarks
-            }
-            // Both choices decide which works the suggestions worker keeps.
-            if (hideFromSuggestions != isSuggestionsExcludeNsfw || hideFromSourcesAndBrowse != isNsfwContentDisabled) {
+            if (settings.hideAdultContentFrom(targets)) {
                 viewModel.rebuildSuggestions()
             }
         },

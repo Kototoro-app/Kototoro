@@ -19,7 +19,8 @@ data class SourcesSettingsContentState(
     val groupByLanguage: Boolean,
     val showBrokenSources: Boolean,
     val installBehaviorSummary: String,
-    val incognitoMode: String,
+    /** Null hides the row, where adult works are hidden altogether. */
+    val incognitoMode: String?,
     val blacklistedTagCount: Int,
     val tagsWarnings: Boolean,
     val mirrorSwitching: Boolean? = null,
@@ -137,12 +138,14 @@ fun SourcesSettingsContent(
             SettingsSectionHeader(titles.adult)
             SettingsGroup {
                 SettingsGroupRow { adultFilterEditor() }
-                SettingsRowDivider()
-                SettingsValueRow(uiString("incognito_for_nsfw"), null,
-                    incognitoOptions.firstOrNull { it.value == state.incognitoMode }?.label, enabled,
-                    { dialog = SourcesChoiceDialog.INCOGNITO }, testTag = "source-setting-incognito-nsfw",
-                    leadingIcon = icons.incognito,
-                    modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+                if (state.incognitoMode != null) {
+                    SettingsRowDivider()
+                    SettingsValueRow(uiString("incognito_for_nsfw"), null,
+                        incognitoOptions.firstOrNull { it.value == state.incognitoMode }?.label, enabled,
+                        { dialog = SourcesChoiceDialog.INCOGNITO }, testTag = "source-setting-incognito-nsfw",
+                        leadingIcon = icons.incognito,
+                        modifier = Modifier.tvFocusable(enabled = enabled, addFocusTarget = false))
+                }
                 SettingsRowDivider()
                 SettingsValueRow(uiString("blacklisted_tags"),
                     if (state.blacklistedTagCount == 0) uiString("blacklisted_tags_summary")
@@ -184,7 +187,7 @@ fun SourcesSettingsContent(
     when (dialog) {
         SourcesChoiceDialog.SORT -> PreferenceChoiceDialog(uiString("sort_order"), state.sortOrder, sortOptions,
             onSortChange, { dialog = null }, enabled, tagPrefix = "source-sort", renderDialog = renderDialog)
-        SourcesChoiceDialog.INCOGNITO -> PreferenceChoiceDialog(uiString("incognito_for_nsfw"), state.incognitoMode,
+        SourcesChoiceDialog.INCOGNITO -> PreferenceChoiceDialog(uiString("incognito_for_nsfw"), state.incognitoMode.orEmpty(),
             incognitoOptions, onIncognitoChange, { dialog = null }, enabled,
             tagPrefix = "source-incognito", renderDialog = renderDialog)
         null -> Unit

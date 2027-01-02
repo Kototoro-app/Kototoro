@@ -505,6 +505,17 @@
     <string name="voice_search">語音搜尋</string>
     <string name="manga_list">漫畫清單</string>
     <string name="disable_nsfw">禁用 NSFW</string>
+    <string name="adult_content">成人內容</string>
+    <string name="adult_content_shown">顯示</string>
+    <string name="adult_content_shown_summary">成人來源和作品在各處都正常顯示。</string>
+    <string name="adult_content_browse_only">只在瀏覽裡顯示</string>
+    <string name="adult_content_browse_only_summary">來源和搜尋裡能看到；歷史、收藏、訂閱、更新、推薦、書籤與筆記裡不出現。</string>
+    <string name="adult_content_hidden">全部隱藏</string>
+    <string name="adult_content_hidden_summary">不顯示成人來源，所有列表裡也不出現成人作品。不會刪除任何資料。</string>
+    <string name="adult_content_custom_summary">每個位置分別決定。</string>
+    <string name="adult_content_hidden_places">在這些位置隱藏</string>
+    <string name="adult_content_suggested">會出現在推薦裡，與其他位置一起設定</string>
+    <string name="adult_content_not_suggested">不會出現在推薦裡，與其他位置一起設定</string>
     <string name="color_white">白色</string>
     <string name="to_top">至頂</string>
     <string name="show">顯示</string>

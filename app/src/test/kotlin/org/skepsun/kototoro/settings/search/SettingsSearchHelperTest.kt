@@ -197,6 +197,24 @@ class SettingsSearchHelperTest {
 		))
 	}
 
+    @Test
+    fun `every place that hid adult content leads to the one choice`() {
+        val settings = SettingsSearchHelper(context).inflatePreferences()
+        listOf(
+            R.string.disable_nsfw,
+            R.string.disable_sources_and_browse_nsfw,
+            R.string.disable_history_nsfw,
+            R.string.disable_favourites_nsfw,
+            R.string.disable_feed_nsfw,
+            R.string.disable_updates_nsfw,
+            R.string.disable_suggestions_nsfw,
+            R.string.disable_bookmarks_nsfw,
+        ).forEach { name ->
+            settings.filter { "string-$name" in it.aliases }.map { it.title to it.destination } shouldBe
+                fullAppOnly(listOf("string-${R.string.adult_content}" to SettingsDestination.SourcesSettings))
+        }
+    }
+
 	@Test
 	fun `space settings are included in search index`() {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
