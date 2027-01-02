@@ -4812,4 +4812,15 @@
     <string name="bubble_lookup_action">查词</string>
     <string name="bubble_lookup_script">识别文字</string>
     <string name="bubble_lookup_latin">拉丁字母</string>
+    <string name="diag_title">诊断会话</string>
+    <string name="diag_short">记录并导出简短的应用事件报告</string>
+    <string name="diag_summary">仅记录阅读器打开和关闭事件、内容网络请求的结果类别，不记录网址、账号或阅读内容。最近 256 条事件仅保留在本次会话内存中。录制会在 10 分钟后停止，不会自动发送；应用进程结束后报告将丢失。</string>
+    <string name="diag_start">开始记录</string>
+    <string name="diag_reproduce">记录中。请离开此页并复现问题，然后返回此页停止记录、预览报告。</string>
+    <string name="diag_stop">停止并预览</string>
+    <string name="diag_preview">报告预览</string>
+    <string name="diag_save">保存为 .txt 文件</string>
+    <string name="diag_discard">丢弃报告</string>
+    <string name="diag_saved">报告已保存</string>
+    <string name="diag_failed">无法保存报告</string>
 </resources>

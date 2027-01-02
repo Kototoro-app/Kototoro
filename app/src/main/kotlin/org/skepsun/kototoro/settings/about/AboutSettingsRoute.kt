@@ -14,6 +14,7 @@ fun AboutSettingsRoute(
     onChangelogClick: () -> Unit,
     onLinkClick: (String) -> Unit,
     onCrashLogsClick: () -> Unit,
+    onDiagnosticsClick: () -> Unit,
 ) {
     val isUpdateSupported by viewModel.isUpdateSupported.collectAsStateWithLifecycle(initialValue = false)
     val isUpdateAvailable by viewModel.isUpdateAvailable.collectAsStateWithLifecycle(initialValue = false)
@@ -25,5 +26,6 @@ fun AboutSettingsRoute(
         onChangelogClick = onChangelogClick,
         onLinkClick = { key -> onLinkClick(key) },
         onCrashLogsClick = onCrashLogsClick,
+        onDiagnosticsClick = onDiagnosticsClick,
     )
 }
