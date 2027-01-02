@@ -319,6 +319,56 @@ class VideoPlayerControlsLayoutTest {
         assertEquals(0, previewCalls.get())
     }
 
+    @Test
+    fun tvMarkerRetainsDpadFocusAndVisibleTimeAcrossToggles() = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var marked by mutableStateOf(true)
+        val intro = activity.getString(R.string.video_mark_intro)
+        val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+        val metrics = activity.resources.displayMetrics
+        // Exercise the wide TV controls even when the instrumentation device is a phone.
+        val density = minOf(metrics.density, metrics.widthPixels.toFloat() / 960f)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(
+                        LocalUiStrings provides AndroidUiStrings(activity),
+                        LocalUiPresentationConfig provides tv,
+                        LocalFloatingPlayerControls provides true,
+                        LocalDensity provides Density(density, 1f),
+                    ) {
+                        Box(Modifier.width(960.dp)) {
+                            VideoPlayerBottomControls(
+                                state = VideoPlayerControlState(introEndMs = if (marked) 125_000L else 0L),
+                                onAction = { if (it == VideoPlayerAction.ToggleIntroMarker) marked = !marked },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val ui = instrumentation.uiAutomation
+        val clock = "$intro 02:05"
+        boundsOf(clock)
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        instrumentation.waitForIdleSync()
+        fun focusTarget(label: String): AccessibilityNodeInfo {
+            var node = findNode(ui.rootInActiveWindow, label)
+            while (node != null && !node.isFocusable) node = node.parent
+            return requireNotNull(node) { describeTree(ui.rootInActiveWindow) }
+        }
+        focusTarget(clock).let { node ->
+            assertTrue("TV marker must accept focus: ${describeTree(ui.rootInActiveWindow)}",
+                node.isFocused || node.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        }
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        boundsOf(intro)
+        assertTrue(focusTarget(intro).isFocused)
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        boundsOf(clock)
+        assertTrue(focusTarget(clock).isFocused)
+    }
+
     private enum class Mode { Portrait, Landscape, Pip, Locked, Tv, NoChapters }
 
     @Test

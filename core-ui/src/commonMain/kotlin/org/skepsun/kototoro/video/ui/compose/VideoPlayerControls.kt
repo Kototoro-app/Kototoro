@@ -136,6 +136,9 @@ data class VideoPlayerControlState(
     val scrimAlpha: Float = 0.72f,
     /** Length of the pill above the seek bar's right end (Aniyomi's "+85s"); 0 hides it. */
     val skipForwardMs: Long = 85_000L,
+    /** Absolute playback positions for this work. Nonpositive values mean no marker. */
+    val introEndMs: Long = 0L,
+    val outroStartMs: Long = 0L,
 )
 
 /** Optional host thumbnail provider. Other hosts keep their original timeline behavior. */
@@ -619,20 +622,18 @@ fun VideoPlayerBottomControls(
                 @Composable
                 fun MarkerActions() {
                     if (state.supportsIntroOutroMarkers && actionLayout.showsInline(VideoPlayerActionSlot.INTRO_MARKER)) {
-                        PlayerActionButton(
-                            text = uiString("video_mark_intro"),
+                        PlayerMarkerButton(
+                            label = uiString("video_mark_intro"),
                             icon = VideoPlayerIcons.MarkIntro,
-                            contentDescription = uiString("video_mark_intro"),
-                            textContentDescription = null,
+                            positionMs = state.introEndMs,
                             onClick = { onAction(VideoPlayerAction.ToggleIntroMarker) },
                         )
                     }
                     if (state.supportsIntroOutroMarkers && actionLayout.showsInline(VideoPlayerActionSlot.OUTRO_MARKER)) {
-                        PlayerActionButton(
-                            text = uiString("video_mark_outro"),
+                        PlayerMarkerButton(
+                            label = uiString("video_mark_outro"),
                             icon = VideoPlayerIcons.MarkOutro,
-                            contentDescription = uiString("video_mark_outro"),
-                            textContentDescription = null,
+                            positionMs = state.outroStartMs,
                             onClick = { onAction(VideoPlayerAction.ToggleOutroMarker) },
                         )
                     }
@@ -1215,6 +1216,25 @@ private fun LayoutCoordinates.boundsInWindowIntRect(): IntRect {
     )
 }
 
+@Composable
+private fun PlayerMarkerButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    positionMs: Long,
+    onClick: () -> Unit,
+) {
+    val timestamp = videoMarkerTime(positionMs)
+    val floating = LocalFloatingPlayerControls.current
+    val description = if (timestamp == null) label else "$label $timestamp"
+    // Keep the same focus target as a marker is set or cleared with a TV remote.
+    PlayerTextButton(
+        text = if (floating) timestamp.orEmpty() else description,
+        contentDescription = if (floating || timestamp != null) description else null,
+        leadingIcon = icon.takeIf { floating },
+        onClick = onClick,
+    )
+}
+
 /**
  * A labelled action. The floating style keeps to icon-only circles like the rest of its controls, so the label moves
  * into the accessibility description; the other styles keep their text pill.
@@ -1250,15 +1270,18 @@ private fun PlayerTextButton(
     text: String,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val isTvPresentation = LocalUiPresentationConfig.current.isTv
     val glassy = LocalFloatingPlayerControls.current
+    val iconDiameter = floatingPlayerButtonDiameter(isTvPresentation)
     var isFocused by remember { mutableStateOf(false) }
     TvTextButton(
         onClick = onClick,
         modifier = modifier
-            .height(if (isTvPresentation) 40.dp else if (glassy) 40.dp else 32.dp)
+            .height(if (leadingIcon != null) iconDiameter else if (isTvPresentation || glassy) 40.dp else 32.dp)
+            .then(if (leadingIcon != null && text.isEmpty()) Modifier.width(iconDiameter) else Modifier)
             .then(if (glassy) Modifier.playerSurface(PlayerPillShape) else Modifier)
             .then(
                 if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription }
@@ -1280,7 +1303,11 @@ private fun PlayerTextButton(
         border = BorderStroke(if (glassy) 0.dp else 0.5.dp, playerPillBorder()),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
     ) {
-        Text(
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+            if (text.isNotEmpty()) Spacer(Modifier.width(4.dp))
+        }
+        if (text.isNotEmpty()) Text(
             text = text,
             color = PlayerControlsForeground,
             style = MaterialTheme.typography.labelMedium,

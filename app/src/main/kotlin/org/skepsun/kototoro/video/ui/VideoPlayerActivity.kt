@@ -259,6 +259,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 import org.skepsun.kototoro.video.ui.compose.VideoPlayerAction
+import org.skepsun.kototoro.video.ui.compose.videoMarkerTime
 import org.skepsun.kototoro.video.ui.compose.formatPlaybackTime
 import org.skepsun.kototoro.video.ui.compose.videoSeekFeedbackState
 import org.skepsun.kototoro.video.ui.compose.VideoPlayerControlState
@@ -1657,6 +1658,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             canSeek = (player?.durationMs ?: 0L) > 0L,
             hasPreviousChapter = currentIndex > 0,
             hasNextChapter = currentIndex >= 0 && currentIndex < chapters.lastIndex,
+            introEndMs = introEndMs,
+            outroStartMs = outroStartMs,
             chapterGroupLabel = currentChapter?.branch?.trim()?.takeIf(String::isNotEmpty),
             playbackSpeedLabel = "%.2fx".format(appSettings.videoPlaybackSpeed),
             qualityLabel = availableVideos.takeIf { it.isNotEmpty() }?.let { buildQualityButtonLabel() },
@@ -3628,10 +3631,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private fun loadIntroOutroSettings() {
         val manga = currentMangaContent()
         currentMangaId = manga?.id ?: 0L
-        if (currentMangaId != 0L) {
-            introEndMs = appSettings.getIntroEndMs(currentMangaId)
-            outroStartMs = appSettings.getOutroStartMs(currentMangaId)
-        }
+        introEndMs = if (currentMangaId != 0L) appSettings.getIntroEndMs(currentMangaId) else 0L
+        outroStartMs = if (currentMangaId != 0L) appSettings.getOutroStartMs(currentMangaId) else 0L
         hasSkippedIntro = false
         hasTriggeredOutro = false
         updateIntroOutroButtonState()
@@ -3654,6 +3655,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun updateScreenLockButtonState() {
         syncComposeControlState()
+    }
+
+    // The compact/TV overflow hides subtitles. Keep the timestamp in the visible action title.
+    private fun markerTitle(titleRes: Int, positionMs: Long): String {
+        val label = getString(titleRes)
+        return videoMarkerTime(positionMs)?.let { "$label $it" } ?: label
     }
 
     private fun showOverflowMenu(anchorBounds: IntRect = lastMoreAnchorBounds) {
@@ -3679,12 +3686,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     onClick = { onComposePlayerAction(VideoPlayerAction.OpenPlaybackSpeed(lastMoreAnchorBounds)) },
                 ),
                 VideoActionDialogItem(
-                    title = getString(R.string.video_mark_intro),
+                    title = markerTitle(R.string.video_mark_intro, introEndMs),
                     iconRes = R.drawable.ic_mark_intro,
                     onClick = { onComposePlayerAction(VideoPlayerAction.ToggleIntroMarker) },
                 ),
                 VideoActionDialogItem(
-                    title = getString(R.string.video_mark_outro),
+                    title = markerTitle(R.string.video_mark_outro, outroStartMs),
                     iconRes = R.drawable.ic_mark_outro,
                     onClick = { onComposePlayerAction(VideoPlayerAction.ToggleOutroMarker) },
                 ),
