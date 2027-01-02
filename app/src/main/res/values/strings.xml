@@ -5360,4 +5360,6 @@
     <string name="persistent_super_resolution_prepared">Super resolution saved for offline use</string>
     <string name="persistent_sr_quota_required">Set a dedicated offline super-resolution storage limit first.</string>
     <string name="persistent_sr_download_required">Download the selected chapters before preparing them for offline use.</string>
+    <string name="video_companion_open">Open controls on second screen</string>
+    <string name="video_companion_close">Close second-screen controls</string>
 </resources>

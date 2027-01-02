@@ -5207,4 +5207,6 @@
     <string name="persistent_super_resolution_prepared">已保存离线超分图像</string>
     <string name="persistent_sr_quota_required">请先设置离线超分存储额度。</string>
     <string name="persistent_sr_download_required">请先下载所选章节，再准备离线超分图像。</string>
+    <string name="video_companion_open">在副屏打开播放控件</string>
+    <string name="video_companion_close">关闭副屏播放控件</string>
 </resources>

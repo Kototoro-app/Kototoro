@@ -96,6 +96,17 @@ import org.skepsun.kototoro.core.network.webview.WebViewExecutor
 import org.skepsun.kototoro.core.parser.tvbox.TVBoxPlayback
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.BaseComposeFullscreenActivity
+import org.skepsun.kototoro.core.ui.adaptive.DualScreenCoordinator
+import org.skepsun.kototoro.video.ui.companion.CompanionEpisode
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadata
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadataCache
+import org.skepsun.kototoro.video.ui.companion.CompanionMetadataInputs
+import org.skepsun.kototoro.video.ui.companion.safeCompanionMetadataLabel
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionActivity
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionCommand
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSession
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSessions
+import org.skepsun.kototoro.video.ui.companion.VideoCompanionSnapshot
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.resolveUiPresentationConfig
 import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
@@ -441,7 +452,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var videoPlayer: VideoPlayerEngine? = null
     private var isUiVisible: Boolean = false
     private var playerUiState: PlayerUiState = PlayerUiState.Hidden
-    private var tvPresentationEnabled = false
+    private var tvPresentationEnabled by mutableStateOf(false)
     private var autoNextTriggered: Boolean = false
     // Screen lock state
     private var isScreenLocked by mutableStateOf(false)
@@ -480,6 +491,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private var torrentConsent: Boolean? = null
     private var cloudstreamPlaybackInstance: Long = 0L
     private var playbackRequestGeneration: Long = 0L
+    // A companion is an opt-in control surface of this exact player. No second playback owner.
+    private var companionSession: VideoCompanionSession? = null
+    private var companionStateJob: Job? = null
+    private var companionDisplayJob: Job? = null
+    private val companionMetadata = CompanionMetadataCache()
+    private var companionOwnerDisplayId: Int? = null
+
     private var loopbackDashErrorJob: Job? = null
     private var currentVideoIndex: Int = 0
     private var currentVideoSource: ParsersContentSource? = null
@@ -1109,6 +1127,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             val presentationConfig = LocalUiPresentationConfig.current
             val keepControlsVisible = keepTvControlsVisibleForDialog
             LaunchedEffect(presentationConfig.isTv, keepControlsVisible) {
+                // Reuse the single topology/settings flow already consumed by the Compose root.
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    applyLiveTvPresentation(presentationConfig.isTv)
+                }
                 if (presentationConfig.isTv) {
                     if (keepControlsVisible) pauseControlsAutoHide() else restartControlsAutoHide()
                 }
@@ -1477,6 +1499,21 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private val tvKeyDispatcher = VideoPlayerTvKeyDispatcher()
 
+    private fun applyLiveTvPresentation(enabled: Boolean) {
+        if (tvPresentationEnabled == enabled) return
+        tvKeyDispatcher.reset()
+        resetTimelinePreview()
+        hideSeekFeedback()
+        stopLongSeek()
+        tvPresentationEnabled = enabled
+        if (enabled && ::videoZoomController.isInitialized) {
+            videoZoomController.reset()
+            collapsePortraitEpisodes()
+        }
+        if (enabled && !isScreenLocked && !inVideoPip) setUiIsVisible(true)
+        else restartControlsAutoHide()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!tvPresentationEnabled) return super.dispatchKeyEvent(event)
         val (dispatchResult, action) = tvKeyDispatcher.dispatch(
@@ -1631,6 +1668,195 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             restartControlsAutoHide()
         }
         syncComposeControlState()
+    }
+
+    private fun companionEligible(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !inVideoPip && !isFinishing && !isScreenLocked &&
+            !appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true) &&
+            DualScreenCoordinator.snapshot(this).secondaryDisplayId != null
+
+    private fun openVideoCompanion() {
+        if (companionSession?.isClosed == false) {
+            closeVideoCompanion()
+            return
+        }
+        if (!companionEligible()) return
+        val display = DualScreenCoordinator.snapshot(this)
+        val displayId = display.secondaryDisplayId ?: return
+        val ownerDisplayId = display.currentDisplayId ?: return
+        val session = VideoCompanionSession(displayId, ::dispatchCompanionCommand)
+        val intent = Intent(this, VideoCompanionActivity::class.java).apply {
+            putExtra(VideoCompanionActivity.EXTRA_TOKEN, session.token)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        val options = DualScreenCoordinator.launchOptions(this, intent, displayId) ?: run {
+            showPlayerMessage(R.string.operation_not_supported)
+            return
+        }
+        closeVideoCompanion()
+        companionSession = session
+        companionOwnerDisplayId = ownerDisplayId
+        VideoCompanionSessions.install(session)
+        // Launching/focusing another panel must not trigger automatic PiP on the video panel.
+        refreshPipParams()
+        publishCompanionSnapshot()
+        try {
+            startActivity(intent, options.toBundle())
+        } catch (e: Exception) {
+            closeVideoCompanion()
+            showPlayerMessage(R.string.operation_not_supported)
+            return
+        }
+        companionStateJob = lifecycleScope.launch {
+            // Position snapshots are throttled independently of renderer callbacks.
+            while (!session.isClosed) {
+                delay(500L)
+                publishCompanionSnapshot()
+            }
+            if (companionSession === session) closeVideoCompanion()
+        }
+        companionDisplayJob = lifecycleScope.launch {
+            DualScreenCoordinator.observe(this@VideoPlayerActivity).collect { display ->
+                if (display.secondaryDisplayId != displayId || display.currentDisplayId != ownerDisplayId) {
+                    closeVideoCompanion()
+                }
+            }
+        }
+    }
+
+    private fun closeVideoCompanion() {
+        val hadCompanion = companionSession != null
+        companionSession?.let(VideoCompanionSessions::release)
+        companionSession = null
+        companionOwnerDisplayId = null
+        companionStateJob?.cancel()
+        companionStateJob = null
+        companionDisplayJob?.cancel()
+        companionDisplayJob = null
+        companionMetadata.clear()
+        if (hadCompanion && !isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            refreshPipParams()
+        }
+    }
+
+    private fun publishCompanionSnapshot() {
+        val session = companionSession ?: return
+        if (session.isClosed) return
+        @Suppress("DEPRECATION")
+        val ownerDisplayId = if (Build.VERSION.SDK_INT >= 30) display?.displayId else windowManager.defaultDisplay.displayId
+        if (inVideoPip || isFinishing || companionOwnerDisplayId != ownerDisplayId ||
+            appSettings.isIncognitoModeEnabled(currentMangaContent()?.isNsfw() == true)) {
+            closeVideoCompanion()
+            return
+        }
+        val manga = currentMangaContent()
+        val modelChapters = chaptersViewModel.chapters.value
+        val fallbackChapters = manga?.chapters
+        val currentId = readerState?.chapterId
+        val intentTitle = intent.getStringExtra(AppRouter.KEY_TITLE)
+        val mediaLocator = currentMediaUrl ?: intent.getStringExtra(AppRouter.KEY_URL)
+        val metadata = companionMetadata.resolve(
+            CompanionMetadataInputs(
+                chapters = modelChapters,
+                fallbackChapters = fallbackChapters,
+                catalog = videoCatalog,
+                generation = playbackRequestGeneration,
+                episodeId = currentId,
+                streamIndex = currentVideoIndex,
+                contentTitle = manga?.title,
+                intentTitle = intentTitle,
+                localeConfiguration = resources.configuration.hashCode(),
+                sensitiveLocator = mediaLocator,
+                sourceLocator = manga?.url,
+            ),
+        ) { revision ->
+            val chapters = modelChapters.map { it.chapter }.ifEmpty { fallbackChapters.orEmpty() }
+            val episodeRows = chapters.mapIndexed { index, chapter ->
+                CompanionEpisode(
+                    chapter.id,
+                    safeCompanionMetadataLabel(chapter.title, chapter.url)
+                        ?: getString(R.string.book_notes_chapter_fallback, index + 1),
+                )
+            }
+            val title = safeCompanionMetadataLabel(
+                safeCompanionMetadataLabel(manga?.title, manga?.url), mediaLocator,
+            )
+                ?: safeCompanionMetadataLabel(intentTitle, mediaLocator)
+                ?: getString(R.string.content_type_video)
+            val subtitle = episodeRows.firstOrNull { it.id == currentId }?.label
+                ?: fallbackChapters?.firstOrNull { it.id == currentId }?.let {
+                    safeCompanionMetadataLabel(it.title, it.url)
+                }
+            CompanionMetadata(
+                revision = revision,
+                title = title,
+                subtitle = subtitle,
+                episodes = episodeRows,
+                streams = availableVideos.mapIndexed { index, video ->
+                    val label = safeCompanionMetadataLabel(video.videoTitle, video.videoUrl)
+                    listOfNotNull(video.resolution?.takeIf { it > 0 }?.let { "${it}p" }, label)
+                        .joinToString(" - ").ifEmpty { getString(R.string.video_quality_line, index + 1) }
+                },
+            )
+        }
+        val player = videoPlayer
+        session.publish(
+            VideoCompanionSnapshot(
+                revision = metadata.revision,
+                title = metadata.title,
+                subtitle = metadata.subtitle,
+                positionMs = player?.positionMs?.coerceAtLeast(0L) ?: 0L,
+                durationMs = player?.durationMs?.coerceAtLeast(0L) ?: 0L,
+                playing = player?.isPlaying == true,
+                locked = isScreenLocked,
+                loading = !hasCurrentMediaLoaded || chapterSelectionJob?.isActive == true || aniyomiHostedStartupJob?.isActive == true,
+                episodes = metadata.episodes,
+                episodeId = currentId,
+                streams = metadata.streams,
+                streamIndex = currentVideoIndex,
+            ),
+        )
+    }
+
+    private fun dispatchCompanionCommand(command: VideoCompanionCommand) {
+        // A command can arrive between state ticks: revalidate against the live owner and generation.
+        val session = companionSession ?: return
+        if (session.isClosed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+            isScreenLocked || inVideoPip || !hasCurrentMediaLoaded ||
+            chapterSelectionJob?.isActive == true) return
+        publishCompanionSnapshot()
+        if (session.isClosed) return
+        val snapshot = session.state.value ?: return
+        if (snapshot.locked || snapshot.loading) return
+        when (command) {
+            is VideoCompanionCommand.TogglePlayback -> {
+                if (command.revision != snapshot.revision) return
+                onComposePlayerAction(VideoPlayerAction.TogglePlayback)
+            }
+            is VideoCompanionCommand.Seek -> {
+                if (command.revision != snapshot.revision) return
+                val duration = videoPlayer?.durationMs ?: return
+                if (command.positionMs !in 0..duration || duration <= 0) return
+                // Unlike a local touch, this command may originate from the other resumed display.
+                // Preserve all lock/PiP checks and require that this owner is still visible (STARTED).
+                hideSeekFeedback()
+                videoPlayer?.seekTo(command.positionMs)
+            }
+            is VideoCompanionCommand.Episode -> {
+                if (command.revision != snapshot.revision || command.id == snapshot.episodeId) return
+                navigationChapters().firstOrNull { it.id == command.id }?.let(::onChapterSelected)
+            }
+            is VideoCompanionCommand.Stream -> {
+                if (command.revision != snapshot.revision || command.index == snapshot.streamIndex) return
+                val selectedVideo = availableVideos.getOrNull(command.index) ?: return
+                currentMangaContent()?.id?.takeIf { it != 0L }?.let { mangaId ->
+                    appSettings.setRememberedVideoStream(mangaId, RememberedVideoStream.of(selectedVideo).encode())
+                }
+                switchVideoQuality(selectedVideo)
+            }
+        }
+        publishCompanionSnapshot()
     }
 
     private fun prepareDirectMenu(anchorBounds: IntRect) {
@@ -1977,54 +2203,52 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 }
             })
 
-            val scaleDetector = if (!tvPresentationEnabled) {
-                ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-                        if (isScreenLocked) return false
-                        setUiIsVisible(false)
-                        videoZoomController.onScaleBegin(detector.focusX, detector.focusY)
-                        showZoomOverlay(videoZoomController.scale, durationMs = null)
-                        return true
-                    }
+            // Keep one detector installed so changing presentation cannot strand touch zoom off.
+            val scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    if (isScreenLocked || tvPresentationEnabled) return false
+                    setUiIsVisible(false)
+                    videoZoomController.onScaleBegin(detector.focusX, detector.focusY)
+                    showZoomOverlay(videoZoomController.scale, durationMs = null)
+                    return true
+                }
 
-                    override fun onScale(detector: ScaleGestureDetector): Boolean {
-                        if (isScreenLocked) return false
-                        val content = activeVideoSurface()
-                        videoZoomController.onScale(
-                            scaleFactor = detector.scaleFactor,
-                            focusX = detector.focusX,
-                            focusY = detector.focusY,
-                            viewportWidth = pv.width,
-                            viewportHeight = pv.height,
-                            contentWidth = content?.width ?: pv.width,
-                            contentHeight = content?.height ?: pv.height,
-                        )
-                        showZoomOverlay(videoZoomController.scale, durationMs = null)
-                        return true
-                    }
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    if (isScreenLocked || tvPresentationEnabled) return false
+                    val content = activeVideoSurface()
+                    videoZoomController.onScale(
+                        scaleFactor = detector.scaleFactor,
+                        focusX = detector.focusX,
+                        focusY = detector.focusY,
+                        viewportWidth = pv.width,
+                        viewportHeight = pv.height,
+                        contentWidth = content?.width ?: pv.width,
+                        contentHeight = content?.height ?: pv.height,
+                    )
+                    showZoomOverlay(videoZoomController.scale, durationMs = null)
+                    return true
+                }
 
-                    override fun onScaleEnd(detector: ScaleGestureDetector) {
-                        val content = activeVideoSurface()
-                        videoZoomController.onScaleEnd(
-                            viewportWidth = pv.width,
-                            viewportHeight = pv.height,
-                            contentWidth = content?.width ?: pv.width,
-                            contentHeight = content?.height ?: pv.height,
-                            onResetEnd = {
-                                showZoomOverlay(1.0f, durationMs = 600L)
-                            },
-                        )
-                        if (videoZoomController.isZoomed) {
-                            showZoomOverlay(videoZoomController.scale, durationMs = 600L)
-                        }
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (tvPresentationEnabled) return
+                    val content = activeVideoSurface()
+                    videoZoomController.onScaleEnd(
+                        viewportWidth = pv.width,
+                        viewportHeight = pv.height,
+                        contentWidth = content?.width ?: pv.width,
+                        contentHeight = content?.height ?: pv.height,
+                        onResetEnd = {
+                            showZoomOverlay(1.0f, durationMs = 600L)
+                        },
+                    )
+                    if (videoZoomController.isZoomed) {
+                        showZoomOverlay(videoZoomController.scale, durationMs = 600L)
                     }
-                })
-            } else {
-                null
-            }
+                }
+            })
 
             pv.setOnTouchListener { v, event ->
-                if (scaleDetector != null && !isScreenLocked) {
+                if (!tvPresentationEnabled && !isScreenLocked) {
                     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
                         val cancelEvent = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                         detector.onTouchEvent(cancelEvent)
@@ -3700,6 +3924,11 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     iconRes = R.drawable.ic_retry,
                     onClick = ::reloadPlayback,
                 ),
+                VideoActionDialogItem(
+                    title = getString(if (companionSession?.isClosed == false) R.string.video_companion_close else R.string.video_companion_open),
+                    iconRes = R.drawable.ic_picture_in_picture,
+                    onClick = ::openVideoCompanion,
+                ).takeIf { companionSession?.isClosed == false || companionEligible() },
                 VideoActionDialogItem(
                     title = getString(R.string.open_external_player),
                     iconRes = R.drawable.ic_open_external,
@@ -5921,6 +6150,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     override fun onStart() {
         super.onStart()
+        // Composition may have changed while STOPPED; re-resolve just once on visible re-entry.
+        applyLiveTvPresentation(resolveUiPresentationConfig(this, appSettings).isTv)
         torrentStreamService.resume(currentMediaUrl)
         if (hasCurrentMediaLoaded) {
             updateVideoDiscordRpc()
@@ -5941,6 +6172,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onStop() {
+        closeVideoCompanion()
         playerRoot.removeCallbacks(hideUiRunnable)
         playerRoot.removeCallbacks(progressUpdateRunnable)
         playerRoot.removeCallbacks(controllerProgressRunnable)
@@ -6006,6 +6238,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        closeVideoCompanion()
         closeOnlineSubtitleSearch(restoreTracks = false)
         cancelPendingSubtitleOffset()
         subtitleExportJob?.cancel()
@@ -6226,6 +6459,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     private fun leaveVideoPlayer() {
+        closeVideoCompanion()
         if (!shouldAutoEnterPip() || !enterPictureInPicture()) {
             finishAfterTransition()
         }
@@ -6238,7 +6472,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
     }
 
-    private fun shouldAutoEnterPip(): Boolean = !localSubtitleState.inFlight && onlineSubtitleMedia == null &&
+    private fun shouldAutoEnterPip(): Boolean = companionSession?.isClosed != false &&
+        !localSubtitleState.inFlight && onlineSubtitleMedia == null &&
         pendingOnlineSubtitleSave == null && shouldAutoEnterVideoPip(
         enabled = appSettings.videoAutoPictureInPicture,
         supported = supportsVideoPip,
@@ -6260,6 +6495,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             if (showUnsupported) showPlayerMessage(R.string.operation_not_supported)
             return false
         }
+        closeVideoCompanion()
         ensurePipReceiver()
         val state = currentPipActionState()
         val entered = try {
@@ -6340,6 +6576,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inVideoPip = isInPictureInPictureMode
+        if (inVideoPip) closeVideoCompanion()
         resetTimelinePreview()
         if (inVideoPip) collapsePortraitEpisodes()
         danmakuController.setPipMode(inVideoPip)
@@ -7267,6 +7504,8 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val title = composeControlState.title
         if (!ExternalPlayerHelper.openInExternalPlayer(this, playableUri, title)) {
             showPlayerMessage(R.string.no_external_player)
+        } else {
+            closeVideoCompanion()
         }
     }
 
@@ -7319,6 +7558,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
             val setOk = DlnaController.setAVTransportURI(contentHttpClient, device, lanUrl)
             if (setOk) {
+                closeVideoCompanion()
                 DlnaController.play(contentHttpClient, device)
                 if (positionMs > 5000L) {
                     DlnaController.seek(contentHttpClient, device, positionMs)
