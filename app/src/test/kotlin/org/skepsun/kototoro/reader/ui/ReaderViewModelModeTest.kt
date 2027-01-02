@@ -173,7 +173,7 @@ class ReaderViewModelModeTest {
         Dispatchers.resetMain()
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `a detected mode is applied at the page being read by then`() = runTest(dispatcher, timeout = 30.seconds) {
         val before = viewModel.content.value
         viewModel.detectModeAgain()
@@ -188,7 +188,7 @@ class ReaderViewModelModeTest {
         assertEquals(pages, viewModel.content.value.pages)
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `start-up work that gets a thread late leaves the shown pages alone`() = runBlocking {
         for ((mode, key) in listOf(
             ReaderMode.STANDARD to AppSettings.KEY_MERGE_REPEATED_CHAPTERS,
@@ -249,7 +249,7 @@ class ReaderViewModelModeTest {
         return released::countDown
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `opening detects the mode from the pages that were loaded for the chapter`() = runBlocking {
         val calls = Collections.synchronizedList(ArrayList<String>())
         val loadedPages = pages.map { it.toContentPage().copy(url = "file:///work/${it.index}.jpg") }
@@ -271,7 +271,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `a damaged download is read from the source instead`() = runBlocking {
         val remote = ContentChapter(5L, null, 1f, 0, "/work/5", null, 0L, null, source)
         val online = manga.copy(chapters = listOf(remote))
@@ -315,7 +315,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `pages do not wait for the position to be saved`() = runBlocking {
         val isSaving = CompletableDeferred<Unit>()
         val history = mockk<HistoryUpdateUseCase> {
@@ -335,7 +335,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `a downloaded neighbour is shown before the source sends its details`() = runBlocking {
         val next = List(2) { ReaderPage(10L + it, "file:///work/6/$it", null, null, 6L, it, source) }
         coEvery { chaptersLoader.loadDownloadedNeighbour(any(), 5L, isNext = true) } answers {
@@ -353,7 +353,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `a neighbour that waited for the details is loaded without turning another page`() = runBlocking {
         val areDetailsSent = CompletableDeferred<Unit>()
         coEvery { chaptersLoader.loadDownloadedNeighbour(any(), any(), any()) } returns false
@@ -373,7 +373,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `a position in a replaced chapter opens its download`() = runBlocking {
         val two = ContentChapter(112L, "Two", 2f, 0, "https://example.org/112", null, 0L, null, source)
         val saved = two.copy(id = 5L, url = "file:///work/2.cbz")
@@ -397,10 +397,10 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `details dropping a download invalidate an already captured viewport`() = checkWindowRace(false)
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `promotion before a details refresh keeps the download being read`() = checkWindowRace(true)
 
     private fun checkWindowRace(promoteFirst: Boolean) = runBlocking {
@@ -503,7 +503,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `the reader is left alone when detection fails or changes nothing`() = runTest(dispatcher, timeout = 30.seconds) {
         for (result in listOf(Redetection.FAILED, Redetection.UNCHANGED, Redetection.SUPERSEDED)) {
             coEvery { session.redetect(any(), 5L, any()) } returns result
@@ -515,7 +515,7 @@ class ReaderViewModelModeTest {
         }
     }
 
-    @org.junit.jupiter.api.RepeatedTest(value = 500, name = "{displayName} #{currentRepetition}")
+    @org.junit.jupiter.api.RepeatedTest(value = 50, name = "{displayName} #{currentRepetition}")
     fun `choosing a mode by hand ends the running detection`() = runTest(dispatcher, timeout = 30.seconds) {
         viewModel.detectModeAgain()
         advanceUntilIdle()

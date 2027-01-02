@@ -8,7 +8,7 @@ on:
 jobs:
   repeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -47,9 +47,17 @@ jobs:
         run: |
           nproc
           for i in $(seq 8); do yes > /dev/null & done
-          ./gradlew :app:testStandardDebugUnitTest --tests "*ReaderViewModelModeTest*" > gradle.log 2>&1 || true
-          tail -15 gradle.log
-          kill $(jobs -p)
+          LOAD=$(jobs -p)
+          mkdir -p out
+          END=$(( $(date +%s) + 900 ))
+          i=0
+          while [ $(date +%s) -lt $END ] && [ $i -lt 10 ]; do
+            i=$((i+1)); S=$(date +%s)
+            timeout 600 ./gradlew :app:testStandardDebugUnitTest --rerun --tests "*ReaderViewModelModeTest*" > gradle.log 2>&1 || true
+            cp app/build/test-results/testStandardDebugUnitTest/*ReaderViewModelModeTest.xml out/$i.xml || tail -30 gradle.log
+            echo "round $i took $(( $(date +%s) - S )) s"
+          done
+          kill $LOAD
       - name: Count
         if: always()
         run: |
@@ -57,7 +65,7 @@ jobs:
           import glob, re, collections
           import xml.etree.ElementTree as E
           n = collections.Counter(); f = collections.Counter(); m = collections.defaultdict(collections.Counter)
-          for p in glob.glob('app/build/test-results/testStandardDebugUnitTest/*.xml'):
+          for p in glob.glob('out/*.xml'):
               for c in E.parse(p).getroot().iter('testcase'):
                   k = re.sub(r' ?#\d+.*', '', c.get('name')); n[k] += 1
                   for x in c.findall('failure'):
