@@ -2566,14 +2566,22 @@ private struct VideoMarkerButton: View {
         let identifier = kind == .intro ? "player.markIntro" : "player.markOutro"
         Button { toggle(kind) } label: {
             if inline {
-                Image(icon)
-                    .renderingMode(.template)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background {
-                        if saved != nil { Circle().fill(.white.opacity(0.22)).frame(width: 36, height: 36) }
+                HStack(spacing: 4) {
+                    Image(icon).renderingMode(.template)
+                    if let saved {
+                        Text(verbatim: VideoPlayerView.time(saved))
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .fixedSize()
                     }
-                    .contentShape(Rectangle())
+                }
+                .padding(.horizontal, saved == nil ? 0 : 8)
+                .frame(minWidth: 36, minHeight: 36)
+                .background {
+                    if saved != nil { Capsule().fill(.white.opacity(0.22)) }
+                }
+                .foregroundStyle(.white)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             } else {
                 Label { Text(verbatim: title) } icon: { Image(icon) }
             }
