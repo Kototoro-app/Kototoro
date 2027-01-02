@@ -20,6 +20,9 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrIdentity
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrStore
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrOriginalDeletion
 import java.io.File
 
 class LocalMangaDirOutputTest {
@@ -31,10 +34,10 @@ class LocalMangaDirOutputTest {
 	fun setUp() {
 		mockkStatic(Uri::class)
 		every { Uri.fromFile(any()) } answers {
-			val path = firstArg<File>().toURI().toString()
+			val uriText = firstArg<File>().toURI().toString()
 			mockk<Uri> {
 				every { scheme } returns "file"
-				every { toString() } returns path
+				every { toString() } returns uriText
 			}
 		}
 	}
@@ -184,6 +187,46 @@ class LocalMangaDirOutputTest {
 		val updated = readIndex()
 		chapters.forEach { assertNull(updated.getChapterFileName(it.id), "chapter ${it.id} still indexed") }
 	}
+
+	@Test
+    fun `only physically deleted archive releases its original owner after local ID changes`() = runTest {
+        val chapters = listOf(chapter(51), chapter(52), chapter(53))
+        val manga = content(chapters)
+        val files = chapters.map { File(root, "${it.id}.cbz") }
+        // The mockable Android SDK has no Uri implementation. Stub concrete values outside
+        // MockK's Uri.fromFile answer to avoid nested recordings returning relaxed empty strings.
+        for (file in files) {
+            val fileUri = mockk<Uri>()
+            every { fileUri.scheme } returns "file"
+            every { fileUri.path } returns file.absolutePath
+            every { fileUri.toString() } returns file.toURI().toString()
+            every { Uri.fromFile(file) } returns fileUri
+        }
+        files[0].writeText("original one")
+        files[2].writeText("original three")
+        writeIndex(manga, chapters.zip(files.map { it.name }).toMap())
+        val store = PreparedSrStore(File(root, "derived"), { 32_768L }, 0)
+        val page = "a".repeat(64)
+        val keys = files.mapIndexed { i, file ->
+            val owner = PreparedSrIdentity.owner("original source", 77, 100L + i)
+            val key = PreparedSrStore.ChapterKey(owner, page, page)
+            val locator = PreparedSrStore.ArchiveLocator(
+                PreparedSrIdentity.descriptorHash("file:" + file.canonicalPath), listOf("p"),
+            )
+            store.begin(key, listOf(page), 4096, locator).use { tx ->
+                tx.writePage(page, PreparedSrStore.Format.JPEG) { it.write(1) }
+                tx.commit()
+            }
+            key
+        }
+        LocalContentUtil(manga, checkNotNull(UniFile.fromFile(root)), root)
+            .deleteChapters(setOf(51L, 52L, 999L)) { PreparedSrOriginalDeletion.capture(store, it, tree = false) }
+        assertFalse(files[0].exists())
+        assertNull(store.open(keys[0]))
+        store.open(keys[1])!!.close() // already absent before the app tried; not proof of deletion
+        store.open(keys[2])!!.close()
+        assertEquals("original three", files[2].readText())
+    }
 
 	private fun writeIndex(manga: Content, chapters: Map<ContentChapter, String>) {
 		val index = ContentIndex(null).apply {

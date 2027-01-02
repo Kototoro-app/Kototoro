@@ -44,6 +44,8 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.parsers.model.ContentSource
 import org.skepsun.kototoro.parsers.model.ContentType
 import org.skepsun.kototoro.reader.translate.domain.ReaderPageTranslationProcessor
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrRuntime
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrArchiveCoordinator
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import java.io.File
 import java.nio.file.Files
@@ -297,6 +299,28 @@ class PageLoaderTranslationReuseTest {
     }
 
     @Test
+    fun `prepared archive hit uses stored image without inference even in power save`() = runBlocking<Unit> {
+        val url = "file+zip:///fixture.cbz#chapter/1.jpg"
+        val page = page(id = 405L).copy(url = url)
+        val archiveUri = mockk<Uri>(relaxed = true) { every { scheme } returns "file+zip" }
+        every { Uri.parse(url) } returns archiveUri
+        val session = mockk<PreparedSrArchiveCoordinator.ReadSession>(relaxed = true)
+        val h = Harness(coroutineContext, superResolution = true, translation = false, powerSave = true)
+        try {
+            every { h.preparedRuntime.readable } returns true
+            every { h.preparedRuntime.openReadSession() } returns session
+            every { session.hasCandidate(archiveUri) } returns true
+            coEvery { h.srManager.preparedRecipe(any(), any(), any()) } returns "fixture-recipe"
+            coEvery { session.page(archiveUri, "fixture-recipe") } returns translatedFile
+            val identity = withTimeout(TEST_TIMEOUT_MS) { h.loader.loadPageIdentity(page, force = false) }
+            identity.sourceUri shouldBe archiveUri
+            identity.displayUri shouldBe translatedUri
+            identity.isSuperResolution shouldBe true
+            coVerify(exactly = 0) { h.srManager.processImage(any(), any(), any(), any(), any(), any()) }
+        } finally { h.close() }
+    }
+
+    @Test
     fun `super resolution upscales the original page and redraws the translation on it`() = runBlocking<Unit> {
         val page = page(id = 401L)
         val upscaled = mockk<Uri>()
@@ -408,7 +432,10 @@ class PageLoaderTranslationReuseTest {
     private inner class Harness(
         parentContext: kotlin.coroutines.CoroutineContext,
         superResolution: Boolean = false,
+        translation: Boolean = true,
+        powerSave: Boolean = false,
     ) {
+        val preparedRuntime = mockk<PreparedSrRuntime>(relaxed = true)
         val srManager = mockk<ReaderSuperResolutionManager>(relaxed = true)
         var redraw: suspend (suspend () -> Uri?) -> Uri? = { null }
         val job = SupervisorJob(parentContext[kotlinx.coroutines.Job])
@@ -436,10 +463,10 @@ class PageLoaderTranslationReuseTest {
             every { lifecycle.lifecycleScope } returns retainedScope
             // Upscaling is skipped on a device short of memory.
             every { context.ramAvailable } returns Long.MAX_VALUE
-            every { context.isPowerSaveMode() } returns false
+            every { context.isPowerSaveMode() } returns powerSave
 
             val settings = mockk<AppSettings>(relaxed = true) {
-                every { isReaderTranslationEnabled } returns true
+                every { isReaderTranslationEnabled } returns translation
                 every { isReaderTranslationShowTranslated } returns true
                 every { isReaderSuperResolutionEnabled } returns superResolution
                 every { isPagesPreloadEnabled } returns true
@@ -511,6 +538,7 @@ class PageLoaderTranslationReuseTest {
                 downloadSlowdownDispatcher = mockk<DownloadSlowdownDispatcher>(relaxed = true),
                 enhancementController = controller,
                 srManager = srManager,
+                preparedSrRuntime = preparedRuntime,
             )
         }
 

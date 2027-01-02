@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.hilt.work.WorkerAssistedFactory
@@ -141,6 +142,8 @@ import org.skepsun.kototoro.parsers.util.requireBody
 import org.skepsun.kototoro.parsers.util.await
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrRuntime
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrIdentity
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.novel.NovelContentLoader
 import org.skepsun.kototoro.reader.novel.NovelHtmlImageResolver
@@ -202,6 +205,7 @@ class DownloadWorker @AssistedInject constructor(
     private val novelTranslationProcessor: NovelTranslationProcessor,
     private val novelContentLoader: NovelContentLoader,
     private val superResolutionManager: ReaderSuperResolutionManager,
+    private val preparedSrRuntime: PreparedSrRuntime,
     private val chapterTranslationStore: ChapterTranslationStore,
     private val queuePreferences: DownloadQueuePreferences,
 ) : CoroutineWorker(appContext, params) {
@@ -354,6 +358,7 @@ class DownloadWorker @AssistedInject constructor(
                     }
 
                     DownloadTaskKind.PREPARE_TRANSLATION,
+                    DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION,
                     DownloadTaskKind.PREPARE_SUPER_RESOLUTION -> {
                         Log.i(
                             "DownloadWorker",
@@ -547,7 +552,13 @@ class DownloadWorker @AssistedInject constructor(
                 // 刷新缓存
                 localContentRepository.findSavedContent(executionDetails)
                 localStorageChanges.emit(localContent)
-                publishState(currentState.copy(localContent = localContent, eta = -1L, isStuck = false, isCompleted = true))
+                if (task.kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION) {
+                    // Downloading originals is only the first phase. A localContent/completed flag here
+                    // makes notifications terminal before a single page has been upscaled.
+                    publishState(currentState.copy(downloadedChapters = 0, isIndeterminate = true, eta = -1L, isStuck = false))
+                } else {
+                    publishState(currentState.copy(localContent = localContent, eta = -1L, isStuck = false, isCompleted = true))
+                }
             } catch (e: Exception) {
                 Log.e(
                     "DownloadWorker",
@@ -845,10 +856,60 @@ class DownloadWorker @AssistedInject constructor(
                 }
 
                 else -> {
-                    prepareMangaContent(subject, task)
+                    if (task.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) {
+                        preparePersistentManga(subject, task)
+                    } else {
+                        prepareMangaContent(subject, task)
+                    }
                 }
             }
         }
+    }
+
+    private suspend fun preparePersistentManga(manga: Content, task: DownloadTask) {
+        check(preparedSrRuntime.enabled) { applicationContext.getString(R.string.persistent_sr_quota_required) }
+        // Room deliberately omits the chapter list for local catalogue entries. Reopen the
+        // actual work (not a name/number match or the task's possibly truncated URL hints).
+        val source = if (manga.isLocal && manga.chapters.isNullOrEmpty()) {
+            manga.copy(chapters = LocalContentParser(manga.url.toUri()).getPersistentPreparationCatalogue())
+        } else manga
+        val requested = getChapters(source, task)
+        val local = if (requested.all { isLocalChapterUrl(it.value.url) }) requested else {
+            val matches = if (source.isLocal) emptyMap() else localContentRepository
+                .indexedPersistentPreparationChapters(source.id).groupBy { it.id }
+            requested.map { item ->
+                if (isLocalChapterUrl(item.value.url)) item else {
+                    val archived = matches[item.value.id]?.singleOrNull()?.takeIf { isLocalChapterUrl(it.url) }
+                    checkNotNull(archived) { applicationContext.getString(R.string.persistent_sr_download_required) }
+                    IndexedValue(item.index, archived)
+                }
+            }
+        }
+        // The generic downloader can rematch renamed chapters heuristically. Retained
+        // outputs require the exact IDs selected by the user as well as verified ZIP pages.
+        val selected = task.executionChapterIds?.toSet().orEmpty()
+        check(selected.isNotEmpty() && requested.map { it.value.id }.toSet() == selected &&
+            local.zip(requested).all { (archive, original) -> archive.value.id == original.value.id }) {
+            applicationContext.getString(R.string.persistent_sr_download_required)
+        }
+        // Preserve the requested order. The owner is the original
+        // source/work/chapter ID, not a re-keyed local chapter or its archive filename.
+        val model = getSuperResolutionModelId()
+        val noise = settings.readerSuperResolutionNoiseLevel
+        val quality = settings.readerSuperResolutionOutputQuality
+        for ((index, chapter) in local.withIndex()) {
+            val pages = LocalContentParser(chapter.value.url.toUri()).getSeekableArchivePages(chapter.value)
+            val owner = PreparedSrIdentity.owner(manga.source.name, manga.id, requested[index].value.id)
+            preparedSrRuntime.prepare(owner, pages.map { it.url.toUri() }, model, noise, quality) { page ->
+                checkIsPaused()
+                publishState(currentState.copy(
+                    totalChapters = local.size, currentChapter = index, totalPages = pages.size,
+                    currentPage = page, isIndeterminate = false, eta = -1L, isStuck = false,
+                ))
+            }
+            publishState(currentState.copy(downloadedChapters = index + 1))
+        }
+        publishState(currentState.copy(isCompleted = true, isIndeterminate = false, eta = -1L, isStuck = false))
     }
 
     private suspend fun prepareMangaContent(
@@ -873,10 +934,13 @@ class DownloadWorker @AssistedInject constructor(
         check(chapters.any { isPreparationChapterEligible(it.value) }) {
             "No downloaded chapter to prepare for ${manga.title}"
         }
+        val srOutputs = PreparedSuperResolutionOutputs()
+        var unavailableSrChapters = 0
         for ((chapterIndex, chapter) in chapters.withIndex()) {
             checkIsPaused()
             if (!isPreparationChapterEligible(chapter.value)) {
                 // Its download failed or was skipped; the other chapters are still worth preparing.
+                if (task.kind == DownloadTaskKind.PREPARE_SUPER_RESOLUTION) unavailableSrChapters++
                 Log.w("DownloadWorker", "prepareMangaContent skips chapter without local copy id=${chapter.value.id}")
                 continue
             }
@@ -914,15 +978,21 @@ class DownloadWorker @AssistedInject constructor(
                         val sourceUri = pageUri.takeIf { it.isZipUri() || it.isContentZipUri() }
                             ?: resolvePreparationPageUri(page)
                             ?: error("Cannot resolve page uri for ${page.url}")
-                        superResolutionManager.processImage(
+                        val output = superResolutionManager.processImage(
                             originalUri = sourceUri,
                             modelId = getSuperResolutionModelId(),
                             noiseLevel = settings.readerSuperResolutionNoiseLevel,
                             cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
                             outputQuality = settings.readerSuperResolutionOutputQuality,
                         )
+                        check(srOutputs.record(output?.toFile())) {
+                            applicationContext.getString(
+                                R.string.sr_preparation_page_unavailable, chapterIndex + 1, pageIndex + 1,
+                            )
+                        }
                     }
 
+                    DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION -> error("Wrong persistent preparation path")
                     DownloadTaskKind.DOWNLOAD,
                     DownloadTaskKind.TRANSLATE -> Unit
                 }
@@ -933,6 +1003,11 @@ class DownloadWorker @AssistedInject constructor(
                 ),
             )
         }
+        check(unavailableSrChapters == 0) {
+            applicationContext.getString(R.string.sr_preparation_missing_chapters, unavailableSrChapters)
+        }
+        val missing = srOutputs.missingCount()
+        check(missing == 0) { applicationContext.getString(R.string.sr_preparation_outputs_evicted, missing) }
         publishState(
             currentState.copy(
                 isIndeterminate = false,
@@ -3294,6 +3369,7 @@ class DownloadWorker @AssistedInject constructor(
                 if (work.state.isFinished) {
                     continue
                 }
+                if (getTask(work.id)?.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) continue
                 val request = OneTimeWorkRequestBuilder<DownloadWorker>()
                     .setConstraints(constraints)
                     .addTag(TAG)
@@ -3393,7 +3469,7 @@ class DownloadWorker @AssistedInject constructor(
                     isRetranslation = task.isRetranslation,
                 )
                 OneTimeWorkRequestBuilder<DownloadWorker>()
-                    .setConstraints(createConstraints(task.allowMeteredNetwork))
+                    .setConstraints(if (task.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) Constraints.NONE else createConstraints(task.allowMeteredNetwork))
                     .addTag(TAG)
                     .keepResultsForAtLeast(30, TimeUnit.DAYS)
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)

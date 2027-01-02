@@ -843,6 +843,11 @@ fun CacheLimitsSettingsRoute(
                 },
             ) }
         }
+        if (org.skepsun.kototoro.reader.domain.prepared.preparedSrManagementAvailable) {
+            SettingsPreferenceGroup(title = stringResource(R.string.prepared_sr_offline)) {
+                item { org.skepsun.kototoro.reader.domain.prepared.PreparedSrStorageControls() }
+            }
+        }
         SettingsPreferenceGroup(title = context.getString(R.string.video_caches)) {
             item { SettingsSliderPreference(
                 title = context.getString(R.string.video_playback_cache_limit),

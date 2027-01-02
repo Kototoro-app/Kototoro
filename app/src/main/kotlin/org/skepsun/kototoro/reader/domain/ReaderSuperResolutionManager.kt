@@ -26,6 +26,12 @@ import org.skepsun.kototoro.core.util.ext.isFileUri
 import org.skepsun.kototoro.core.util.ext.isZipUri
 import org.skepsun.kototoro.core.util.ext.toUnderlyingZipUri
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrStore
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrIdentity
+import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
+import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import org.skepsun.kototoro.reader.translate.data.RealCuganNcnnEngine
 import org.skepsun.kototoro.reader.translate.data.RealEsrganNcnnEngine
 import org.skepsun.kototoro.reader.translate.data.Anime4kImageEngine
@@ -81,6 +87,35 @@ class ReaderSuperResolutionManager @Inject constructor(
         cacheLimitMb: Int,
         skipFromWidth: Int = 0,
         outputQuality: Int = DEFAULT_OUTPUT_QUALITY,
+    ): Uri? = processImageImpl(originalUri, modelId, noiseLevel, cacheLimitMb, skipFromWidth, outputQuality, null)
+
+    private data class PreparedTarget(val transaction: PreparedSrStore.Transaction, val pageId: String, val recipe: String)
+    private var activePreparedRecipe: String? = null
+
+    /** Explicit offline preparation writes directly to its bounded generation, never to the ephemeral LRU. */
+    internal suspend fun prepareImage(
+        originalUri: Uri,
+        modelId: String,
+        noiseLevel: Int,
+        outputQuality: Int,
+        transaction: PreparedSrStore.Transaction,
+        pageId: String,
+        recipe: String,
+    ): Boolean {
+        if (preparedRecipe(modelId, noiseLevel, outputQuality) != recipe) return false
+        return processImageImpl(
+            originalUri, modelId, noiseLevel, 0, 0, outputQuality, PreparedTarget(transaction, pageId, recipe),
+        ) != null && preparedRecipe(modelId, noiseLevel, outputQuality) == recipe
+    }
+
+    private suspend fun processImageImpl(
+        originalUri: Uri,
+        modelId: String,
+        noiseLevel: Int,
+        cacheLimitMb: Int,
+        skipFromWidth: Int,
+        outputQuality: Int,
+        preparedTarget: PreparedTarget?,
     ): Uri? = if (EditionProfile.isPure) null else withContext(Dispatchers.IO) {
         val source = resolveSource(originalUri) ?: return@withContext null
         val effectiveQuality = normalizeOutputQuality(outputQuality)
@@ -90,7 +125,7 @@ class ReaderSuperResolutionManager @Inject constructor(
         val cachedFile = OUTPUT_EXTENSIONS.firstNotNullOfOrNull { extension ->
             File(cacheDir, "sr_$hash.$extension").takeIf { it.exists() && it.length() > 0 }
         }
-        if (cachedFile != null) {
+        if (cachedFile != null && preparedTarget == null) {
             Log.d(TAG, "Using cached SR image: ${cachedFile.name}")
             updateCacheLru(cachedFile)
             return@withContext cachedFile.toUri()
@@ -125,7 +160,12 @@ class ReaderSuperResolutionManager @Inject constructor(
         val resultBitmap: Bitmap? = try {
             engineMutex.withLock {
                 if (!isActive) return@withLock null
+                if (preparedTarget != null && activePreparedRecipe != preparedTarget.recipe) {
+                    releaseEngines()
+                    activeModelId = null
+                }
                 initEngineIfNeeded(modelId)
+                activePreparedRecipe = preparedTarget?.recipe
 
                 val isEsrgan = modelId.contains("realesrgan", ignoreCase = true)
                 val ncnnModel = NcnnModel.of(modelId)
@@ -193,11 +233,24 @@ class ReaderSuperResolutionManager @Inject constructor(
             } else {
                 Bitmap.CompressFormat.WEBP to "webp"
             }
+            if (preparedTarget != null) {
+                try {
+                    check(resultBitmap.width > 0 && resultBitmap.height > 0)
+                    val preparedFormat = if (isOpaqueSource) PreparedSrStore.Format.JPEG else PreparedSrStore.Format.WEBP
+                    preparedTarget.transaction.writePage(preparedTarget.pageId, preparedFormat) { output ->
+                        check(resultBitmap.compress(format, effectiveQuality, output)) { "Prepared SR image encoding failed" }
+                    }
+                    // Internal success marker. The staged path intentionally never escapes.
+                    return@withContext originalUri
+                } finally {
+                    resultBitmap.recycle()
+                }
+            }
             val outputFile = File(cacheDir, "sr_$hash.$extension")
             val partFile = File(cacheDir, "sr_$hash.$extension.part")
             try {
                 FileOutputStream(partFile).use { out ->
-                    resultBitmap.compress(format, effectiveQuality, out)
+                    check(resultBitmap.compress(format, effectiveQuality, out)) { "SR image encoding failed" }
                 }
                 check(partFile.renameTo(outputFile)) { "Cannot publish ${outputFile.name}" }
                 manageCache(cacheLimitMb)
@@ -206,11 +259,11 @@ class ReaderSuperResolutionManager @Inject constructor(
                     "SR done ${boundsOpts.outWidth}x${boundsOpts.outHeight}: wait+decode=${decodedAt - startedAt}ms " +
                         "process=${processedAt - decodedAt}ms save=${SystemClock.elapsedRealtime() - processedAt}ms",
                 )
-                return@withContext outputFile.toUri()
+                return@withContext outputFile.takeIf { it.isFile && it.length() > 0L }?.toUri()
             } catch (e: Exception) {
                 Log.e(TAG, "NCNN SR Processing Save failed", e)
                 partFile.delete()
-                outputFile.delete()
+                // The final name is published atomically. Do not remove another writer's valid result.
             } finally {
                 resultBitmap.recycle()
             }
@@ -292,6 +345,82 @@ class ReaderSuperResolutionManager @Inject constructor(
         val decode: (BitmapFactory.Options) -> Bitmap?,
     )
 
+    private data class ModelFileKey(val path: String, val length: Long, val modified: Long)
+    private val preparedModelDigests = ConcurrentHashMap<ModelFileKey, String>()
+    private val preparedShaderDigests = ConcurrentHashMap<String, String>()
+
+    /**
+     * No model download or engine initialization. A missing/unreadable local model cannot establish
+     * a matching recipe; the reader falls back rather than rendering an unverified preparation.
+     */
+    internal suspend fun preparedRecipe(modelId: String, noiseLevel: Int, outputQuality: Int): String? = withContext(Dispatchers.IO) {
+        if (EditionProfile.isPure) return@withContext null
+        try {
+            if (preparedModelDigests.size > 64) preparedModelDigests.clear()
+            val revision: String
+            val scale: Int
+            if (modelId.startsWith("ANIME4K_")) {
+                val preset = anime4kPreset(modelId)
+                revision = preset.joinToString("|") { name ->
+                    val file = File(Anime4KShaderAssets.installedShaderDirectory(context), name)
+                    val value = if (file.isFile) {
+                        val key = ModelFileKey(file.canonicalPath, file.length(), file.lastModified())
+                        preparedModelDigests.computeIfAbsent(key) { file.inputStream().use { digest(it) } }.also {
+                            check(file.length() == key.length && file.lastModified() == key.modified)
+                        }
+                    } else {
+                        preparedShaderDigests.computeIfAbsent(name) { context.assets.open("shaders/$name").use { digest(it) } }
+                    }
+                    name + ":" + value
+                }
+                scale = if (modelId == "ANIME4K_C" || modelId == "ANIME4K_CA") 1 else 2
+            } else {
+                val catalog = OnnxOfficialModelCatalog.findById(modelId)
+                    ?.takeIf { it.category == OnnxModelCategory.IMAGE_SUPER_RESOLUTION } ?: return@withContext null
+                if (!onnxModelManager.isModelDownloaded(modelId)) return@withContext null
+                val model = NcnnModel.of(modelId)
+                scale = model.scale
+                val dir = onnxModelManager.getModelDir(modelId)
+                val artifacts = listOf("${model.fileName}.param", "${model.fileName}.bin").map { name ->
+                    val file = dir.walkTopDown().firstOrNull { it.isFile && it.name == name } ?: return@withContext null
+                    val key = ModelFileKey(file.canonicalPath, file.length(), file.lastModified())
+                    val value = preparedModelDigests.computeIfAbsent(key) { file.inputStream().use { digest(it) } }
+                    check(file.length() == key.length && file.lastModified() == key.modified)
+                    name + ":" + value
+                }
+                revision = listOf(catalog.id, catalog.version, catalog.sha256.orEmpty()).plus(artifacts).joinToString("|")
+            }
+            PreparedSrIdentity.recipe(
+                "android-native-sr-v1:$modelId", revision, scale, noiseLevel, normalizeOutputQuality(outputQuality), "android-jpeg-webp-v1",
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun digest(input: java.io.InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+        return digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    }
+
+    private fun anime4kPreset(modelId: String) = when (modelId) {
+        "ANIME4K_A" -> Anime4KShaderAssets.modeAPreset
+        "ANIME4K_B" -> Anime4KShaderAssets.modeBPreset
+        "ANIME4K_C" -> Anime4KShaderAssets.modeCPreset
+        "ANIME4K_AA" -> Anime4KShaderAssets.modeAPlusPreset
+        "ANIME4K_BB" -> Anime4KShaderAssets.modeBPlusPreset
+        "ANIME4K_CA" -> Anime4KShaderAssets.modeCAPlusPreset
+        else -> Anime4KShaderAssets.modeAPreset
+    }
+
     private suspend fun initEngineIfNeeded(modelId: String) {
         if (activeModelId == modelId) {
             if (realesrganEngine != null || realcuganEngine != null || anime4kEngine != null) return
@@ -301,15 +430,7 @@ class ReaderSuperResolutionManager @Inject constructor(
         consecutiveFailures = 0  // reset counter when switching engines
 
         if (modelId.startsWith("ANIME4K_")) {
-            val preset = when (modelId) {
-                "ANIME4K_A" -> Anime4KShaderAssets.modeAPreset
-                "ANIME4K_B" -> Anime4KShaderAssets.modeBPreset
-                "ANIME4K_C" -> Anime4KShaderAssets.modeCPreset
-                "ANIME4K_AA" -> Anime4KShaderAssets.modeAPlusPreset
-                "ANIME4K_BB" -> Anime4KShaderAssets.modeBPlusPreset
-                "ANIME4K_CA" -> Anime4KShaderAssets.modeCAPlusPreset
-                else -> Anime4KShaderAssets.modeAPreset
-            }
+            val preset = anime4kPreset(modelId)
             val shadersDir = Anime4KShaderAssets.ensureShadersCopied(context)
             anime4kEngine = Anime4kImageEngine(context)
             anime4kEngine?.initialize(shadersDir, preset)

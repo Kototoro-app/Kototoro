@@ -140,6 +140,7 @@ class LocalContentZipOutput(
             manga: Content,
             idsToRemove: Set<Long>,
             cacheDir: File,
+            onSkippedEntry: ((String) -> Unit)? = null,
         ) {
             val localFile = runInterruptible(Dispatchers.IO) {
                 File.createTempFile("filter_", ".cbz", cacheDir).also { target ->
@@ -147,7 +148,7 @@ class LocalContentZipOutput(
                 }
             }
             try {
-                filterChapters(localFile, manga, idsToRemove)
+                filterChapters(localFile, manga, idsToRemove, onSkippedEntry)
                 runInterruptible(Dispatchers.IO) {
                     localFile.inputStream().use { input -> file.openOutputStream().use(input::copyTo) }
                 }
@@ -156,7 +157,7 @@ class LocalContentZipOutput(
             }
         }
 
-        suspend fun filterChapters(file: File, manga: Content, idsToRemove: Set<Long>) =
+        suspend fun filterChapters(file: File, manga: Content, idsToRemove: Set<Long>, onSkippedEntry: ((String) -> Unit)? = null) =
             runInterruptible(Dispatchers.IO) {
                 val subject = LocalContentZipOutput(
                     checkNotNull(UniFile.fromFile(file)) { "Cannot resolve UniFile for $file" },
@@ -196,6 +197,8 @@ class LocalContentZipOutput(
                                         patterns.any { it.matches(name) }
                                     ) {
                                         subject.output.copyEntryFrom(zip, entry)
+                                    } else {
+                                        onSkippedEntry?.invoke(entry.name)
                                     }
                                 }
                             }

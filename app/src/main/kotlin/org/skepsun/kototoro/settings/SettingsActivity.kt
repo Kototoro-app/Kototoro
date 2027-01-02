@@ -1498,6 +1498,9 @@ class SettingsActivity :
                         openDestination(SettingsDestination.ChangelogSettings, null, false)
                     },
                     onLinkClick = { key -> openAboutLink(key) },
+                    onDiagnosticsClick = {
+                        startActivity(android.content.Intent(this, org.skepsun.kototoro.settings.about.DiagnosticSessionActivity::class.java))
+                    },
                     onCrashLogsClick = {
                         startActivity(org.skepsun.kototoro.settings.about.crashlog.CrashLogActivity.newIntent(this))
                     },
