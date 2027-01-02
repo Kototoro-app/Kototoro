@@ -5,6 +5,7 @@
     <string name="prepared_sr_read_only">只读（不新增图像）</string>
     <string name="prepared_sr_clear">移除离线超分图像</string>
     <string name="prepared_sr_clear_message">只移除所选超分副本，不更改原始下载和阅读历史。正在阅读的页面会在关闭阅读器后释放空间。</string>
+    <string name="prepared_sr_clear_all_message">这将移除此设备上的全部离线超分副本，保留原始下载和阅读历史。正在阅读的页面会在关闭阅读器后释放空间。</string>
     <string name="prepared_sr_space">已用 %1$s · 预留 %2$s · 还可写入 %3$s</string>
     <string name="prepared_sr_failed">无法更新离线超分图像，请检查存储权限或等待当前处理结束。</string>
     <string name="prepared_sr_checking">正在检查本地章节…</string>

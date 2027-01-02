@@ -491,6 +491,9 @@ class LocalContentParser {
         val original = chapter.url.toUri()
         if (!original.isContentZipUri() && original.scheme != "content") {
             require(original.isZipUri() || original.isFileUri())
+            // Unpacked folders, PDFs and loose images are not persistent ZIPs. In particular,
+            // do not enumerate a folder's entire subtree merely to disable the offline action.
+            if (original.isFileUri()) require(original.toFile().isZipArchive)
             return getPages(chapter)
         }
         val document = original.toUnderlyingZipUri().buildUpon().fragment(null).build()

@@ -62,6 +62,8 @@ class PreparedSrControlsTest {
             assertEquals(1, urls.size)
             assertEquals(PreparedSrRuntime.Status.NOT_PREPARED, rt.inspect(key, item).status)
             assertEquals(PreparedSrRuntime.Status.UNAVAILABLE, rt.inspect(key, chapter("https://example.invalid/book")).status)
+            val loose = File(root, "loose").apply { mkdirs() }
+            assertEquals(PreparedSrRuntime.Status.UNAVAILABLE, rt.inspect(key, chapter(loose.toURI().toString())).status)
             rt.setQuota(256)
             val model = settings.readerSuperResolutionAnime4kMode
             val noise = settings.readerSuperResolutionNoiseLevel

@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.domain.prepared
 
 import android.content.ContextWrapper
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.text.format.Formatter
 import android.view.accessibility.AccessibilityNodeInfo
@@ -27,6 +28,11 @@ import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentChapter
 import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
+import com.github.tvbox.osc.base.App
+import org.skepsun.kototoro.core.util.ext.toZipUri
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import java.util.concurrent.atomic.AtomicReference
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -47,7 +53,18 @@ class PreparedSrControlsUiTest {
             rating = -1f, contentRating = null, coverUrl = null, tags = emptySet(), state = null, authors = emptySet(),
             chapters = listOf(chapter), source = source)
         val temp = AtomicInteger()
-        val persistent = AtomicInteger()
+        val persistent = AtomicReference<Set<Long>>(emptySet())
+        val archive = File(files, "selected.cbz")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("1.jpg"))
+            val pixel = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+            try { check(pixel.compress(Bitmap.CompressFormat.JPEG, 90, zip)) } finally { pixel.recycle() }
+            zip.closeEntry()
+        }
+        val downloaded = chapter.copy(id = 8, url = archive.toZipUri("").toString())
+        val bridge = App::class.java.getDeclaredField("bridgeContext").apply { isAccessible = true }
+        val old = bridge.get(null)
+        bridge.set(null, context)
         try {
             val intent = Intent(base, IdleProbeActivity::class.java).putExtra("scene_recovery", true)
             ActivityScenario.launch<IdleProbeActivity>(intent).use { scenario ->
@@ -60,19 +77,21 @@ class PreparedSrControlsUiTest {
                 assertEquals(256, runBlocking { PreparedSrRuntime(context, settings, manager).space().quotaMb })
                 fun select() = scenario.onActivity { it.setContent {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        MaterialTheme { PreparedSrSelectionDialog(work, listOf(chapter), {}, { temp.incrementAndGet() },
-                            { persistent.incrementAndGet() }, rt) }
+                        MaterialTheme { PreparedSrSelectionDialog(work, listOf(chapter, downloaded), {}, { temp.incrementAndGet() },
+                            { persistent.set(it) }, rt) }
                     }
                 } }
                 select()
                 click(base.getString(R.string.prepared_sr_temporary))
                 waitFor { temp.get() == 1 }
                 click(base.getString(R.string.prepared_sr_offline))
-                waitFor { find(base.getString(R.string.prepared_sr_counts, 0, 1, 0, 0, 0, 0, 1)) != null }
-                assertEquals(0, persistent.get())
+                waitFor { find(base.getString(R.string.prepared_sr_counts, 1, 2, 0, 0, 0, 1, 1)) != null }
+                assertTrue(persistent.get().isEmpty())
+                click(base.getString(R.string.prepared_sr_prepare_count, 1))
+                waitFor { persistent.get() == setOf(downloaded.id) }
                 assertEquals(1, temp.get())
             }
-        } finally { manager.release(); files.deleteRecursively() }
+        } finally { bridge.set(null, old); manager.release(); files.deleteRecursively() }
     }
 
     private fun find(text: String): AccessibilityNodeInfo? {

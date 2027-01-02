@@ -49,11 +49,11 @@ internal fun PreparedSrStorageControls(rt: PreparedSrRuntime = runtime()) {
     LaunchedEffect(rt, refresh, lifecycle) {
         try {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-              while (true) {
-                usage = rt.space()
-                failed = false
-                delay(5_000)
-              }
+                while (true) {
+                    usage = rt.space()
+                    failed = false
+                    delay(5_000)
+                }
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
@@ -96,16 +96,16 @@ internal fun PreparedSrStorageControls(rt: PreparedSrRuntime = runtime()) {
             onClick = { confirming = true },
         )
     }
-    if (confirming) RemovePreparedDialog(onDismiss = { confirming = false }) {
+    if (confirming) RemovePreparedDialog(all = true, onDismiss = { confirming = false }) {
         confirming = false; change { rt.clearPrepared() }
     }
 }
 
 @Composable
-private fun RemovePreparedDialog(onDismiss: () -> Unit, onRemove: () -> Unit) {
+private fun RemovePreparedDialog(all: Boolean, onDismiss: () -> Unit, onRemove: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss, title = { Text(stringResource(R.string.prepared_sr_clear)) },
-        text = { Text(stringResource(R.string.prepared_sr_clear_message)) },
+        text = { Text(stringResource(if (all) R.string.prepared_sr_clear_all_message else R.string.prepared_sr_clear_message)) },
         confirmButton = { TextButton(onClick = onRemove) { Text(stringResource(android.R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
@@ -176,7 +176,7 @@ internal fun PreparedSrSelectionDialog(
             onClick = { onPersistent(eligible) }) { Text(stringResource(R.string.prepared_sr_prepare_count, eligible.size)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
-    if (confirming) RemovePreparedDialog(onDismiss = { confirming = false }) {
+    if (confirming) RemovePreparedDialog(all = false, onDismiss = { confirming = false }) {
         confirming = false
         val owners = retained.map(::owner)
         scope.launch {
