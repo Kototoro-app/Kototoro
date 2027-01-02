@@ -868,19 +868,31 @@ class DownloadWorker @AssistedInject constructor(
 
     private suspend fun preparePersistentManga(manga: Content, task: DownloadTask) {
         check(preparedSrRuntime.enabled) { applicationContext.getString(R.string.persistent_sr_quota_required) }
-        val requested = getChapters(manga, task)
-        val local = resolvePreparationChapters(manga, task)
-        check(requested.size == local.size && local.all { isPreparationChapterEligible(it.value) }) {
-            applicationContext.getString(R.string.persistent_sr_download_required)
+        // Room deliberately omits the chapter list for local catalogue entries. Reopen the
+        // actual work (not a name/number match or the task's possibly truncated URL hints).
+        val source = if (manga.isLocal && manga.chapters.isNullOrEmpty()) {
+            manga.copy(chapters = LocalContentParser(manga.url.toUri()).getPersistentPreparationCatalogue())
+        } else manga
+        val requested = getChapters(source, task)
+        val local = if (requested.all { isLocalChapterUrl(it.value.url) }) requested else {
+            val matches = if (source.isLocal) emptyMap() else localContentRepository
+                .indexedPersistentPreparationChapters(source.id).groupBy { it.id }
+            requested.map { item ->
+                if (isLocalChapterUrl(item.value.url)) item else {
+                    val archived = matches[item.value.id]?.singleOrNull()?.takeIf { isLocalChapterUrl(it.url) }
+                    checkNotNull(archived) { applicationContext.getString(R.string.persistent_sr_download_required) }
+                    IndexedValue(item.index, archived)
+                }
+            }
         }
-        // Generic download tasks can rematch renamed chapters heuristically; never retain
-        // a different chapter as an offline derivative of the user's explicit selection.
+        // The generic downloader can rematch renamed chapters heuristically. Retained
+        // outputs require the exact IDs selected by the user as well as verified ZIP pages.
         val selected = task.executionChapterIds?.toSet().orEmpty()
         check(selected.isNotEmpty() && requested.map { it.value.id }.toSet() == selected &&
             local.zip(requested).all { (archive, original) -> archive.value.id == original.value.id }) {
             applicationContext.getString(R.string.persistent_sr_download_required)
         }
-        // resolvePreparationChapters preserves requested order. The owner is the original
+        // Preserve the requested order. The owner is the original
         // source/work/chapter ID, not a re-keyed local chapter or its archive filename.
         val model = getSuperResolutionModelId()
         val noise = settings.readerSuperResolutionNoiseLevel

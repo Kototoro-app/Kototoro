@@ -54,6 +54,25 @@ class PreparedSrControlsTest {
             val source = LocalMangaSource
             val key = PreparedSrIdentity.owner(source.name, 42, 17)
             make(0xff224488.toInt())
+            // As with a restarted local WorkManager task, no Room chapter rows are available.
+            val catalogue = LocalContentParser(archive).getContent(withDetails = true).manga
+            val reloaded = LocalContentParser(catalogue.url.toUri()).getPersistentPreparationCatalogue()
+            assertEquals(catalogue.chapters!!.map { it.id to it.url }, reloaded.map { it.id to it.url })
+            assertFalse(reloaded.isEmpty())
+            val document = androidx.core.content.FileProvider.getUriForFile(base, "${base.packageName}.files", archive)
+            val selectedViaDocument = LocalContentParser(document).getContent(withDetails = true).manga.chapters!!
+            assertEquals(selectedViaDocument.map { it.id to it.url },
+                LocalContentParser(document).getPersistentPreparationCatalogue().map { it.id to it.url })
+            val dir = File(root, "readonly-scan").apply { mkdirs() }
+            archive.copyTo(File(dir, "chapter1.cbz"))
+            val filesBefore = dir.list()!!.toSet()
+            assertEquals(1, LocalContentParser(dir.toURI().toString().toUri()).getPersistentPreparationCatalogue().size)
+            assertEquals(filesBefore, dir.list()!!.toSet())
+            val unexpected = File(dir, "replaced.txt").apply { writeText("synthetic") }
+            assertTrue(runCatching {
+                LocalContentParser(dir.toURI().toString().toUri()).getPersistentPreparationCatalogue()
+            }.isFailure)
+            assertEquals(filesBefore + unexpected.name, dir.list()!!.toSet())
             val bytes = archive.readBytes()
             fun chapter(url: String) = ContentChapter(id = 17, title = "Chapter", number = 1f, volume = 0, url = url,
                 scanlator = null, uploadDate = 0L, branch = null, source = source)

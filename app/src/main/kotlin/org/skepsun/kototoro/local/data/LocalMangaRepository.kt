@@ -189,6 +189,15 @@ class LocalMangaRepository @Inject constructor(
         return list
     }
 
+    /** Exact registered download root only: persistent preparation must not scan unrelated
+     * providers, materialize their files, or rematch a different work by title. */
+    internal suspend fun indexedPersistentPreparationChapters(workId: Long): List<ContentChapter> {
+        val path = db.getLocalContentIndexDao().findPath(workId) ?: return emptyList()
+        val raw = path.toUri()
+        val uri = if (raw.scheme == null) File(path).toUri() else raw
+        return LocalContentParser(uri).getPersistentPreparationCatalogue()
+    }
+
     override suspend fun getDetails(manga: Content): Content = when {
         !manga.isLocal -> {
             findSavedContent(manga, withDetails = true)?.manga
