@@ -169,12 +169,12 @@ object DualScreenCoordinator {
             )
         }.sortedBy { it.id }
         val inputs = context.getSystemService(InputManager::class.java)
-        val controllers = (inputs?.inputDeviceIds ?: intArrayOf()).mapNotNull { inputs?.getInputDevice(it) }
+        val controllers = (inputs?.inputDeviceIds ?: intArrayOf()).asSequence().mapNotNull { inputs?.getInputDevice(it) }
             .filter { device ->
                 !device.isVirtual && (Build.VERSION.SDK_INT < 29 || device.isEnabled) &&
                     (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
                         device.supportsSource(InputDevice.SOURCE_JOYSTICK))
-            }
+            }.toList()
         return DualScreenTopology.resolve(
             currentDisplayId = activityDisplayId(context),
             displays = displays,
