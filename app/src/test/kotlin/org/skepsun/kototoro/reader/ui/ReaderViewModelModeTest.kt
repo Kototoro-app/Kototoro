@@ -8,15 +8,18 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -56,6 +59,8 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -95,6 +100,7 @@ class ReaderViewModelModeTest {
         every { snapshot() } returns pages
         every { snapshotReaderWindow(any(), any()) } returns pages
     }
+    private var isSettingOn = false
     private lateinit var viewModel: ReaderViewModel
 
     @BeforeEach
@@ -114,9 +120,12 @@ class ReaderViewModelModeTest {
         historyRepository: HistoryRepository = mockk(relaxed = true),
         loader: ChaptersLoader = chaptersLoader,
         data: ContentDataRepository = mockk(relaxed = true),
+        settingChanges: Flow<String?> = emptyFlow(),
     ): ReaderViewModel {
         val settings = mockk<AppSettings>(relaxed = true) {
-            every { observeChanges() } returns emptyFlow()
+            every { observeChanges() } returns settingChanges
+            every { isMergeRepeatedChapters } answers { isSettingOn }
+            every { isWebtoonPullGestureEnabled } answers { isSettingOn }
             every { isReaderSplitPagesEnabled } returns false
             every { isReaderChapterBreakEnabled } returns false
         }
@@ -177,6 +186,67 @@ class ReaderViewModelModeTest {
         assertEquals(ReaderMode.WEBTOON, viewModel.readerMode.value)
         assertEquals(ReaderState(5L, 3, 0), viewModel.content.value.state)
         assertEquals(pages, viewModel.content.value.pages)
+    }
+
+    @Test
+    fun `start-up work that gets a thread late leaves the shown pages alone`() = runBlocking {
+        for ((mode, key) in listOf(
+            ReaderMode.STANDARD to AppSettings.KEY_MERGE_REPEATED_CHAPTERS,
+            ReaderMode.WEBTOON to AppSettings.KEY_WEBTOON_PULL_GESTURE,
+        )) {
+            shownMode.value = mode
+            isSettingOn = false
+            val settingChanges = MutableSharedFlow<String?>(extraBufferCapacity = 1)
+            val shown = ReaderContent(pages, ReaderState(5L, 0, 0))
+            val opened = whileBackgroundIsBusy {
+                createViewModel(settingChanges = settingChanges).also {
+                    it.mangaDetails.value = ContentDetails(manga)
+                    it.readingState.value = ReaderState(5L, 1, 0)
+                    it.content.value = shown
+                }
+            }
+            try {
+                assertSame(shown, opened.content.value, "$mode")
+
+                // Changing the setting still publishes the pages again.
+                isSettingOn = true
+                settingChanges.emit(key)
+                val changed = withTimeout(30.seconds) { opened.content.first { it !== shown } }
+                assertEquals(ReaderState(5L, 1, 0), changed.state, "$mode")
+            } finally {
+                opened.viewModelScope.cancel()
+            }
+        }
+    }
+
+    /** Runs [block] while `Dispatchers.Default` has no free thread. Returns after the work it queued there has run. */
+    private fun <T> whileBackgroundIsBusy(block: () -> T): T {
+        val release = occupyBackground()
+        val result = try {
+            block()
+        } finally {
+            release()
+        }
+        // The queue is in order, so all threads can only be taken again once the work from [block] let go of them.
+        occupyBackground().invoke()
+        return result
+    }
+
+    private fun occupyBackground(): () -> Unit {
+        val threads = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+        val occupied = CountDownLatch(threads)
+        val released = CountDownLatch(1)
+        repeat(threads) {
+            CoroutineScope(Dispatchers.Default).launch {
+                occupied.countDown()
+                released.await()
+            }
+        }
+        if (!occupied.await(30, TimeUnit.SECONDS)) {
+            released.countDown()
+            error("Dispatchers.Default did not become free")
+        }
+        return released::countDown
     }
 
     @Test
