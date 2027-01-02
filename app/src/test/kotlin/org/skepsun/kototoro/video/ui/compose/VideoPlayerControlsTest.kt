@@ -6,6 +6,15 @@ import org.junit.jupiter.api.Test
 class VideoPlayerControlsTest {
 
     @Test
+    fun `markers show saved absolute positions but not unset values`() {
+        assertEquals(null, videoMarkerTime(0L))
+        assertEquals(null, videoMarkerTime(-1L))
+        assertEquals("00:01", videoMarkerTime(1_250L))
+        assertEquals("23:45", videoMarkerTime(1_425_000L))
+        assertEquals("01:02:03", videoMarkerTime(3_723_000L))
+    }
+
+    @Test
     fun `formats short durations as minutes and seconds`() {
         assertEquals("2:05", formatPlaybackTime(125_000L))
     }
