@@ -5,12 +5,15 @@ import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.Window
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -113,27 +116,144 @@ class VideoCompanionSecondaryDisplayTest {
             instrumentation.runOnMainSync { result = condition() }
             return result
         }
-        fun activeCompanionOnSecondary(): Boolean = onMain {
+        /** Must be invoked on the instrumentation main thread. */
+        fun actualCompanion(): VideoCompanionActivity? {
             val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-            listOf(Stage.STARTED, Stage.RESUMED, Stage.PAUSED).any { stage ->
-                monitor.getActivitiesInStage(stage).any {
-                    it is VideoCompanionActivity && it.display?.displayId == displayId && !it.isFinishing
+            return listOf(Stage.STARTED, Stage.RESUMED, Stage.PAUSED).asSequence()
+                .flatMap { monitor.getActivitiesInStage(it).asSequence() }
+                .filterIsInstance<VideoCompanionActivity>()
+                .firstOrNull { it.display?.displayId == displayId && !it.isFinishing }
+        }
+        fun activeCompanionOnSecondary(): Boolean = onMain { actualCompanion() != null }
+
+        fun findVisibleAction(root: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
+            // Compose may merge Text into the button or expose it only as a virtual child.
+            // Carry the clickable ancestor down the actual accessibility child tree.
+            var remaining = 250
+            fun visit(node: AccessibilityNodeInfo?, parentAction: AccessibilityNodeInfo?, depth: Int): AccessibilityNodeInfo? {
+                if (node == null || remaining-- <= 0 || depth > 25) return null
+                val action = if (node.isClickable) node else parentAction
+                val actualLabel = node.text?.toString()?.takeIf { it == label }
+                    ?: node.contentDescription?.toString()?.takeIf { it == label }
+                if (actualLabel != null && node.isVisibleToUser && action?.isVisibleToUser == true && action.isEnabled) {
+                    val textBounds = Rect().also(node::getBoundsInScreen)
+                    val actionBounds = Rect().also(action::getBoundsInScreen)
+                    if (actionBounds.contains(textBounds) && !actionBounds.isEmpty) return action
                 }
+                for (i in 0 until node.childCount) visit(node.getChild(i), action, depth + 1)?.let { return it }
+                return null
+            }
+            return visit(root, null, 0)
+        }
+
+        fun recordUiState(reason: String, session: VideoCompanionSession) {
+            var secondaryWindow: Window? = null
+            runCatching {
+                instrumentation.runOnMainSync {
+                    val activity = actualCompanion()
+                    secondaryWindow = activity?.window
+                    val decor = secondaryWindow?.decorView
+                    val state = session.state.value
+                    // Only flags/counters: never dump title or stream metadata from a real device.
+                    Log.i(TAG, "UI_DIAGNOSTIC $reason sessionClosed=${session.isClosed} snapshotPresent=${state != null}" +
+                        " playing=${state?.playing} loading=${state?.loading} locked=${state?.locked}" +
+                        " position=${state?.positionMs} duration=${state?.durationMs}")
+                    Log.i(TAG, "UI_DIAGNOSTIC actualDisplay=${activity?.display?.displayId}" +
+                        " lifecycle=${activity?.lifecycle?.currentState} windowFocus=${activity?.hasWindowFocus()}" +
+                        " decorShown=${decor?.isShown} decorSize=${decor?.width}x${decor?.height}" +
+                        " touchMode=${decor?.isInTouchMode} flags=${secondaryWindow?.attributes?.flags}" +
+                        " decorAccessibilityWindowId=${decor?.createAccessibilityNodeInfo()?.windowId}")
+                }
+            }.onFailure { Log.w(TAG, "Could not query actual secondary Activity", it) }
+
+            runCatching {
+                val windows = automation.windowsOnAllDisplays
+                Log.i(TAG, "UI_DIAGNOSTIC reportedDisplays=${(0 until windows.size()).map(windows::keyAt)} wanted=$displayId")
+                var remaining = 180
+                fun dump(node: AccessibilityNodeInfo?, depth: Int) {
+                    if (node == null || remaining-- <= 0 || depth > 14) return
+                    val bounds = Rect().also(node::getBoundsInScreen)
+                    Log.i(TAG, "NODE ${" ".repeat(depth)} window=${node.windowId} text=${node.text}" +
+                        " description=${node.contentDescription} class=${node.className}" +
+                        " visible=${node.isVisibleToUser} enabled=${node.isEnabled} clickable=${node.isClickable}" +
+                        " focusable=${node.isFocusable} focused=${node.isFocused} bounds=$bounds children=${node.childCount}")
+                    for (index in 0 until node.childCount) dump(node.getChild(index), depth + 1)
+                }
+                for (index in 0 until windows.size()) {
+                    val key = windows.keyAt(index)
+                    for (window in windows.valueAt(index)) {
+                        Log.i(TAG, "WINDOW mapDisplay=$key actualDisplay=${window.displayId} id=${window.id}" +
+                            " active=${window.isActive} focused=${window.isFocused} type=${window.type}" +
+                            " title=${window.title.takeIf { window.displayId == displayId }}")
+                        // The fixture only uses synthetic metadata, but trace only the target tree.
+                        if (window.displayId == displayId) {
+                            val root = window.root
+                            if (root?.packageName?.toString() == context.packageName) dump(root, 0)
+                        }
+                    }
+                }
+                val active = automation.rootInActiveWindow
+                Log.i(TAG, "ACTIVE_ROOT display=${active?.window?.displayId} window=${active?.windowId}" +
+                    " children=${active?.childCount}")
+                if (active?.window?.displayId == displayId &&
+                    active.packageName?.toString() == context.packageName) dump(active, 0)
+            }.onFailure { Log.w(TAG, "Could not query secondary accessibility windows", it) }
+
+            // Public Android Window screenshot API; secure windows may reject capture or render
+            // black. Never clear FLAG_SECURE or fabricate a capture from the primary display.
+            if (Build.VERSION.SDK_INT >= 34) {
+                runCatching {
+                    val target = secondaryWindow
+                    val screenshot = if (target == null) null else automation.takeScreenshot(target)
+                    if (screenshot == null) {
+                        Log.i(TAG, "UI_DIAGNOSTIC secondary Window screenshot unavailable (possibly FLAG_SECURE)")
+                    } else {
+                        try {
+                            val file = File(context.getExternalFilesDir(null), "duo-secondary-window-${SystemClock.uptimeMillis()}.png")
+                            file.outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            var nonBlack = 0
+                            for (y in 0 until screenshot.height step 16) for (x in 0 until screenshot.width step 16) {
+                                if (screenshot.getPixel(x, y) and 0x00ffffff != 0) nonBlack++
+                            }
+                            Log.i(TAG, "UI_DIAGNOSTIC secondary Window capture=${file.name} size=${screenshot.width}x${screenshot.height}" +
+                                " nonBlackSamples=$nonBlack")
+                        } finally {
+                            screenshot.recycle()
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "Secondary Window screenshot refused", it) }
             }
         }
-        fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
-            if (node == null) return null
-            if (node.isVisibleToUser && (node.text?.toString() == label || node.contentDescription?.toString() == label)) return node
-            for (index in 0 until node.childCount) find(node.getChild(index), label)?.let { return it }
-            return null
-        }
-        fun control(label: String): AccessibilityNodeInfo {
+
+        fun control(stringId: Int, session: VideoCompanionSession): AccessibilityNodeInfo {
+            var label = context.getString(stringId)
+            instrumentation.runOnMainSync { actualCompanion()?.getString(stringId)?.let { label = it } }
             var result: AccessibilityNodeInfo? = null
-            await("accessible real secondary-display control $label") {
-                result = automation.windowsOnAllDisplays.get(displayId).orEmpty().firstNotNullOfOrNull { find(it.root, label) }
-                result != null
+            try {
+                await("accessible real secondary-display control '$label'", timeoutMs = 35_000L) {
+                    val windows = automation.windowsOnAllDisplays.get(displayId).orEmpty()
+                    result = windows.asSequence().filter { it.displayId == displayId }
+                        .firstNotNullOfOrNull { window ->
+                            val root = window.root
+                            if (root?.packageName?.toString() == context.packageName) findVisibleAction(root, label) else null
+                        }
+                    if (result == null) {
+                        // Some services only expose the currently active window, but never accept
+                        // a root from the owner/default screen as evidence of secondary UI.
+                        val active = automation.rootInActiveWindow
+                        if (active?.window?.displayId == displayId &&
+                            active.packageName?.toString() == context.packageName) result = findVisibleAction(active, label)
+                    }
+                    result != null
+                }
+            } catch (failure: IllegalStateException) {
+                recordUiState("missing control $label", session)
+                throw failure
             }
-            return requireNotNull(result)
+            return requireNotNull(result).also {
+                Log.i(TAG, "SECONDARY_CONTROL label='$label' window=${it.windowId}" +
+                    " display=${it.window?.displayId} bounds=${Rect().also(it::getBoundsInScreen)}")
+            }
         }
         fun input(command: String) {
             // Official Android shell input interface: unlike undirected Instrumentation.sendPointerSync,
@@ -204,10 +324,25 @@ class VideoCompanionSecondaryDisplayTest {
                     return scoped
                 }
                 val first = openTestCompanion()
+                Log.i(TAG, "COMPANION_WINDOW_READY:$displayId")
+                try {
+                    await("real secondary owner snapshot ready to play", timeoutMs = 35_000L) {
+                        onMain {
+                            publish.invoke(actualOwner)
+                            val snapshot = first.state.value
+                            snapshot != null && !snapshot.loading && !snapshot.locked && !snapshot.playing &&
+                                snapshot.durationMs in 119_000L..121_000L
+                        }
+                    }
+                } catch (failure: IllegalStateException) {
+                    recordUiState("owner session not ready", first)
+                    throw failure
+                }
+                recordUiState("opened actual secondary", first)
 
                 // Touch play on the secondary display. The real owner, not a fake command sink,
                 // must resume its existing Media3 engine and publish the new playing state.
-                val playBounds = Rect().also { control(context.getString(R.string.video_play)).getBoundsInScreen(it) }
+                val playBounds = Rect().also { control(R.string.video_play, first).getBoundsInScreen(it) }
                 input("tap ${playBounds.centerX()} ${playBounds.centerY()}")
                 await("real owner playing after secondary touch") {
                     onMain {
@@ -218,7 +353,7 @@ class VideoCompanionSecondaryDisplayTest {
                     }
                 }
 
-                val pause = control(context.getString(R.string.video_pause))
+                val pause = control(R.string.video_pause, first)
                 var focusedControl: AccessibilityNodeInfo? = pause
                 while (focusedControl != null && !focusedControl.isFocusable) focusedControl = focusedControl.parent
                 val focusTarget = requireNotNull(focusedControl) { "Secondary pause has no keyboard focus target" }
