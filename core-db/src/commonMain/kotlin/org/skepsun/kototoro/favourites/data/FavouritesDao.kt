@@ -9,6 +9,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
+import org.skepsun.kototoro.core.db.dao.SQLITE_IN_CLAUSE_CHUNK_SIZE
+import org.skepsun.kototoro.core.db.dao.flatMapSqliteQueryChunks
 
 @Dao
 abstract class FavouritesDao {
@@ -50,8 +52,13 @@ abstract class FavouritesDao {
     @Query("SELECT * FROM favourites WHERE category_id = :categoryId AND deleted_at = 0")
     abstract suspend fun findActive(categoryId: Long): List<FavouriteEntity>
 
+    // Remote lists and feed membership lookups can pass every loaded title, not just one page.
+    @Transaction
+    open suspend fun findAllActiveByMangaIds(mangaIds: Collection<Long>): List<FavouriteEntity> =
+        mangaIds.distinct().flatMapSqliteQueryChunks(::findAllActiveByMangaIdsImpl)
+
     @Query("SELECT * FROM favourites WHERE manga_id IN (:mangaIds) AND deleted_at = 0")
-    abstract suspend fun findAllActiveByMangaIds(mangaIds: Collection<Long>): List<FavouriteEntity>
+    protected abstract suspend fun findAllActiveByMangaIdsImpl(mangaIds: Collection<Long>): List<FavouriteEntity>
 
     @Query("SELECT COUNT(*) FROM favourites WHERE manga_id = :mangaId AND deleted_at = 0")
     abstract suspend fun countCategories(mangaId: Long): Int
@@ -138,11 +145,20 @@ abstract class FavouritesDao {
     abstract suspend fun gc(maxDeletionTime: Long)
 
     /** Puts [mangaIds] of [categoryId] into [folder], or takes them out of any folder when it is null. */
+    @Transaction
+    open suspend fun setFolder(categoryId: Long, mangaIds: Collection<Long>, folder: String?, updatedAt: Long) {
+        for (chunk in mangaIds.distinct().chunked(SQLITE_IN_CLAUSE_CHUNK_SIZE)) {
+            setFolderImpl(categoryId, chunk, folder, updatedAt)
+        }
+    }
+
     @Query(
         "UPDATE favourites SET folder = :folder, updated_at = :updatedAt " +
             "WHERE category_id = :categoryId AND manga_id IN (:mangaIds) AND deleted_at = 0",
     )
-    abstract suspend fun setFolder(categoryId: Long, mangaIds: Collection<Long>, folder: String?, updatedAt: Long)
+    protected abstract suspend fun setFolderImpl(
+        categoryId: Long, mangaIds: Collection<Long>, folder: String?, updatedAt: Long,
+    )
 
     /** Renames a folder of [categoryId]; a null [newName] dissolves it (its works stay in the category). */
     @Query(
@@ -157,14 +173,39 @@ abstract class FavouritesDao {
     )
     abstract suspend fun findFolders(categoryId: Long): List<String>
 
+    @Transaction
+    open suspend fun setPinned(mangaIds: List<Long>, isPinned: Boolean) {
+        for (chunk in mangaIds.distinct().chunked(SQLITE_IN_CLAUSE_CHUNK_SIZE)) {
+            setPinnedImpl(chunk, isPinned)
+        }
+    }
+
     @Query("UPDATE favourites SET pinned = :isPinned WHERE manga_id IN (:mangaIds)")
-    abstract suspend fun setPinned(mangaIds: List<Long>, isPinned: Boolean)
+    protected abstract suspend fun setPinnedImpl(mangaIds: Collection<Long>, isPinned: Boolean)
+
+    @Transaction
+    open suspend fun isPinned(mangaIds: List<Long>): Boolean? {
+        // MAX remains NULL when no row matches, false if rows exist but none is pinned, true if any are pinned.
+        var result: Boolean? = null
+        for (chunk in mangaIds.distinct().chunked(SQLITE_IN_CLAUSE_CHUNK_SIZE)) {
+            when (isPinnedImpl(chunk)) {
+                true -> return true
+                false -> result = false
+                null -> Unit
+            }
+        }
+        return result
+    }
 
     @Query("SELECT MAX(pinned) FROM favourites WHERE manga_id IN (:mangaIds)")
-    abstract suspend fun isPinned(mangaIds: List<Long>): Boolean?
+    protected abstract suspend fun isPinnedImpl(mangaIds: Collection<Long>): Boolean?
+
+    @Transaction
+    open suspend fun findPinnedIds(mangaIds: List<Long>): List<Long> =
+        mangaIds.distinct().flatMapSqliteQueryChunks(::findPinnedIdsImpl)
 
     @Query("SELECT DISTINCT manga_id FROM favourites WHERE manga_id IN (:mangaIds) AND pinned = 1 AND deleted_at = 0")
-    abstract suspend fun findPinnedIds(mangaIds: List<Long>): List<Long>
+    protected abstract suspend fun findPinnedIdsImpl(mangaIds: Collection<Long>): List<Long>
 
     @Query("UPDATE favourites SET deleted_at = :deletedAt WHERE manga_id = :mangaId")
     protected abstract suspend fun setDeletedAt(mangaId: Long, deletedAt: Long)
