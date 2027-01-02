@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.TestContentSource
+import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.core.parser.ContentDataRepository
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.scrobbling.common.domain.ReadingProgressReporter
@@ -41,7 +43,11 @@ class HistoryRepositoryAutoCompletedStatusTest {
     }
 
     private fun givenPublicationState(publicationState: org.skepsun.kototoro.parsers.model.ContentState) {
-        val content = mockk<org.skepsun.kototoro.parsers.model.Content> { every { state } returns publicationState }
+        val content = Content(
+            id = MANGA_ID, title = "Fixture", altTitles = emptySet(), url = "/work", publicUrl = "",
+            rating = 0f, contentRating = null, coverUrl = null, tags = emptySet(), state = publicationState,
+            authors = emptySet(), source = TestContentSource,
+        )
         coEvery { mangaRepository.findContentById(MANGA_ID, withChapters = false) } returns content
     }
 
