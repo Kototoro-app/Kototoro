@@ -95,7 +95,23 @@ class VideoPlayerTimelineScrubIntegrationTest {
             // Long and short positions use the same clock irrespective of this episode's duration.
             settings.setIntroEndMs(work.id, 2_000L)
             settings.setOutroStartMs(work.id, 3_725_000L)
-            openWork(work).use {
+            openWork(work).use { scenario ->
+                // Keep the fixture still while selecting its current position in the actual menu.
+                val engineField = VideoPlayerActivity::class.java.getDeclaredField("videoPlayer").apply { isAccessible = true }
+                var prepared = false
+                val deadline = SystemClock.uptimeMillis() + 12_000L
+                while (!prepared && SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity {
+                        val player = engineField.get(it) as? VideoPlayerEngine
+                        if (player?.snapshot?.status == VideoPlaybackStatus.READY) {
+                            player.pause()
+                            player.seekTo(6_000L)
+                            prepared = true
+                        }
+                    }
+                    if (!prepared) SystemClock.sleep(80)
+                }
+                check(prepared) { "Local fixture not ready" }
                 click(more)
                 waitFor("$intro 00:02")
                 waitFor("$outro 01:02:05")
@@ -110,6 +126,10 @@ class VideoPlayerTimelineScrubIntegrationTest {
                 waitFor(intro)
                 waitFor("$outro 01:02:05")
                 assertEquals(0L, settings.getIntroEndMs(work.id))
+                click(intro)
+                click(more)
+                waitFor("$intro 00:06")
+                assertEquals(6_000L, settings.getIntroEndMs(work.id))
             }
             openWork(other).use {
                 click(more)
