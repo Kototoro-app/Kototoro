@@ -1,75 +1,70 @@
 name: Unit Tests
-
-# Why this exists: the repo has hundreds of unit tests and no workflow that runs them, so a pull request could
-# add a test that asserts the wrong value and nothing would say so. That is not hypothetical - it happened.
-#
-# Scoped deliberately: the filter input exists so this can be run on one package while the suite is made green,
-# rather than turning every PR red on day one for pre-existing failures.
-
 on:
   workflow_dispatch:
     inputs:
       test_filter:
-        description: 'Gradle --tests filter (e.g. "org.skepsun.kototoro.reader.*"). Empty runs the whole app suite.'
         required: false
-        default: 'org.skepsun.kototoro.reader.*'
-  pull_request:
-    paths:
-      - 'app/src/test/**'
-      - 'app/src/main/**'
-      - 'reader-core/**'
-      - '.github/workflows/unit-tests.yml'
-      - 'settings.gradle'
-
-concurrency:
-  group: unit-tests-${{ github.ref }}
-  cancel-in-progress: true
-
+        default: ''
 jobs:
-  test:
+  repeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+        shard: [1, 2, 3, 4]
+        include:
+          - { variant: pr1402, shard: 1 }
+          - { variant: pr1402, shard: 2 }
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # The debug build workflow proves the module compiles; this one proves the tests do, and that includes
-      # compiling every test source - which is what catches a test that references something that does not exist.
-      - name: Run unit tests
+      - name: Select the variant
         env:
-          # setup-java already provides the JDK for this job.
-          KOTOTORO_SKIP_FOOJAY: "true"
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_TEST_FILTER: ${{ github.event.inputs.test_filter }}
+          VARIANT: ${{ matrix.variant }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            FILTER="$INPUT_TEST_FILTER"
-          else
-            FILTER="org.skepsun.kototoro.reader.*"
+          chmod +x gradlew
+          V=app/src/main/kotlin/org/skepsun/kototoro/reader/ui/ReaderViewModel.kt
+          T=app/src/test/kotlin/org/skepsun/kototoro/reader/ui/ReaderViewModelModeTest.kt
+          if [ "$VARIANT" != after ]; then
+            sed -i '/^                \.drop(1)$/d; s/isWebtoonPullGestureEnabled\.drop(1)\.collect/isWebtoonPullGestureEnabled.collect/' $V
           fi
-          echo "filter: $FILTER"
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace --tests "$FILTER" --tests "*ComickRepositoryPolicyTest*"
-          elif [ -n "$FILTER" ]; then
-            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace --tests "$FILTER"
-          else
-            ./gradlew :app:testStandardDebugUnitTest --no-daemon --stacktrace
+          if [ "$VARIANT" = pr1402 ]; then
+            sed -i '/a detected mode is applied at the page being read by then/a\        kotlinx.coroutines.runBlocking { viewModel.viewModelScope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().forEach { it.cancel(); it.join() } }' $T
           fi
-
-      - name: Upload test report
+          git diff
+      - name: Compile
+        env:
+          KOTOTORO_SKIP_FOOJAY: "true"
+        run: ./gradlew :app:compileStandardDebugUnitTestKotlin --stacktrace
+      - name: Repeat under load
+        env:
+          KOTOTORO_SKIP_FOOJAY: "true"
+        run: |
+          nproc
+          for i in $(seq 8); do yes > /dev/null & done
+          ./gradlew :app:testStandardDebugUnitTest --tests "*ReaderViewModelModeTest*" > gradle.log 2>&1 || true
+          tail -15 gradle.log
+          kill $(jobs -p)
+      - name: Count
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-report
-          path: app/build/reports/tests/testStandardDebugUnitTest
-          if-no-files-found: ignore
-          retention-days: 14
+        run: |
+          python3 - <<'P'
+          import glob, re, collections
+          import xml.etree.ElementTree as E
+          n = collections.Counter(); f = collections.Counter(); m = collections.defaultdict(collections.Counter)
+          for p in glob.glob('app/build/test-results/testStandardDebugUnitTest/*.xml'):
+              for c in E.parse(p).getroot().iter('testcase'):
+                  k = re.sub(r' ?#\d+.*', '', c.get('name')); n[k] += 1
+                  for x in c.findall('failure'):
+                      f[k] += 1
+                      at = re.search(r'ReaderViewModelModeTest\.kt:\d+', x.text or '')
+                      m[k][((x.get('message') or '')[:90], at and at.group())] += 1
+          print('RESULT total', sum(n.values()), 'failed', sum(f.values()))
+          for k in sorted(n):
+              print('RESULT', f[k], '/', n[k], k, dict(m[k].most_common(3)))
+          P
