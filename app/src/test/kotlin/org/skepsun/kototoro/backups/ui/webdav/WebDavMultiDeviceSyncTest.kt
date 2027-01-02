@@ -43,11 +43,13 @@ class WebDavMultiDeviceSyncTest {
         retention: Int = 1,
         autoRestore: Boolean = true,
         upload: Boolean = true,
+        uploadDue: Boolean = true,
         localCopy: Boolean = false,
         telegram: Boolean = false,
     ) = WebDavTestDevice(
         server, File(directory, name), works = works, dataVersion = dataVersion, retention = retention,
-        isAutoRestoreEnabled = autoRestore, isUploadEnabled = upload, keepsLocalCopy = localCopy, sendsToTelegram = telegram,
+        isAutoRestoreEnabled = autoRestore, isUploadEnabled = upload, isUploadDue = uploadDue, keepsLocalCopy = localCopy,
+        sendsToTelegram = telegram,
     )
 
     private fun test(block: suspend () -> Unit) = runBlocking { withTimeout(60_000) { block() } }
@@ -568,16 +570,16 @@ class WebDavMultiDeviceSyncTest {
     // region A backup is merged once
 
     @Test
-    fun `with automatic restore alone the library is uploaded daily without restoring the own backup`() =
-        uploadsDaily(isUploadEnabled = false)
+    fun `between periodical uploads the library is uploaded daily without restoring the own backup`() =
+        uploadsDaily(isUploadDue = false)
 
     @Test
-    fun `with both switches the library is uploaded daily without restoring the own backup`() =
-        uploadsDaily(isUploadEnabled = true)
+    fun `with a periodical upload due the library is uploaded once a day without restoring the own backup`() =
+        uploadsDaily(isUploadDue = true)
 
-    private fun uploadsDaily(isUploadEnabled: Boolean) = test {
+    private fun uploadsDaily(isUploadDue: Boolean) = test {
         server.putBackup(12, listOf("new-on-a"))
-        val b = device("b", "only-on-b", dataVersion = 8, upload = isUploadEnabled)
+        val b = device("b", "only-on-b", dataVersion = 8, uploadDue = isUploadDue)
         b.autoRestore()
         assertEquals(1, b.restoredSections.size, "an unknown newest backup is merged once")
 
@@ -599,7 +601,7 @@ class WebDavMultiDeviceSyncTest {
     @Test
     fun `a merged backup of an old format is no reason to upload the next day either`() = test {
         server.putBackup(12, listOf("old"))
-        val b = device("b", dataVersion = 8, upload = false)
+        val b = device("b", dataVersion = 8, uploadDue = false)
         b.schema = BackupRepository.RestoreSemanticContext(3, 1)
         repeat(2) {
             b.nextDay()
@@ -608,7 +610,7 @@ class WebDavMultiDeviceSyncTest {
         assertEquals(1, b.restoredSections.size)
         assertFalse(server.requests.any { it.startsWith("PUT") })
 
-        b.isUploadEnabled = true
+        b.isUploadDue = true
         b.nextDay()
         b.autoRestore()
         assertEquals(1, server.requests.count { it.startsWith("PUT") })
@@ -630,7 +632,7 @@ class WebDavMultiDeviceSyncTest {
     fun `a merged backup of the other edition is not restored again`() = test {
         val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
         server.putBackup(3, listOf("theirs"), other)
-        val b = device("b", dataVersion = 8, upload = false)
+        val b = device("b", dataVersion = 8, uploadDue = false)
         repeat(3) {
             b.nextDay()
             b.autoRestore()
@@ -647,11 +649,11 @@ class WebDavMultiDeviceSyncTest {
     @Test
     fun `an unreadable backup of the other edition does not stop the daily upload`() = test {
         val other = if (ownRemoteNamespace == RemoteNamespace.PURE) RemoteNamespace.V3 else RemoteNamespace.PURE
-        for (upload in listOf(false, true)) {
+        for (uploadDue in listOf(false, true)) {
             server.names.forEach(server::remove)
             server.putBackup(12, listOf("mine"))
             val theirs = server.putBackup(3, listOf("theirs"), other)
-            val b = device("b-$upload", dataVersion = 8, upload = upload)
+            val b = device("b-$uploadDue", dataVersion = 8, uploadDue = uploadDue)
             server.intercept = { method, name ->
                 if (method == "GET" && name == theirs) MockResponse().setResponseCode(403) else null
             }
@@ -688,7 +690,7 @@ class WebDavMultiDeviceSyncTest {
     fun `a manual restore reads all that the automatic one would`() = test {
         for (namespace in listOf(RemoteNamespace.V3, RemoteNamespace.PURE)) {
             server.putBackup(12, listOf("work"), namespace)
-            val automatic = device("a-$namespace", dataVersion = 8, upload = false)
+            val automatic = device("a-$namespace", dataVersion = 8, uploadDue = false)
             automatic.autoRestore()
             val manual = device("m-$namespace", dataVersion = 8)
             manual.manualRestore.restore(
@@ -808,6 +810,30 @@ class WebDavMultiDeviceSyncTest {
         assertEquals(emptyList<String>(), server.requests)
         // The switch is the one of the whole periodical backup.
         assertEquals(0, b.localCopies.size)
+    }
+
+    @Test
+    fun `switching WebDAV off also stops the automatic restore that is still on`() = test {
+        server.putBackup(12, listOf("new-on-a"))
+        for (uploadDue in listOf(false, true)) {
+            val b = device("b-$uploadDue", "only-on-b", dataVersion = 8, upload = false, uploadDue = uploadDue)
+            repeat(2) {
+                b.nextDay()
+                b.periodicalBackup()
+                b.autoRestore()
+            }
+            assertEquals(emptyList<String>(), server.requests)
+            assertEquals(setOf("only-on-b"), b.library.toSet())
+
+            // Switched on again, it merges before it uploads, as it did before.
+            b.isUploadEnabled = true
+            b.autoRestore()
+            assertEquals(setOf("new-on-a", "only-on-b"), server.library(server.newest()))
+
+            server.names.forEach(server::remove)
+            server.putBackup(12, listOf("new-on-a"))
+            server.requests.clear()
+        }
     }
 
     private suspend fun WebDavTestDevice.periodicalBackupAfterWait(change: () -> Unit) = coroutineScope {

@@ -15,6 +15,7 @@ class BackupFlowPolicyTest {
 
 	@Test
 	fun `auto restore decision distinguishes disabled incomplete and ready`() {
+		every { settings.isBackupWebDavUploadEnabled } returns true
 		every { settings.isBackupWebDavAutoRestoreEnabled } returns false
 		assertEquals(
 			BackupFlowPolicy.FlowDecision(false, "feature_disabled"),
@@ -35,6 +36,23 @@ class BackupFlowPolicyTest {
 			BackupFlowPolicy.FlowDecision(true, null),
 			policy.autoRestoreStartupDecision(),
 		)
+	}
+
+	@Test
+	fun `auto restore stops with the WebDAV backup and comes back with it`() {
+		every { settings.isBackupWebDavAutoRestoreEnabled } returns true
+		every { settings.backupWebDavServerUrl } returns "https://example.com"
+		every { settings.backupWebDavUsername } returns "user"
+		every { settings.backupWebDavPassword } returns "pass"
+
+		every { settings.isBackupWebDavUploadEnabled } returns false
+		assertEquals(
+			BackupFlowPolicy.FlowDecision(false, "webdav_disabled"),
+			policy.autoRestoreStartupDecision(),
+		)
+
+		every { settings.isBackupWebDavUploadEnabled } returns true
+		assertTrue(policy.autoRestoreStartupDecision().allowed)
 	}
 
 	@Test

@@ -3652,6 +3652,8 @@
     <string name="reader_settings_group_display">顯示與資訊</string>
     <string name="reader_settings_group_performance">效能與網路</string>
     <string name="reader_settings_group_reading_progress">閱讀進度</string>
+    <string name="reader_settings_group_in_reader">也能在閱讀時調整</string>
+    <string name="reader_settings_group_in_reader_summary">與閱讀器「選項」裡的是同一份設定，在那裡調整能直接看到效果</string>
     <string name="auto_mark_completed">讀完自動標記為已完成</string>
     <string name="auto_mark_completed_summary">讀到最後一頁或點擊「標記為已讀」時把閱讀狀態改為「已讀完」；你自己選過的「擱置」「棄坑」「重讀」「已讀完」不會被改動。</string>
     <string name="network_group_proxy_mirrors">代理與映象</string>

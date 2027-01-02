@@ -171,7 +171,7 @@ private struct ProviderFields: View {
         do {
             models = try await AITranslationClient.models(
                 url: url, apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
-                headers: AITranslationSettings.headers(headers),
+                headers: AITranslationSettings.requestHeaders(provider: provider, text: headers),
                 bearerOnly: AITranslationProvider.find(provider) != nil)
             if models.isEmpty { modelError = String(localized: "接口没有返回模型") }
         } catch {

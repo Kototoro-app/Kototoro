@@ -46,15 +46,18 @@ import org.skepsun.kototoro.core.prefs.ReaderMode
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.core.ui.settings.NovelRuleSettingsRows
 import org.skepsun.kototoro.core.ui.settings.PreferenceChoice
+import org.skepsun.kototoro.core.ui.settings.ReaderAnimationSettingsRow
+import org.skepsun.kototoro.core.ui.settings.ReaderBackgroundSettingsRow
+import org.skepsun.kototoro.core.ui.settings.ReaderChapterTitleSettingsRow
 import org.skepsun.kototoro.core.ui.settings.ReaderCropSetting
+import org.skepsun.kototoro.core.ui.settings.ReaderCropSettingsRow
+import org.skepsun.kototoro.core.ui.settings.ReaderFitSettingsRow
+import org.skepsun.kototoro.core.ui.settings.ReaderHideMenuBlurSettingsRow
 import org.skepsun.kototoro.core.ui.settings.ReaderWebtoonSettingsContent
 import org.skepsun.kototoro.core.ui.settings.ReaderPreloadSettingsRow
 import org.skepsun.kototoro.core.ui.settings.ReaderDisplaySettingsContent
 import org.skepsun.kototoro.core.ui.settings.ReaderDisplaySettingsIcons
 import org.skepsun.kototoro.core.ui.settings.ReaderDisplaySettingsUiState
-import org.skepsun.kototoro.core.ui.settings.ReaderZoomSettingsContent
-import org.skepsun.kototoro.core.ui.settings.ReaderZoomSettingsIcons
-import org.skepsun.kototoro.core.ui.settings.ReaderZoomSettingsUiState
 import org.skepsun.kototoro.core.ui.settings.ReaderModeSettingsContent
 import org.skepsun.kototoro.core.ui.settings.ReaderModeSettingsIcons
 import org.skepsun.kototoro.core.ui.settings.ReaderModeSettingsUiState
@@ -68,7 +71,7 @@ import org.skepsun.kototoro.reader.novel.compose.TranslationTextEditorDialog
 import org.skepsun.kototoro.reader.novel.ReadingMode
 import org.skepsun.kototoro.reader.novel.compose.NovelReadingModeOptions
 import org.skepsun.kototoro.reader.novel.compose.NovelReaderValueOption
-import org.skepsun.kototoro.reader.novel.compose.NovelTypographyControls
+import org.skepsun.kototoro.reader.novel.compose.NovelReaderValueStepper
 import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.ui.settings.LocalSettingsSearchTarget
 
@@ -292,30 +295,6 @@ fun ReaderSettingsScreen(
 
                                 item {
                                     SettingsChoicePreference(
-                                        title = stringResource(R.string.novel_page_turn_animation),
-                                        iconRes = R.drawable.ic_animation,
-                                        value = novelSettings.pageTurnAnimation.name,
-                                        options = listOf(
-                                            SettingsChoiceOption(
-                                                NovelPageTurnAnimation.SLIDE.name,
-                                                stringResource(R.string.novel_page_turn_slide),
-                                            ),
-                                            SettingsChoiceOption(
-                                                NovelPageTurnAnimation.SIMULATION.name,
-                                                stringResource(R.string.novel_page_turn_simulation),
-                                            ),
-                                        ),
-                                        enabled = novelSettings.readingMode == ReadingMode.PAGED,
-                                        onValueChange = { value ->
-                                            updateNovelSettings {
-                                                copy(pageTurnAnimation = NovelPageTurnAnimation.valueOf(value))
-                                            }
-                                        },
-                                    )
-                                }
-
-                                item {
-                                    SettingsChoicePreference(
                                         title = stringResource(R.string.novel_theme_preset),
                                         iconRes = R.drawable.ic_palette,
                                         value = novelSettings.themePreset.name,
@@ -352,8 +331,8 @@ fun ReaderSettingsScreen(
                                 }
 
                                 item {
-                                    NovelTypographyControls(
-                                        fontSize = NovelReaderValueOption(
+                                    NovelReaderValueStepper(
+                                        NovelReaderValueOption(
                                             label = stringResource(R.string.novel_font_size),
                                             valueLabel = "%.1fsp".format(novelSettings.fontSizeSp),
                                             value = novelSettings.fontSizeSp,
@@ -362,78 +341,6 @@ fun ReaderSettingsScreen(
                                             onValueChange = { value -> updateNovelSettings { copy(fontSizeSp = value) } },
                                             tag = "novel-settings-font-size",
                                         ),
-                                        lineSpacing = NovelReaderValueOption(
-                                            label = stringResource(R.string.novel_line_spacing),
-                                            valueLabel = "%.1f".format(novelSettings.lineSpacing),
-                                            value = novelSettings.lineSpacing,
-                                            range = NovelReaderSettings.LINE_SPACING_RANGE,
-                                            step = NovelReaderSettings.LINE_SPACING_STEP,
-                                            onValueChange = { value -> updateNovelSettings { copy(lineSpacing = value) } },
-                                            tag = "novel-settings-line-spacing",
-                                        ),
-                                    )
-                                }
-
-                                item {
-                                    SettingsSliderPreference(
-                                        title = stringResource(R.string.novel_paragraph_spacing),
-                                        iconRes = R.drawable.ic_line_spacing,
-                                        value = novelSettings.paragraphSpacingLines,
-                                        valueRange = 0..3,
-                                        step = 1,
-                                        valueText = { resources.getString(R.string.novel_paragraph_spacing_value, it) },
-                                        onValueChange = { value -> updateNovelSettings { copy(paragraphSpacing = value.toFloat()) } },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSliderPreference(
-                                        title = stringResource(R.string.novel_margin_horizontal),
-                                        iconRes = R.drawable.ic_straighten,
-                                        value = novelSettings.marginHorizontal,
-                                        valueRange = NovelReaderSettings.HORIZONTAL_MARGIN_RANGE,
-                                        step = NovelReaderSettings.MARGIN_STEP,
-                                        valueText = { "${it}dp" },
-                                        onValueChange = { value -> updateNovelSettings { copy(marginHorizontal = value) } },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSliderPreference(
-                                        title = stringResource(R.string.novel_margin_vertical),
-                                        iconRes = R.drawable.ic_straighten,
-                                        value = novelSettings.marginVertical,
-                                        valueRange = NovelReaderSettings.VERTICAL_MARGIN_RANGE,
-                                        step = NovelReaderSettings.MARGIN_STEP,
-                                        valueText = { "${it}dp" },
-                                        onValueChange = { value -> updateNovelSettings { copy(marginVertical = value) } },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSwitchPreference(
-                                        title = stringResource(R.string.novel_dual_page_mode),
-                                        iconRes = R.drawable.ic_view_column,
-                                        checked = novelSettings.enableDualPage,
-                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableDualPage = enabled) } },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSwitchPreference(
-                                        title = stringResource(R.string.novel_fullscreen_mode),
-                                        iconRes = R.drawable.ic_fullscreen,
-                                        checked = novelSettings.enableFullscreen,
-                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableFullscreen = enabled) } },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSwitchPreference(
-                                        title = stringResource(R.string.novel_show_reading_status),
-                                        iconRes = R.drawable.ic_progress_marker,
-                                        checked = novelSettings.showReadingStatus,
-                                        onCheckedChange = { enabled -> updateNovelSettings { copy(showReadingStatus = enabled) } },
                                     )
                                 }
 
@@ -446,27 +353,6 @@ fun ReaderSettingsScreen(
                                         onCheckedChange = { enabled ->
                                             updateNovelSettings { copy(chapterTitleAtBottom = enabled) }
                                         },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSwitchPreference(
-                                        title = stringResource(R.string.novel_transparent_status_bar),
-                                        iconRes = R.drawable.ic_drawer_menu,
-                                        checked = novelSettings.isReadingStatusTransparent,
-                                        enabled = novelSettings.showReadingStatus,
-                                        onCheckedChange = { enabled ->
-                                            updateNovelSettings { copy(isReadingStatusTransparent = enabled) }
-                                        },
-                                    )
-                                }
-
-                                item {
-                                    SettingsSwitchPreference(
-                                        title = stringResource(R.string.novel_first_line_indent),
-                                        iconRes = R.drawable.ic_read,
-                                        checked = novelSettings.enableParagraphIndent,
-                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableParagraphIndent = enabled) } },
                                     )
                                 }
 
@@ -526,6 +412,134 @@ fun ReaderSettingsScreen(
                                             onClick = { customPromptDraft = novelSettings.translationCustomPrompt },
                                         )
                                     }
+                                }
+                            }
+
+                            SettingsCollapsiblePreferenceGroup(
+                                title = stringResource(R.string.reader_settings_group_in_reader),
+                                summary = stringResource(R.string.reader_settings_group_in_reader_summary),
+                                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                            ) {
+                                item("novel_line_spacing") {
+                                    NovelReaderValueStepper(
+                                        NovelReaderValueOption(
+                                            label = stringResource(R.string.novel_line_spacing),
+                                            valueLabel = "%.1f".format(novelSettings.lineSpacing),
+                                            value = novelSettings.lineSpacing,
+                                            range = NovelReaderSettings.LINE_SPACING_RANGE,
+                                            step = NovelReaderSettings.LINE_SPACING_STEP,
+                                            onValueChange = { value -> updateNovelSettings { copy(lineSpacing = value) } },
+                                            tag = "novel-settings-line-spacing",
+                                        ),
+                                    )
+                                }
+
+                                item("novel_paragraph_spacing") {
+                                    SettingsSliderPreference(
+                                        title = stringResource(R.string.novel_paragraph_spacing),
+                                        iconRes = R.drawable.ic_line_spacing,
+                                        value = novelSettings.paragraphSpacingLines,
+                                        valueRange = 0..3,
+                                        step = 1,
+                                        valueText = { resources.getString(R.string.novel_paragraph_spacing_value, it) },
+                                        onValueChange = { value -> updateNovelSettings { copy(paragraphSpacing = value.toFloat()) } },
+                                    )
+                                }
+
+                                item("novel_margin_horizontal") {
+                                    SettingsSliderPreference(
+                                        title = stringResource(R.string.novel_margin_horizontal),
+                                        iconRes = R.drawable.ic_straighten,
+                                        value = novelSettings.marginHorizontal,
+                                        valueRange = NovelReaderSettings.HORIZONTAL_MARGIN_RANGE,
+                                        step = NovelReaderSettings.MARGIN_STEP,
+                                        valueText = { "${it}dp" },
+                                        onValueChange = { value -> updateNovelSettings { copy(marginHorizontal = value) } },
+                                    )
+                                }
+
+                                item("novel_margin_vertical") {
+                                    SettingsSliderPreference(
+                                        title = stringResource(R.string.novel_margin_vertical),
+                                        iconRes = R.drawable.ic_straighten,
+                                        value = novelSettings.marginVertical,
+                                        valueRange = NovelReaderSettings.VERTICAL_MARGIN_RANGE,
+                                        step = NovelReaderSettings.MARGIN_STEP,
+                                        valueText = { "${it}dp" },
+                                        onValueChange = { value -> updateNovelSettings { copy(marginVertical = value) } },
+                                    )
+                                }
+
+                                item("novel_paragraph_indent") {
+                                    SettingsSwitchPreference(
+                                        title = stringResource(R.string.novel_first_line_indent),
+                                        iconRes = R.drawable.ic_read,
+                                        checked = novelSettings.enableParagraphIndent,
+                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableParagraphIndent = enabled) } },
+                                    )
+                                }
+
+                                item("novel_page_turn_animation") {
+                                    SettingsChoicePreference(
+                                        title = stringResource(R.string.novel_page_turn_animation),
+                                        iconRes = R.drawable.ic_animation,
+                                        value = novelSettings.pageTurnAnimation.name,
+                                        options = listOf(
+                                            SettingsChoiceOption(
+                                                NovelPageTurnAnimation.SLIDE.name,
+                                                stringResource(R.string.novel_page_turn_slide),
+                                            ),
+                                            SettingsChoiceOption(
+                                                NovelPageTurnAnimation.SIMULATION.name,
+                                                stringResource(R.string.novel_page_turn_simulation),
+                                            ),
+                                        ),
+                                        enabled = novelSettings.readingMode == ReadingMode.PAGED,
+                                        onValueChange = { value ->
+                                            updateNovelSettings {
+                                                copy(pageTurnAnimation = NovelPageTurnAnimation.valueOf(value))
+                                            }
+                                        },
+                                    )
+                                }
+
+                                item("novel_dual_page") {
+                                    SettingsSwitchPreference(
+                                        title = stringResource(R.string.novel_dual_page_mode),
+                                        iconRes = R.drawable.ic_view_column,
+                                        checked = novelSettings.enableDualPage,
+                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableDualPage = enabled) } },
+                                    )
+                                }
+
+                                item("novel_fullscreen") {
+                                    SettingsSwitchPreference(
+                                        title = stringResource(R.string.novel_fullscreen_mode),
+                                        iconRes = R.drawable.ic_fullscreen,
+                                        checked = novelSettings.enableFullscreen,
+                                        onCheckedChange = { enabled -> updateNovelSettings { copy(enableFullscreen = enabled) } },
+                                    )
+                                }
+
+                                item("novel_show_reading_status") {
+                                    SettingsSwitchPreference(
+                                        title = stringResource(R.string.novel_show_reading_status),
+                                        iconRes = R.drawable.ic_progress_marker,
+                                        checked = novelSettings.showReadingStatus,
+                                        onCheckedChange = { enabled -> updateNovelSettings { copy(showReadingStatus = enabled) } },
+                                    )
+                                }
+
+                                item("novel_reading_status_transparent") {
+                                    SettingsSwitchPreference(
+                                        title = stringResource(R.string.novel_transparent_status_bar),
+                                        iconRes = R.drawable.ic_drawer_menu,
+                                        checked = novelSettings.isReadingStatusTransparent,
+                                        enabled = novelSettings.showReadingStatus,
+                                        onCheckedChange = { enabled ->
+                                            updateNovelSettings { copy(isReadingStatusTransparent = enabled) }
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -746,25 +760,16 @@ private fun ReaderMangaSettingsPage(
             detectMode = settings.observeAsState(AppSettings.KEY_READER_MODE_DETECT) {
                 isReaderModeDetectionEnabled
             }.value,
-            background = settings.observeAsState(AppSettings.KEY_READER_BACKGROUND) {
-                prefs.getString(AppSettings.KEY_READER_BACKGROUND, ReaderBackground.AUTO.name)
-                    ?: ReaderBackground.AUTO.name
-            }.value,
         ),
         modeOptions = stringArrayResource(R.array.reader_modes).mapIndexed { index, label ->
             PreferenceChoice(readerModeNames[index], label)
         },
-        backgroundOptions = stringArrayResource(R.array.reader_backgrounds).mapIndexed { index, label ->
-            PreferenceChoice(readerBackgroundNames[index], label)
-        },
         onModeChange = { prefs.edit { putString(AppSettings.KEY_READER_MODE, it) } },
         onDetectModeChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_MODE_DETECT, it) } },
-        onBackgroundChange = { prefs.edit { putString(AppSettings.KEY_READER_BACKGROUND, it) } },
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
         icons = ReaderModeSettingsIcons(
             mode = painterResource(R.drawable.ic_book_page),
             detectMode = painterResource(R.drawable.ic_auto_fix),
-            background = painterResource(R.drawable.ic_images),
         ),
         platformSettings = {
             SettingsChoicePreference(
@@ -778,53 +783,17 @@ private fun ReaderMangaSettingsPage(
                 }.value,
                 onValueChange = { prefs.edit { putString(AppSettings.KEY_READER_ORIENTATION, it) } },
             )
-            SettingsRowDivider()
-            SettingsSwitchPreference(
-                title = stringResource(R.string.fullscreen_mode),
-                summary = stringResource(R.string.reader_fullscreen_summary),
-                iconRes = R.drawable.ic_fullscreen,
-                checked = settings.observeAsState(AppSettings.KEY_READER_FULLSCREEN) {
-                    isReaderFullscreenEnabled
-                }.value,
-                onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_FULLSCREEN, it) } },
-            )
         },
         renderDialog = { AndroidPreferenceDialog(it) },
     )
 
-    ReaderZoomSettingsContent(
-        state = ReaderZoomSettingsUiState(
-            fitMode = settings.observeAsState(AppSettings.KEY_ZOOM_MODE) {
-                prefs.getString(AppSettings.KEY_ZOOM_MODE, "") ?: ""
-            }.value,
-            animation = settings.observeAsState(AppSettings.KEY_READER_ANIMATION) {
-                prefs.getString(AppSettings.KEY_READER_ANIMATION, "") ?: ""
-            }.value,
-        ),
-        fitOptions = stringArrayResource(R.array.zoom_modes).mapIndexed { index, label ->
-            PreferenceChoice(zoomModeNames[index], label)
-        },
-        animationOptions = stringArrayResource(R.array.reader_animation).mapIndexed { index, label ->
-            PreferenceChoice(readerAnimationNames[index], label)
-        },
-        crop = ReaderCropSetting.ByReaderType(
-            selected = settings.observeAsState(AppSettings.KEY_READER_CROP) {
-                prefs.getStringSet(AppSettings.KEY_READER_CROP, emptySet()) ?: emptySet()
-            }.value,
-            options = stringArrayResource(R.array.reader_crop).mapIndexed { index, label ->
-                PreferenceChoice(readerCropNames[index], label)
-            },
-            onChange = { prefs.edit { putStringSet(AppSettings.KEY_READER_CROP, it) } },
-        ),
-        onFitChange = { prefs.edit { putString(AppSettings.KEY_ZOOM_MODE, it) } },
-        onAnimationChange = { prefs.edit { putString(AppSettings.KEY_READER_ANIMATION, it) } },
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-        icons = ReaderZoomSettingsIcons(
-            fit = painterResource(R.drawable.ic_zoom_in),
-            crop = painterResource(R.drawable.ic_aspect_ratio),
-            animation = painterResource(R.drawable.ic_animation),
-        ),
-        platformZoomControls = {
+    SettingsPreferenceGroup(
+        title = stringResource(R.string.reader_settings_group_zoom_scroll),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp),
+    ) {
+        item {
             SettingsSwitchPreference(
                 title = stringResource(R.string.reader_zoom_buttons),
                 summary = stringResource(R.string.reader_zoom_buttons_summary),
@@ -834,8 +803,8 @@ private fun ReaderMangaSettingsPage(
                 }.value,
                 onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_ZOOM_BUTTONS, it) } },
             )
-        },
-        platformScrollControls = {
+        }
+        item {
             SettingsSwitchPreference(
                 title = stringResource(R.string.enable_pull_gesture_title),
                 summary = stringResource(R.string.enable_pull_gesture_summary),
@@ -845,9 +814,8 @@ private fun ReaderMangaSettingsPage(
                 }.value,
                 onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_WEBTOON_PULL_GESTURE, it) } },
             )
-        },
-        renderDialog = { AndroidPreferenceDialog(it) },
-    )
+        }
+    }
 
     ReaderWebtoonSettingsContent(
         gaps = settings.observeAsState(AppSettings.KEY_WEBTOON_GAPS) {
@@ -1048,22 +1016,12 @@ private fun ReaderMangaSettingsPage(
             ) {
                 isReaderLiveSeekEnabled
             }.value,
-            chapterTitleAtBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
-                isReaderChapterTitleAtBottom
-            }.value,
-            hideMenuBlur = settings.observeAsState(AppSettings.KEY_READER_HIDE_MENU_BLUR) {
-                isReaderMenuBlurHidden
-            }.value,
+            chapterTitleAtBottom = null,
+            hideMenuBlur = null,
         ),
         onLiveSeekChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_LIVE_SEEK, it) } },
-        onHideMenuBlurChange = { settings.isReaderMenuBlurHidden = it },
-        onChapterTitleAtBottomChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, it) } },
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-        icons = ReaderDisplaySettingsIcons(
-            chapterTitleAtBottom = painterResource(R.drawable.ic_format_size),
-            liveSeek = painterResource(R.drawable.ic_gesture_vertical),
-            hideMenuBlur = painterResource(R.drawable.ic_eye_off),
-        ),
+        icons = ReaderDisplaySettingsIcons(liveSeek = painterResource(R.drawable.ic_gesture_vertical)),
         platformControlsBefore = {
             SettingsSwitchPreference(
                 title = stringResource(R.string.keep_screen_on),
@@ -1215,6 +1173,99 @@ private fun ReaderMangaSettingsPage(
                 step = 4,
                 valueText = { it.toString() },
                 onValueChange = { settings.pagesSaveMangaTitleLength = it },
+            )
+        }
+    }
+
+    SettingsCollapsiblePreferenceGroup(
+        title = stringResource(R.string.reader_settings_group_in_reader),
+        summary = stringResource(R.string.reader_settings_group_in_reader_summary),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp),
+    ) {
+        item(AppSettings.KEY_READER_BACKGROUND) {
+            ReaderBackgroundSettingsRow(
+                background = settings.observeAsState(AppSettings.KEY_READER_BACKGROUND) {
+                    prefs.getString(AppSettings.KEY_READER_BACKGROUND, ReaderBackground.AUTO.name)
+                        ?: ReaderBackground.AUTO.name
+                }.value,
+                options = stringArrayResource(R.array.reader_backgrounds).mapIndexed { index, label ->
+                    PreferenceChoice(readerBackgroundNames[index], label)
+                },
+                onChange = { prefs.edit { putString(AppSettings.KEY_READER_BACKGROUND, it) } },
+                icon = painterResource(R.drawable.ic_images),
+                renderDialog = { AndroidPreferenceDialog(it) },
+            )
+        }
+        item(AppSettings.KEY_READER_FULLSCREEN) {
+            SettingsSwitchPreference(
+                title = stringResource(R.string.fullscreen_mode),
+                summary = stringResource(R.string.reader_fullscreen_summary),
+                iconRes = R.drawable.ic_fullscreen,
+                checked = settings.observeAsState(AppSettings.KEY_READER_FULLSCREEN) {
+                    isReaderFullscreenEnabled
+                }.value,
+                onCheckedChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_FULLSCREEN, it) } },
+            )
+        }
+        item(AppSettings.KEY_ZOOM_MODE) {
+            ReaderFitSettingsRow(
+                fitMode = settings.observeAsState(AppSettings.KEY_ZOOM_MODE) {
+                    prefs.getString(AppSettings.KEY_ZOOM_MODE, "") ?: ""
+                }.value,
+                options = stringArrayResource(R.array.zoom_modes).mapIndexed { index, label ->
+                    PreferenceChoice(zoomModeNames[index], label)
+                },
+                onChange = { prefs.edit { putString(AppSettings.KEY_ZOOM_MODE, it) } },
+                icon = painterResource(R.drawable.ic_zoom_in),
+                renderDialog = { AndroidPreferenceDialog(it) },
+            )
+        }
+        item(AppSettings.KEY_READER_CROP) {
+            ReaderCropSettingsRow(
+                crop = ReaderCropSetting.ByReaderType(
+                    selected = settings.observeAsState(AppSettings.KEY_READER_CROP) {
+                        prefs.getStringSet(AppSettings.KEY_READER_CROP, emptySet()) ?: emptySet()
+                    }.value,
+                    options = stringArrayResource(R.array.reader_crop).mapIndexed { index, label ->
+                        PreferenceChoice(readerCropNames[index], label)
+                    },
+                    onChange = { prefs.edit { putStringSet(AppSettings.KEY_READER_CROP, it) } },
+                ),
+                icon = painterResource(R.drawable.ic_aspect_ratio),
+                renderDialog = { AndroidPreferenceDialog(it) },
+            )
+        }
+        item(AppSettings.KEY_READER_ANIMATION) {
+            ReaderAnimationSettingsRow(
+                animation = settings.observeAsState(AppSettings.KEY_READER_ANIMATION) {
+                    prefs.getString(AppSettings.KEY_READER_ANIMATION, "") ?: ""
+                }.value,
+                options = stringArrayResource(R.array.reader_animation).mapIndexed { index, label ->
+                    PreferenceChoice(readerAnimationNames[index], label)
+                },
+                onChange = { prefs.edit { putString(AppSettings.KEY_READER_ANIMATION, it) } },
+                icon = painterResource(R.drawable.ic_animation),
+                renderDialog = { AndroidPreferenceDialog(it) },
+            )
+        }
+        item(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
+            ReaderChapterTitleSettingsRow(
+                atBottom = settings.observeAsState(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM) {
+                    isReaderChapterTitleAtBottom
+                }.value,
+                onChange = { prefs.edit { putBoolean(AppSettings.KEY_READER_CHAPTER_TITLE_BOTTOM, it) } },
+                icon = painterResource(R.drawable.ic_format_size),
+            )
+        }
+        item(AppSettings.KEY_READER_HIDE_MENU_BLUR) {
+            ReaderHideMenuBlurSettingsRow(
+                hidden = settings.observeAsState(AppSettings.KEY_READER_HIDE_MENU_BLUR) {
+                    isReaderMenuBlurHidden
+                }.value,
+                onChange = { settings.isReaderMenuBlurHidden = it },
+                icon = painterResource(R.drawable.ic_eye_off),
             )
         }
     }

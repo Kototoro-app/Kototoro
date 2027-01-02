@@ -1288,17 +1288,11 @@ internal class ReaderTranslationCoordinator(
     }
 
     private fun applyCustomHeaders(requestBuilder: Request.Builder) {
-        val customHeaders = settings.readerTranslationApiCustomHeaders.trim()
-        if (customHeaders.isBlank() || !customHeaders.startsWith("{")) return
-        kotlin.runCatching {
-            val json = JSONObject(customHeaders)
-            for (key in json.keys()) {
-                val value = json.optString(key)
-                if (value.isNotBlank()) {
-                    requestBuilder.header(key, value)
-                }
-            }
-        }
+        TranslationApiProviderCatalog.applyCustomHeaders(
+            requestBuilder,
+            settings.readerTranslationApiProviderPreset,
+            settings.readerTranslationApiCustomHeaders,
+        )
     }
 
     private companion object {

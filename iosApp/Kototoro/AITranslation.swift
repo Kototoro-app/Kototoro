@@ -178,6 +178,12 @@ enum AITranslationSettings {
         }
     }
 
+    /// The custom headers sent to [provider]. They belong to the reader's own endpoint and may hold its credentials, so
+    /// a preset gets none; the text is kept for when the custom endpoint is chosen again.
+    static func requestHeaders(provider: String, text: String) -> [(String, String)] {
+        provider == AITranslationProvider.custom ? headers(text) : []
+    }
+
     // MARK: Keys (Keychain, one per provider)
 
     private static func keychain(_ provider: String) -> [String: Any] {
@@ -232,7 +238,8 @@ enum AITranslationSettings {
         let key = apiKey(provider)
         let model = model(provider)
         guard !model.isEmpty, provider == AITranslationProvider.custom || !key.isEmpty else { return nil }
-        return .init(url: url, apiKey: key, model: model, headers: headers(defaults.string(forKey: headersKey) ?? ""),
+        return .init(url: url, apiKey: key, model: model,
+                     headers: requestHeaders(provider: provider, text: defaults.string(forKey: headersKey) ?? ""),
                      style: style, bearerOnly: AITranslationProvider.find(provider) != nil,
                      retryEnabled: defaults.bool(forKey: retryKey))
     }

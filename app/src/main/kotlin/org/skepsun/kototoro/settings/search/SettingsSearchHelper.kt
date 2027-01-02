@@ -424,6 +424,29 @@ class SettingsSearchHelper @Inject constructor(
                 ),
             )
         }
+        // Rows the novel tab keeps in its collapsed group; a hit opens the group.
+        val novelReaderKeys = listOf(
+            "novel_line_spacing" to R.string.novel_line_spacing,
+            "novel_paragraph_spacing" to R.string.novel_paragraph_spacing,
+            "novel_margin_horizontal" to R.string.novel_margin_horizontal,
+            "novel_margin_vertical" to R.string.novel_margin_vertical,
+            "novel_paragraph_indent" to R.string.novel_first_line_indent,
+            "novel_page_turn_animation" to R.string.novel_page_turn_animation,
+            "novel_dual_page" to R.string.novel_dual_page_mode,
+            "novel_fullscreen" to R.string.novel_fullscreen_mode,
+            "novel_show_reading_status" to R.string.novel_show_reading_status,
+            "novel_reading_status_transparent" to R.string.novel_transparent_status_bar,
+        )
+        novelReaderKeys.forEach { (key, titleRes) ->
+            result.add(
+                SettingsItem(
+                    key = key,
+                    title = context.getString(titleRes),
+                    breadcrumbs = novelReaderBreadcrumbs,
+                    destination = SettingsDestination.ReaderSettings,
+                ),
+            )
+        }
         result.add(
             SettingsItem(
                 key = "replace_rules",

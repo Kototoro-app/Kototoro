@@ -30,8 +30,10 @@ class BackupFlowPolicy @Inject constructor(
         val isWebDavLeftToAutoRestore: Boolean = false,
     )
 
+    /** The automatic restore is a part of the WebDAV backup and stops with it; its own switch keeps its position. */
     fun autoRestoreStartupDecision(): FlowDecision {
         return when {
+            !settings.isBackupWebDavUploadEnabled -> FlowDecision(false, "webdav_disabled")
             !settings.isBackupWebDavAutoRestoreEnabled -> FlowDecision(false, "feature_disabled")
             !hasCompleteWebDavConfig() -> FlowDecision(false, "incomplete_config")
             else -> FlowDecision(true)

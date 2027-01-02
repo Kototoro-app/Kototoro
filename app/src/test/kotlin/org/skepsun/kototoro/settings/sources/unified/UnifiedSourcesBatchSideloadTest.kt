@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test
 import org.skepsun.kototoro.core.db.MangaDatabase
 import org.skepsun.kototoro.core.edition.EditionProfile
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.explore.data.SourceDiscovery
 import org.skepsun.kototoro.extensions.install.ExtensionInstallMode
 import org.skepsun.kototoro.extensions.install.ExtensionInstallResult
 import org.skepsun.kototoro.extensions.install.ExtensionInstallService
@@ -233,7 +234,10 @@ class UnifiedSourcesBatchSideloadTest {
         val vm = UnifiedSourcesViewModel(
             appContext = context,
             catalogRepository = catalogRepository,
-            contentSourcesRepository = mockk(relaxed = true),
+            contentSourcesRepository = mockk(relaxed = true) {
+                // The page state is combined with this flow, and a relaxed mock's flow never emits.
+                every { observeDiscovery() } returns flowOf(SourceDiscovery())
+            },
             sourceAvailabilityRepository = mockk(relaxed = true),
             packageRemovalCleanup = mockk(relaxed = true),
             jsonSourceManager = mockk(relaxed = true),
