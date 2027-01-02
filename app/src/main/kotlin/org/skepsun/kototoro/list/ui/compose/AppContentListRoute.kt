@@ -597,18 +597,27 @@ fun AppContentListRoute(
     }
 
     fun resolveCloudflareAndRetry() {
-        val actionableError = items.filterIsInstance<ErrorState>().firstOrNull { item ->
+        val refreshError = retainedPagingState.displayedPagingItems?.takeIf { it.itemCount == 0 }
+            ?.let { (it.loadState.refresh as? LoadState.Error)?.error }
+        val error = refreshError ?: items.filterIsInstance<ErrorState>().firstOrNull { item ->
             item.exception.findCloudFlareException() is CloudFlareProtectedException ||
                 item.exception.findInteractiveActionRequiredException() != null
+        }?.exception
+        val actionableError = error?.takeIf {
+            it.findCloudFlareException() is CloudFlareProtectedException ||
+                it.findInteractiveActionRequiredException() != null
+        }
+        val retry = {
+            if (lazyPagingItems == null) viewModel.onRetry() else lazyPagingItems.retry()
         }
         if (actionableError != null && exceptionResolver != null) {
             coroutineScope.launch {
-                if (exceptionResolver.resolve(actionableError.exception, tryAutoResolve = false)) {
-                    viewModel.onRetry()
+                if (exceptionResolver.resolve(actionableError, tryAutoResolve = false)) {
+                    retry()
                 }
             }
         } else {
-            viewModel.onRetry()
+            retry()
         }
     }
 
@@ -726,13 +735,7 @@ fun AppContentListRoute(
                 }
             }
         },
-        onRetry = {
-            if (lazyPagingItems == null) {
-                resolveCloudflareAndRetry()
-            } else {
-                lazyPagingItems.retry()
-            }
-        },
+        onRetry = { resolveCloudflareAndRetry() },
         onSecondaryAction = { error ->
             error.getCauseUrl()?.let { url ->
                 appRouter.openBrowser(url, null, null)

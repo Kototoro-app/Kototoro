@@ -59,8 +59,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import dagger.hilt.android.EntryPointAccessors
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.ui.res.painterResource
@@ -260,12 +264,27 @@ fun KototoroContentListScreen(
     val focusTargetIndex = focusedContentIndex ?: firstContentIndex
     val focusTargetId = focusTargetIndex?.let { index -> (peekItem(index) as? ContentListModel)?.id }
         ?: fallbackContentId
+    // The empty Paging refresh-error branch replaces the entire collection, including any
+    // leading items; normal (non-paged) source errors are supplementary list items.
+    val pagingEmptyError = if (pagingItemCount == 0 && pagingRefreshState is LoadState.Error) {
+        pagingRefreshState.error.toErrorState()
+    } else null
+    val errorFocusIndex = remember(itemCount, items, pagingSnapshotItems, focusTargetId, pagingEmptyError != null) {
+        if (focusTargetId != null || pagingEmptyError != null) null else
+            (0 until itemCount).firstOrNull { index ->
+                val item = peekItem(index) as? ErrorState
+                item != null && (item.canRetry || item.secondaryButtonText != 0)
+            }
+    }
+    val hasErrorFocusTarget = pagingEmptyError?.let { it.canRetry || it.secondaryButtonText != 0 }
+        ?: (errorFocusIndex != null)
+    val hasContentFocusTarget = focusTargetId != null && pagingEmptyError == null
     val firstContentFocusRequester = tvContentFocusRequester ?: remember { FocusRequester() }
     // Moving between cards updates focusTargetId; it must not schedule another focus request.
-    // A paged list can hand out the target card several frames after its page arrives, so retry
-    // instead of giving up silently: the first attempt often lands before the card is composed.
-    LaunchedEffect(isTvPresentation, focusTargetId != null, listMode) {
-        if (isTvPresentation && focusTargetId != null) {
+    // Unlike lazy collections of works, an error action can own its request after its actual
+    // button has been placed. ErrorStateCard handles that path using this same requester.
+    LaunchedEffect(isTvPresentation, hasContentFocusTarget, listMode) {
+        if (isTvPresentation && hasContentFocusTarget) {
             repeat(TvInitialFocusAttempts) {
                 withFrameNanos { }
                 if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
@@ -330,12 +349,13 @@ fun KototoroContentListScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     KototoroLoadingIndicator()
                 }
-            } else if (pagingItemCount == 0 && pagingRefreshState is LoadState.Error) {
+            } else if (pagingEmptyError != null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ErrorStateCard(
-                        item = pagingRefreshState.error.toErrorState(),
+                        item = pagingEmptyError,
                         onRetry = onRetry,
                         onSecondaryAction = secondaryAction,
+                        focusRequester = firstContentFocusRequester.takeIf { isTvPresentation && hasErrorFocusTarget },
                     )
                 }
             } else if (itemCount == 0 && !isRefreshing && listHeader == null) {
@@ -455,6 +475,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -529,6 +552,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -603,6 +629,9 @@ fun KototoroContentListScreen(
                                             onHeaderToggle = onHeaderToggle,
                                             onRetry = onRetry,
                                             onSecondaryAction = secondaryAction,
+                                            errorFocusRequester = firstContentFocusRequester.takeIf {
+                                                isTvPresentation && index == errorFocusIndex
+                                            },
                                         )
                                     }
                                 }
@@ -723,6 +752,7 @@ private fun SupplementaryListItem(
     onHeaderToggle: (String) -> Unit,
     onRetry: () -> Unit,
     onSecondaryAction: (Throwable) -> Unit,
+    errorFocusRequester: FocusRequester? = null,
 ) {
     when (item) {
         is CollapsibleListHeader -> ChapterSectionHeader(
@@ -751,7 +781,7 @@ private fun SupplementaryListItem(
         }
         is InfoModel -> InfoCard(item)
         is EmptyState -> EmptyStateCard(item, onEmptyActionClick)
-        is ErrorState -> ErrorStateCard(item, onRetry, onSecondaryAction)
+        is ErrorState -> ErrorStateCard(item, onRetry, onSecondaryAction, errorFocusRequester)
         LoadingState -> LoadingStateItem(listMode = listMode, gridScale = gridScale)
     }
 }
@@ -1070,7 +1100,9 @@ private fun ErrorStateCard(
     item: ErrorState,
     onRetry: () -> Unit,
     onSecondaryAction: (Throwable) -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
+    val initialActionModifier = rememberErrorInitialFocus(focusRequester)
     ContentCollectionError(
         title = stringResource(R.string.error_occurred),
         message = item.exception.localizedMessage ?: item.exception.javaClass.simpleName.orEmpty(),
@@ -1085,7 +1117,41 @@ private fun ErrorStateCard(
         onRetry = onRetry,
         secondaryLabel = if (item.secondaryButtonText != 0) stringResource(item.secondaryButtonText) else null,
         onSecondary = { onSecondaryAction(item.exception) },
+        retryModifier = if (item.canRetry) initialActionModifier else Modifier,
+        secondaryModifier = if (!item.canRetry) initialActionModifier else Modifier,
     )
+}
+
+/**
+ * A cold lazy layout can attach a focus node before its real button is placed. Requesting
+ * focus from the parent at that point risks losing the focus as the first layout completes.
+ * Wait for the actual action, and for keyboard input in a focused window. Confirm the
+ * observed button focus across a frame, rather than trusting requestFocus's Boolean.
+ */
+@Composable
+private fun rememberErrorInitialFocus(requester: FocusRequester?): Modifier {
+    if (requester == null) return Modifier
+    var isPlaced by remember(requester) { mutableStateOf(false) }
+    var isFocused by remember(requester) { mutableStateOf(false) }
+    var initialFocusSettled by remember(requester) { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(requester, isPlaced, windowFocused, keyboardMode) {
+        if (!isPlaced || !windowFocused || !keyboardMode || initialFocusSettled) return@LaunchedEffect
+        repeat(TvInitialFocusAttempts) {
+            withFrameNanos { }
+            if (!isFocused) runCatching { requester.requestFocus() }
+            withFrameNanos { }
+            if (isFocused) {
+                initialFocusSettled = true
+                return@LaunchedEffect
+            }
+        }
+    }
+    return Modifier
+        .focusRequester(requester)
+        .onFocusChanged { isFocused = it.isFocused }
+        .onGloballyPositioned { isPlaced = it.size.width > 0 && it.size.height > 0 }
 }
 
 @Composable

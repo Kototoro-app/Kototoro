@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
+import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+import org.skepsun.kototoro.core.ui.adaptive.tvGamepadConfirm
 import org.skepsun.kototoro.core.ui.buttons.Button
 
 /*
@@ -59,10 +62,19 @@ fun ContentCollectionError(
             textAlign = TextAlign.Center,
         )
         if (retryLabel != null) {
-            Button(onClick = onRetry, enabled = enabled, modifier = retryModifier) { Text(retryLabel) }
+            Button(
+                onClick = onRetry,
+                enabled = enabled,
+                modifier = retryModifier.tvGamepadConfirm(enabled, onRetry).tvFocusable(
+                    enabled = enabled,
+                    shape = ButtonDefaults.shape,
+                    addFocusTarget = false,
+                    ringColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) { Text(retryLabel) }
         }
         if (secondaryLabel != null) {
-            TvTextButton(onClick = onSecondary, enabled = enabled, modifier = secondaryModifier) { Text(secondaryLabel) }
+            TvTextButton(onClick = onSecondary, enabled = enabled, modifier = secondaryModifier.tvGamepadConfirm(enabled, onSecondary)) { Text(secondaryLabel) }
         }
     }
 }
