@@ -350,15 +350,23 @@ class VideoPlayerControlsLayoutTest {
         val ui = instrumentation.uiAutomation
         val clock = "$intro 02:05"
         boundsOf(clock)
-        requireNotNull(findNode(ui.rootInActiveWindow, clock)).let { node ->
-            assertTrue(node.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        instrumentation.waitForIdleSync()
+        fun focusTarget(label: String): AccessibilityNodeInfo {
+            var node = findNode(ui.rootInActiveWindow, label)
+            while (node != null && !node.isFocusable) node = node.parent
+            return requireNotNull(node) { describeTree(ui.rootInActiveWindow) }
+        }
+        focusTarget(clock).let { node ->
+            assertTrue("TV marker must accept focus: ${describeTree(ui.rootInActiveWindow)}",
+                node.isFocused || node.performAction(AccessibilityNodeInfo.ACTION_FOCUS))
         }
         instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         boundsOf(intro)
-        assertTrue(requireNotNull(findNode(ui.rootInActiveWindow, intro)).isFocused)
+        assertTrue(focusTarget(intro).isFocused)
         instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
         boundsOf(clock)
-        assertTrue(requireNotNull(findNode(ui.rootInActiveWindow, clock)).isFocused)
+        assertTrue(focusTarget(clock).isFocused)
     }
 
     private enum class Mode { Portrait, Landscape, Pip, Locked, Tv, NoChapters }

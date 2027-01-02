@@ -87,6 +87,27 @@ class VideoPlayerTimelineScrubIntegrationTest {
         val intro = context.getString(R.string.video_mark_intro)
         val outro = context.getString(R.string.video_mark_outro)
         val more = context.getString(R.string.options)
+        fun openOptions() {
+            instrumentation.waitForIdleSync()
+            if (find(ui.rootInActiveWindow, more) == null) {
+                // The production overlay auto-hides on touch devices. Tap an empty part of the video.
+                val screen = requireNotNull(ui.takeScreenshot())
+                val x = screen.width * .2f
+                val y = screen.height * .3f
+                screen.recycle()
+                val down = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply {
+                        source = InputDevice.SOURCE_TOUCHSCREEN
+                        instrumentation.sendPointerSync(this)
+                        recycle()
+                    }
+                }
+            }
+            click(more)
+        }
+        val oldOrientation = settings.videoOrientation
+        settings.videoOrientation = org.skepsun.kototoro.core.prefs.VideoOrientation.PORTRAIT
         val other = work.copy(id = work.id + 1, title = "Other fixture")
         try {
             instrumentation.context.assets.open("video/scrub-colors.mp4").use { input ->
@@ -112,7 +133,7 @@ class VideoPlayerTimelineScrubIntegrationTest {
                     if (!prepared) SystemClock.sleep(80)
                 }
                 check(prepared) { "Local fixture not ready" }
-                click(more)
+                openOptions()
                 waitFor("$intro 00:02")
                 waitFor("$outro 01:02:05")
                 ui.takeScreenshot()?.let { bitmap ->
@@ -122,22 +143,23 @@ class VideoPlayerTimelineScrubIntegrationTest {
                     bitmap.recycle()
                 }
                 click("$intro 00:02")
-                click(more)
+                openOptions()
                 waitFor(intro)
                 waitFor("$outro 01:02:05")
                 assertEquals(0L, settings.getIntroEndMs(work.id))
                 click(intro)
-                click(more)
+                openOptions()
                 waitFor("$intro 00:06")
                 assertEquals(6_000L, settings.getIntroEndMs(work.id))
             }
             openWork(other).use {
-                click(more)
+                openOptions()
                 waitFor(intro)
                 waitFor(outro)
                 assertTrue(find(ui.rootInActiveWindow, "$outro 01:02:05", false) == null)
             }
         } finally {
+            settings.videoOrientation = oldOrientation
             settings.clearIntroEndMs(work.id)
             settings.clearOutroStartMs(work.id)
             fixture.delete()
