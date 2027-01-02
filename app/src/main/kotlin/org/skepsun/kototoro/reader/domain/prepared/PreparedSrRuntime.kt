@@ -42,7 +42,7 @@ class PreparedSrRuntime @Inject constructor(
     }
 
     private val coordinator by lazy {
-        PreparedSrArchiveCoordinator(context.contentResolver, store)
+        PreparedSrArchiveCoordinator(context.contentResolver, store, "${context.packageName}.files")
     }
 
     private val hadRootAtStartup by lazy { root.isDirectory }

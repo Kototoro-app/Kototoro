@@ -147,6 +147,11 @@ internal class PreparedSrStore(
         archiveOwners[descriptorHash].orEmpty().any { owner -> entryName in active[owner]?.entryNames.orEmpty() }
     }
 
+    /** Non-IO generation token for an already matched owner/recipe/verified archive key. */
+    fun currentGeneration(key: ChapterKey): String? = synchronized(lock) {
+        active[key.owner]?.takeIf { it.key == key }?.generation
+    }
+
     /** Index lookup is not proof of freshness: the reader revalidates the archive before opening. */
     fun candidates(descriptorHash: String, entryName: String, recipe: String): List<ArchiveCandidate> = synchronized(lock) {
         archiveOwners[descriptorHash].orEmpty().mapNotNull { owner ->
@@ -368,6 +373,7 @@ internal class PreparedSrStore(
     }
 
     inner class Lease internal constructor(private val manifest: Manifest) : Closeable {
+        internal val generation: String get() = manifest.generation
         private val ioLock = Any()
         private var closed = false
 
