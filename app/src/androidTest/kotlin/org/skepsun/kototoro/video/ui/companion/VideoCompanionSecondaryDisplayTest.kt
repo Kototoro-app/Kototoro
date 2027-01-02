@@ -81,7 +81,7 @@ class VideoCompanionSecondaryDisplayTest {
 
         hiltRule.inject()
         val fixture = File.createTempFile("duo-video-", ".mp4", context.cacheDir)
-        instrumentation.context.assets.open("video/scrub-colors.mp4").use { input ->
+        instrumentation.context.assets.open("video/duo-controls.mp4").use { input ->
             fixture.outputStream().use(input::copyTo)
         }
         val uri = Uri.fromFile(fixture)
@@ -151,12 +151,16 @@ class VideoCompanionSecondaryDisplayTest {
             ActivityScenario.launch<VideoPlayerActivity>(ownerIntent).use { ownerScenario ->
                 lateinit var originalPlayer: VideoPlayerEngine
                 lateinit var actualOwner: VideoPlayerActivity
-                await("real Media3 owner ready") {
+                // The 120-second low-resolution fixture survives severely janky emulator
+                // startup without hitting the production <90s suspicious-short-media heuristic.
+                // The longer test-only observation window changes no production timeout.
+                await("real Media3 owner ready", timeoutMs = 60_000L) {
                     var ready = false
                     ownerScenario.onActivity { owner ->
                         actualOwner = owner
                         val player = engineField.get(owner) as? VideoPlayerEngine
-                        if (player?.snapshot?.status == VideoPlaybackStatus.READY && player.durationMs in 11_000L..13_000L) {
+                        if (player?.snapshot?.status == VideoPlaybackStatus.READY && player.durationMs in 119_000L..121_000L) {
+                            Log.i(TAG, "OWNER_READY duration=${player.durationMs} position=${player.positionMs}")
                             originalPlayer = player
                             player.pause()
                             player.seekTo(1_000L)
@@ -165,7 +169,7 @@ class VideoCompanionSecondaryDisplayTest {
                     }
                     ready
                 }
-                await("real Media3 owner paused at starting position") {
+                await("real Media3 owner paused at starting position", timeoutMs = 60_000L) {
                     onMain {
                         originalPlayer.snapshot.status == VideoPlaybackStatus.READY &&
                             !originalPlayer.isPlaying && originalPlayer.positionMs in 500L..2_000L
