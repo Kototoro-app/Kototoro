@@ -5340,4 +5340,22 @@
     <string name="bubble_lookup_latin">Latin</string>
     <string name="details_alternate_titles">Alternate titles</string>
     <string name="details_copy_alternate_title">Copy %1$s</string>
+    <string name="diag_title">Diagnostic session</string>
+    <string name="diag_short">Record and export a short app event report</string>
+    <string name="diag_summary">Records reader open/close events and content-network outcomes, not URLs, account details, or reading content. The last 256 events stay in memory for this session. Recording stops after 10 minutes. Nothing is sent automatically; closing the app process discards the report.</string>
+    <string name="diag_start">Start recording</string>
+    <string name="diag_reproduce">Recording. Leave this screen, reproduce the issue, then return here to stop and preview.</string>
+    <string name="diag_stop">Stop and preview</string>
+    <string name="diag_preview">Report preview</string>
+    <string name="diag_save">Save .txt file</string>
+    <string name="diag_discard">Discard report</string>
+    <string name="diag_saved">Report saved</string>
+    <string name="diag_failed">Could not save report</string>
+    <string name="sr_preparation_page_unavailable">Could not prepare chapter %1$d, page %2$d. No upscaled image was saved.</string>
+    <string name="sr_preparation_outputs_evicted">%1$d prepared pages are no longer available. Check free space, increase the super-resolution cache, or prepare fewer chapters.</string>
+    <string name="sr_preparation_missing_chapters">%1$d selected chapters are not downloaded. The remaining chapters were processed.</string>
+    <string name="prepare_persistent_super_resolution">Keep super resolution offline</string>
+    <string name="persistent_super_resolution_prepared">Super resolution saved for offline use</string>
+    <string name="persistent_sr_quota_required">Set a dedicated offline super-resolution storage limit first.</string>
+    <string name="persistent_sr_download_required">Download the selected chapters before preparing them for offline use.</string>
 </resources>

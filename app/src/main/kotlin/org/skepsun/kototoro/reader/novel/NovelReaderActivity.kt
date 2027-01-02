@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.reader.novel
 
+import org.skepsun.kototoro.core.logs.DiagnosticEvent
+import org.skepsun.kototoro.core.logs.appDiagnostics
 import android.content.Intent
 import android.content.ContentValues
 import android.content.res.Configuration
@@ -657,6 +659,7 @@ class NovelReaderActivity :
     }
 
     override fun onDestroy() {
+        appDiagnostics.record(DiagnosticEvent.NOVEL_READER_CLOSE)
         ambience?.release()
         restoreNovelSystemTextToolbar()
         super.onDestroy()
@@ -664,6 +667,7 @@ class NovelReaderActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appDiagnostics.record(DiagnosticEvent.NOVEL_READER_OPEN)
         tvPresentationEnabled = resolveUiPresentationConfig(this, settings).isTv
         remindToTakeReadingBreaks(settings)
 

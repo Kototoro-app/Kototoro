@@ -12,7 +12,8 @@ enum class DownloadTaskKind {
      * Per-chapter "translate" action from the chapter list: downloads the chapter when it is missing,
      * then translates it in the background and records the durable "translated" marker.
      */
-    TRANSLATE;
+    TRANSLATE,
+    PREPARE_PERSISTENT_SUPER_RESOLUTION;
 
     @get:StringRes
     val actionTitleResId: Int
@@ -20,6 +21,7 @@ enum class DownloadTaskKind {
             DOWNLOAD -> R.string.download
             PREPARE_TRANSLATION -> R.string.prepare_translation
             PREPARE_SUPER_RESOLUTION -> R.string.prepare_super_resolution
+            PREPARE_PERSISTENT_SUPER_RESOLUTION -> R.string.prepare_persistent_super_resolution
             TRANSLATE -> R.string.translate_chapter
         }
 
@@ -28,7 +30,7 @@ enum class DownloadTaskKind {
         get() = when (this) {
             DOWNLOAD -> R.string.manga_downloading_
             PREPARE_TRANSLATION -> R.string.translating_
-            PREPARE_SUPER_RESOLUTION -> R.string.super_resolution_processing_
+            PREPARE_SUPER_RESOLUTION, PREPARE_PERSISTENT_SUPER_RESOLUTION -> R.string.super_resolution_processing_
             TRANSLATE -> R.string.translating_
         }
 
@@ -38,6 +40,7 @@ enum class DownloadTaskKind {
             DOWNLOAD -> R.string.download_complete
             PREPARE_TRANSLATION -> R.string.translation_prepared
             PREPARE_SUPER_RESOLUTION -> R.string.super_resolution_prepared
+            PREPARE_PERSISTENT_SUPER_RESOLUTION -> R.string.persistent_super_resolution_prepared
             TRANSLATE -> R.string.translation_prepared
         }
 }

@@ -172,7 +172,10 @@ class LocalContentParser {
         return LocalContent(content, rootFile, root.uri)
     }
 
-    suspend fun getContent(withDetails: Boolean, forceRefresh: Boolean = false): LocalContent {
+    suspend fun getContent(withDetails: Boolean, forceRefresh: Boolean = false): LocalContent =
+        getContentImpl(withDetails, forceRefresh, allowIndexWrite = true)
+
+    private suspend fun getContentImpl(withDetails: Boolean, forceRefresh: Boolean, allowIndexWrite: Boolean): LocalContent {
         uniFile?.let { return getUniFileContent(it, withDetails, forceRefresh) }
         if (rootFile.isFile && displayName.endsWith(".txt", ignoreCase = true)) {
             return novelFileContent(rootFile.toUri().toString(), rootFile.lastModified(), withDetails)
@@ -217,6 +220,7 @@ class LocalContentParser {
         if (rootFile.isDirectory && !hasIndexFile) {
             val epubFiles = rootFile.listFiles { f -> f.isFile && f.name.endsWith(".epub", ignoreCase = true) }
             val novelFileCount = rootFile.listFiles { f -> f.isFile && f.name.isNovelName() }?.size ?: 0
+            if (!allowIndexWrite) require(novelFileCount == 0) { "A local manga work is required" }
             if (novelFileCount > 1) {
                 // A multi-volume folder: every .epub/.txt is a volume, not just the first one on disk.
                 UniFile.fromFile(rootFile)?.let { return getUniFileContent(it, withDetails, forceRefresh) }
@@ -344,7 +348,7 @@ class LocalContentParser {
                 // A chapter of an archive root is one of its entries, and an entry name is only
                 // readable once its raw bytes are decoded (#682). Directories never need this.
                 val entryNames = lazy { readEntryNames() }
-                val shouldGenerateIndex = rootFile.isDirectory && rootFile.canWrite() && fileSystem == okio.FileSystem.SYSTEM
+                val shouldGenerateIndex = allowIndexWrite && rootFile.isDirectory && rootFile.canWrite() && fileSystem == okio.FileSystem.SYSTEM
                 if (withDetails || shouldGenerateIndex) {
                     var detectedSource: org.skepsun.kototoro.parsers.model.ContentSource = org.skepsun.kototoro.core.model.LocalMangaSource
                     val chapters = fileSystem.listRecursively(rootPath)
@@ -486,6 +490,64 @@ class LocalContentParser {
         }
     }
 
+    /** Reopen a first-class local work after WorkManager restarted: Room does not store its chapters.
+     * Never consult a network catalogue or copy an unseekable SAF document to the ordinary cache.
+     */
+    internal suspend fun getPersistentPreparationCatalogue(): List<ContentChapter> {
+        val local = uniFile?.let { file ->
+            getUniFileContent(file, withDetails = true, forceRefresh = false, seekableMangaOnly = true)
+        } ?: run {
+            require(uri?.isFileUri() == true && (rootFile.isDirectory || (rootFile.isZipArchive && !rootFile.name.isNovelName())))
+            getContentImpl(withDetails = true, forceRefresh = false, allowIndexWrite = false)
+        }
+        return local.manga.chapters.orEmpty()
+    }
+
+    /** Explicit offline SR never spools a non-seekable provider into the ordinary cache. */
+    internal suspend fun getSeekableArchivePages(chapter: ContentChapter): List<ContentPage> {
+        val original = chapter.url.toUri()
+        if (!original.isContentZipUri() && original.scheme != "content") {
+            require(original.isZipUri() || original.isFileUri())
+            // Unpacked folders, PDFs and loose images are not persistent ZIPs. In particular,
+            // do not enumerate a folder's entire subtree merely to disable the offline action.
+            if (original.isFileUri()) {
+                val base = original.toFile()
+                if (base.isDirectory) {
+                    // A folder catalogue addresses its chapters as file:///book#chapter.cbz.
+                    // Check precisely that child before opening anything, not the whole folder.
+                    val relative = original.fragment.orEmpty()
+                    require(relative.isNotBlank() && !File(relative).isAbsolute &&
+                        relative.split('/').none { it.isEmpty() || it == "." || it == ".." }) {
+                        "A downloaded chapter archive inside this work is required"
+                    }
+                    val child = File(base, relative)
+                    val parent = base.canonicalFile.toPath()
+                    val resolved = child.canonicalFile
+                    require(resolved.toPath().startsWith(parent) && resolved.isZipArchive && !resolved.name.isNovelName()) {
+                        "A downloaded chapter archive inside this work is required"
+                    }
+                    return getPages(chapter.copy(url = resolved.toUri().toString()))
+                }
+                require(base.isZipArchive && !base.name.isNovelName()) { "A downloaded ZIP archive is required" }
+            }
+            return getPages(chapter)
+        }
+        val document = original.toUnderlyingZipUri().buildUpon().fragment(null).build()
+        return kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val zip = ContentZipArchive.openIfZip(App.getInstance().contentResolver, document)
+                ?: throw java.io.IOException("A seekable ZIP download is required")
+            zip.use {
+                // A name for the virtual root only. Never reads/writes a physical file here.
+                val virtual = File(cacheDir, "offline-sr-document.cbz")
+                val local = chapter.copy(url = virtual.toUri().withFragmentFrom(original).toString())
+                LocalContentParser(virtual, archive = it).getPages(local).map { page ->
+                    val name = requireNotNull(page.url.toUri().fragment).also { entry -> require(entry.isNotEmpty()) }
+                    page.copy(url = document.toZipUri(name).toString())
+                }
+            }
+        }
+    }
+
     suspend fun getPages(chapter: ContentChapter): List<ContentPage> {
         uniFile?.let { file ->
             if (file.isFile && file.name?.endsWith(".txt", ignoreCase = true) == true) {
@@ -589,8 +651,9 @@ class LocalContentParser {
         }
     }
 
-    private suspend fun getUniFileContent(file: UniFile, withDetails: Boolean, forceRefresh: Boolean): LocalContent {
+    private suspend fun getUniFileContent(file: UniFile, withDetails: Boolean, forceRefresh: Boolean, seekableMangaOnly: Boolean = false): LocalContent {
         if (file.isFile) {
+            if (seekableMangaOnly) require(file.name?.isNovelName() != true && file.name?.isVideoName() != true)
             if (file.name?.endsWith(".txt", ignoreCase = true) == true) {
                 return novelFileContent(file.uri.toString(), file.lastModified(), withDetails, file.uri)
             }
@@ -598,7 +661,7 @@ class LocalContentParser {
             if (directFile != null) {
                 return LocalContentParser(directFile).getContent(withDetails, forceRefresh)
             }
-            return withRandomAccess(file, forceRefresh, metadataOnly = !withDetails) { localFile, archive ->
+            return withRandomAccess(file, forceRefresh, metadataOnly = !withDetails, allowMaterialization = !seekableMangaOnly) { localFile, archive ->
                 val parsed = LocalContentParser(localFile, file.name ?: localFile.name, archive).getContent(withDetails)
                 val stableCoverUrl = parsed.manga.coverUrl
                     ?.toUri()
@@ -630,7 +693,7 @@ class LocalContentParser {
             ?.openInputStream()
             ?.bufferedReader()
             ?.use { ContentIndex(it.readText()) }
-            ?: createUniFileIndex(file, withDetails)
+            ?: createUniFileIndex(file, withDetails, seekableMangaOnly)
         val info = checkNotNull(index.getContentInfo()) { "Invalid $ENTRY_NAME_INDEX in ${file.uri}" }
         val localSource = when (info.source?.contentType) {
             ContentType.NOVEL, ContentType.HENTAI_NOVEL -> LocalNovelSource
@@ -685,7 +748,7 @@ class LocalContentParser {
         }
         val coverUrl = index.getCoverEntry()?.let(file::findFile)?.uri?.toString()
             ?: info.coverUrl.takeIfLocalUrl()
-            ?: runInterruptible(Dispatchers.IO) { file.findFirstPageUrl() }
+            ?: if (seekableMangaOnly) null else runInterruptible(Dispatchers.IO) { file.findFirstPageUrl() }
         val manga = info.copy(
             url = if (info.isLocal) file.uri.toString() else info.url,
             publicUrl = if (info.isLocal) file.uri.toString() else info.publicUrl,
@@ -696,10 +759,11 @@ class LocalContentParser {
         return LocalContent(manga, rootFile, file.uri)
     }
 
-    private suspend fun createUniFileIndex(root: UniFile, withDetails: Boolean): ContentIndex {
+    private suspend fun createUniFileIndex(root: UniFile, withDetails: Boolean, seekableMangaOnly: Boolean): ContentIndex {
         val entries = root.walkRelative()
         val videoEntries = entries.filter { (_, child) -> child.name?.isVideoName() == true }
         val novelEntries = entries.filter { (_, child) -> child.name?.isNovelName() == true }
+        if (seekableMangaOnly) require(novelEntries.isEmpty() && videoEntries.isEmpty())
         val archiveEntries = entries.filter { (_, child) -> hasZipExtension(child.name.orEmpty()) }
         val imageEntries = entries.filter { (_, child) -> child.name?.isImageName() == true }
         val source = when {
@@ -784,13 +848,13 @@ class LocalContentParser {
             authors = authors,
             description = description,
         )
-        val comicInfo = if (source == LocalMangaSource) root.readComicInfo() else null
+        val comicInfo = if (!seekableMangaOnly && source == LocalMangaSource) root.readComicInfo() else null
         val index = ContentIndex(null)
         index.setContentInfo(content.withComicInfo(comicInfo))
         chapters.forEachIndexed { chapterIndex, (chapter, relativePath) ->
             index.addChapter(IndexedValue(chapterIndex, chapter), relativePath, null)
         }
-        if (withDetails) runCatchingCancellable {
+        if (withDetails && !seekableMangaOnly) runCatchingCancellable {
             val indexFile = root.findFile(ENTRY_NAME_INDEX) ?: checkNotNull(root.createFile(ENTRY_NAME_INDEX))
             indexFile.openOutputStream().bufferedWriter().use { it.write(index.toString()) }
         }.onFailure { it.printStackTraceDebug() }
@@ -990,6 +1054,7 @@ class LocalContentParser {
         file: UniFile,
         forceRefresh: Boolean = false,
         metadataOnly: Boolean = false,
+        allowMaterialization: Boolean = true,
         action: suspend (File, ContentZipArchive?) -> T,
     ): T {
         // Chapter parsing still needs a real EPUB file; metadata can use the ZIP descriptor directly.
@@ -1012,6 +1077,7 @@ class LocalContentParser {
                 return archive.use { action(LocalSafArchiveCache.target(cacheDir, file.safCopyName()), it) }
             }
         }
+        check(allowMaterialization) { "A seekable ZIP download is required" }
         return withMaterialized(file, forceRefresh) { action(it, null) }
     }
 
@@ -1317,7 +1383,9 @@ class LocalContentParser {
                 if (relative.isBlank()) {
                     toURI().toString()
                 } else {
-                    "${toURI()}#$relative"
+                    // Encode the actual filename as fragment data (e.g. literal "%2F" or "#"),
+                    // not as a ready-made escaped URI component.
+                    toURI().toString().toUri().buildUpon().fragment(relative).build().toString()
                 }
             } else {
                 resolve(relative).toURI().toString()
