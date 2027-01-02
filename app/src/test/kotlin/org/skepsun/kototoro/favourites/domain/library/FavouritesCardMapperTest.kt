@@ -205,6 +205,25 @@ class FavouritesCardMapperTest {
     }
 
     @Test
+    fun `card title matches the shared sort title for every display mode`() {
+        val tracker = ScrobblerService.entries.first()
+        val tracked = row(title = "Source Title", metadataTrackingService = tracker.id, metadataTrackingTitle = "Tracker Title")
+        val cases = listOf(
+            tracked to "Tracker Title",
+            tracked.copy(overrideTitle = "Manual Title") to "Manual Title",
+            tracked.copy(overrideTitle = " ") to "Tracker Title",
+            tracked.copy(metadataTrackingTitle = " ") to "Source Title",
+            tracked.copy(metadataTrackingTitle = null) to "Source Title",
+        )
+        for ((source, expected) in cases) {
+            assertEquals(expected, source.resolvedTitle)
+            for (mode in ListMode.entries) {
+                assertEquals(expected, buildFavouriteCardModel(request(mode = mode, source = source)).title)
+            }
+        }
+    }
+
+    @Test
     fun `explicit choices replace only the card cover in every display mode`() {
         val tracker = ScrobblerService.entries.first()
         val work = row(
