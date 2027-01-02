@@ -1,9 +1,13 @@
 package org.skepsun.kototoro.list.ui.compose
 
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +27,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.Headers.Companion.headersOf
 import org.junit.Rule
@@ -76,8 +81,8 @@ class SourceErrorRemoteFocusTest {
                 }
             }
         }
-        instrumentation.waitForIdleSync()
-        SystemClock.sleep(1500)
+        val label = activity.getString(actionStringId.takeIf { it != 0 } ?: R.string.close)
+        awaitAccessibilityAction(activity, label, focused = true)
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_A)
         instrumentation.waitForIdleSync()
         if (actionStringId != 0) {
@@ -142,29 +147,39 @@ class SourceErrorRemoteFocusTest {
                 }
             }
         }
-        // Give Paging and the lazy layout time to render and install the first focus target.
-        instrumentation.waitForIdleSync()
-        SystemClock.sleep(1500)
+        val solveLabel = activity.getString(R.string.captcha_solve)
+        val browserLabel = activity.getString(R.string.open_in_browser)
         fun key(code: Int) {
             instrumentation.sendKeyDownUpSync(code)
             instrumentation.waitForIdleSync()
         }
-        if (startInTouchMode) {
+        try {
+            if (startInTouchMode) {
+                awaitAccessibilityAction(activity, solveLabel, focused = false)
+                key(KeyEvent.KEYCODE_DPAD_DOWN)
+                await("fixture entered remote mode") { !activity.window.decorView.isInTouchMode }
+            }
+            // A bounded condition wait, not an injected navigation/focus action: initial Solve
+            // must actually hold input focus before the first Centre is sent, including cold start.
+            awaitAccessibilityAction(activity, solveLabel, focused = true)
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            check(primary.get() == 1 && secondary.get() == 0) {
+                "Initial focus did not activate Solve: primary=${primary.get()} secondary=${secondary.get()}"
+            }
             key(KeyEvent.KEYCODE_DPAD_DOWN)
-            await("fixture entered remote mode") { !activity.window.decorView.isInTouchMode }
+            awaitAccessibilityAction(activity, browserLabel, focused = true)
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            check(primary.get() == 1 && secondary.get() == 1) { "Down did not reach the secondary action" }
+            key(KeyEvent.KEYCODE_DPAD_UP)
+            awaitAccessibilityAction(activity, solveLabel, focused = true)
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            check(primary.get() == 2 && secondary.get() == 1) { "Up did not return to Solve" }
+            key(KeyEvent.KEYCODE_BUTTON_A)
+            check(primary.get() == 3 && secondary.get() == 1) { "Gamepad A did not activate Solve" }
+        } catch (failure: Throwable) {
+            recordUiState(activity)
+            throw failure
         }
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        check(primary.get() == 1 && secondary.get() == 0) {
-            "Initial focus did not activate Solve: primary=${primary.get()} secondary=${secondary.get()}"
-        }
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        check(primary.get() == 1 && secondary.get() == 1) { "Down did not reach the secondary action" }
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        check(primary.get() == 2 && secondary.get() == 1) { "Up did not return to Solve" }
-        key(KeyEvent.KEYCODE_BUTTON_A)
-        check(primary.get() == 3 && secondary.get() == 1) { "Gamepad A did not activate Solve" }
     }
 
     private fun withFixture(block: (IdleProbeActivity) -> Unit) {
@@ -198,6 +213,67 @@ class SourceErrorRemoteFocusTest {
             block(fixture)
         } finally {
             instrumentation.runOnMainSync { fixture.finish() }
+        }
+    }
+
+    private fun awaitAccessibilityAction(activity: IdleProbeActivity, label: String, focused: Boolean) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val started = SystemClock.uptimeMillis()
+        val deadline = started + 30_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            val root = automation.rootInActiveWindow
+            if (root != null) {
+                val matching = root.findAccessibilityNodeInfosByText(label).firstOrNull { node ->
+                    node.isVisibleToUser && (!focused || node.isFocused)
+                }
+                if (matching != null) {
+                    val bounds = Rect()
+                    matching.getBoundsInScreen(bounds)
+                    Log.i("SourceErrorRemoteFocus", "Action '$label' focused=${matching.isFocused} " +
+                        "bounds=$bounds readyAfterMs=${SystemClock.uptimeMillis() - started}")
+                    return
+                }
+            }
+            SystemClock.sleep(100)
+        }
+        recordUiState(activity)
+        error("Action '$label' was not " + if (focused) "visible and focused" else "visible")
+    }
+
+    /** Evidence on synthetic error fixtures only; does not issue any accessibility actions. */
+    private fun recordUiState(activity: IdleProbeActivity) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val tag = "SourceErrorRemoteFocus"
+        runCatching {
+            instrumentation.runOnMainSync {
+                val focused = activity.currentFocus
+                Log.e(tag, "WindowFocus=${activity.hasWindowFocus()} touchMode=${activity.window.decorView.isInTouchMode} " +
+                    "viewFocus=${focused?.javaClass?.name} rootFocus=${activity.window.decorView.hasFocus()}")
+            }
+        }
+        runCatching {
+            val root = automation.rootInActiveWindow
+            val focusedNode = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            Log.e(tag, "Accessibility input focus=${focusedNode?.text} class=${focusedNode?.className}")
+            var remaining = 100
+            fun dump(node: AccessibilityNodeInfo?, depth: Int) {
+                if (node == null || remaining-- <= 0 || depth > 12) return
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                Log.e(tag, "${"  ".repeat(depth)}${node.className} text=${node.text} bounds=$bounds " +
+                    "visible=${node.isVisibleToUser} focusable=${node.isFocusable} focused=${node.isFocused} " +
+                    "clickable=${node.isClickable}")
+                for (i in 0 until node.childCount) dump(node.getChild(i), depth + 1)
+            }
+            dump(root, 0)
+        }
+        runCatching {
+            val screenshot = automation.takeScreenshot() ?: return@runCatching
+            val path = File(instrumentation.targetContext.cacheDir, "source-error-focus-${SystemClock.uptimeMillis()}.png")
+            path.outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            screenshot.recycle()
+            Log.e(tag, "Synthetic error screenshot: ${path.absolutePath}")
         }
     }
 

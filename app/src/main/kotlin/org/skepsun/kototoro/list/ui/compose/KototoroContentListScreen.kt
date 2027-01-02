@@ -59,8 +59,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import dagger.hilt.android.EntryPointAccessors
@@ -279,25 +281,15 @@ fun KototoroContentListScreen(
     val hasContentFocusTarget = focusTargetId != null && pagingEmptyError == null
     val firstContentFocusRequester = tvContentFocusRequester ?: remember { FocusRequester() }
     // Moving between cards updates focusTargetId; it must not schedule another focus request.
-    // Error actions use the same requester as the cards, including the top-bar Down link. A
-    // retry that produces another error after loading should restore focus to its action.
-    // On a touchscreen TV/handheld, the initial failure may arrive in touch mode or while the
-    // window is still opening. In those cases the default Material clickable can reject focus;
-    // retry when the window/input becomes ready, but never steal focus after a successful request.
-    val errorWindowFocused = if (hasErrorFocusTarget) LocalWindowInfo.current.isWindowFocused else true
-    val errorInputMode = if (hasErrorFocusTarget) LocalInputModeManager.current.inputMode else null
-    var errorInitialFocusGranted by remember(isTvPresentation, hasErrorFocusTarget, listMode) { mutableStateOf(false) }
-    LaunchedEffect(
-        isTvPresentation, hasContentFocusTarget, hasErrorFocusTarget, listMode,
-        errorWindowFocused, errorInputMode,
-    ) {
-        if (!isTvPresentation || !(hasContentFocusTarget || hasErrorFocusTarget)) return@LaunchedEffect
-        if (hasErrorFocusTarget && (!errorWindowFocused || errorInitialFocusGranted)) return@LaunchedEffect
-        repeat(TvInitialFocusAttempts) {
-            withFrameNanos { }
-            if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
-                if (hasErrorFocusTarget) errorInitialFocusGranted = true
-                return@LaunchedEffect
+    // Unlike lazy collections of works, an error action can own its request after its actual
+    // button has been placed. ErrorStateCard handles that path using this same requester.
+    LaunchedEffect(isTvPresentation, hasContentFocusTarget, listMode) {
+        if (isTvPresentation && hasContentFocusTarget) {
+            repeat(TvInitialFocusAttempts) {
+                withFrameNanos { }
+                if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
+                    return@LaunchedEffect
+                }
             }
         }
     }
@@ -1110,6 +1102,7 @@ private fun ErrorStateCard(
     onSecondaryAction: (Throwable) -> Unit,
     focusRequester: FocusRequester? = null,
 ) {
+    val initialActionModifier = rememberErrorInitialFocus(focusRequester)
     ContentCollectionError(
         title = stringResource(R.string.error_occurred),
         message = item.exception.localizedMessage ?: item.exception.javaClass.simpleName.orEmpty(),
@@ -1124,13 +1117,41 @@ private fun ErrorStateCard(
         onRetry = onRetry,
         secondaryLabel = if (item.secondaryButtonText != 0) stringResource(item.secondaryButtonText) else null,
         onSecondary = { onSecondaryAction(item.exception) },
-        retryModifier = if (focusRequester != null && item.canRetry) {
-            Modifier.focusRequester(focusRequester)
-        } else Modifier,
-        secondaryModifier = if (focusRequester != null && !item.canRetry) {
-            Modifier.focusRequester(focusRequester)
-        } else Modifier,
+        retryModifier = if (item.canRetry) initialActionModifier else Modifier,
+        secondaryModifier = if (!item.canRetry) initialActionModifier else Modifier,
     )
+}
+
+/**
+ * A cold lazy layout can attach a focus node before its real button is placed. Requesting
+ * focus from the parent at that point risks losing the focus as the first layout completes.
+ * Wait for the actual action, and for keyboard input in a focused window. Confirm the
+ * observed button focus across a frame, rather than trusting requestFocus's Boolean.
+ */
+@Composable
+private fun rememberErrorInitialFocus(requester: FocusRequester?): Modifier {
+    if (requester == null) return Modifier
+    var isPlaced by remember(requester) { mutableStateOf(false) }
+    var isFocused by remember(requester) { mutableStateOf(false) }
+    var initialFocusSettled by remember(requester) { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(requester, isPlaced, windowFocused, keyboardMode) {
+        if (!isPlaced || !windowFocused || !keyboardMode || initialFocusSettled) return@LaunchedEffect
+        repeat(TvInitialFocusAttempts) {
+            withFrameNanos { }
+            if (!isFocused) runCatching { requester.requestFocus() }
+            withFrameNanos { }
+            if (isFocused) {
+                initialFocusSettled = true
+                return@LaunchedEffect
+            }
+        }
+    }
+    return Modifier
+        .focusRequester(requester)
+        .onFocusChanged { isFocused = it.isFocused }
+        .onGloballyPositioned { isPlaced = it.size.width > 0 && it.size.height > 0 }
 }
 
 @Composable
