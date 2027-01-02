@@ -59,11 +59,11 @@ final class RepositoryManagementTests: XCTestCase {
         openBrowseMenu(app)
         XCTAssertTrue(toggle("仅本版本新增").waitForExistence(timeout: 5), app.debugDescription)
         tapMenuItem(app, "仅本版本新增")
-        XCTAssertTrue(toggle("成人内容").waitForExistence(timeout: 2) && toggle("成人内容").isHittable,
+        XCTAssertTrue(toggle("显示成人来源").waitForExistence(timeout: 2) && toggle("显示成人来源").isHittable,
                       "A filter toggle should keep the menu open: \(app.debugDescription)")
-        tapMenuItem(app, "成人内容")
+        tapMenuItem(app, "显示成人来源")
         attach(app, "显示菜单连续切换")
-        tapMenuItem(app, "成人内容")
+        tapMenuItem(app, "显示成人来源")
         XCTAssertTrue(toggle("仅本版本新增").isHittable, "The menu should stay open across toggles")
         // Closed with 仅本版本新增 still on: the button carries the filter badge.
         dismissMenu(app)

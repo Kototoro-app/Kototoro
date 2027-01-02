@@ -97,6 +97,14 @@ jobs:
             -o "$RUNNER_TEMP/kototoro-ai-headers-test"
           "$RUNNER_TEMP/kototoro-ai-headers-test"
 
+      - name: Test that one adult content choice stands for the stored switches
+        run: |
+          set -euo pipefail
+          xcrun swiftc iosApp/Kototoro/AdultContentVisibility.swift \
+            iosApp/Scripts/tests/AdultContentVisibility/main.swift \
+            -o "$RUNNER_TEMP/kototoro-adult-content-test"
+          "$RUNNER_TEMP/kototoro-adult-content-test"
+
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.
       - name: Set up JDK 24

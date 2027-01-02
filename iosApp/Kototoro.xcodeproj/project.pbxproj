@@ -116,6 +116,7 @@
 		C0FFEE000000000000000005 /* ReadingIncognito.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000006 /* ReadingIncognito.swift */; };
 		C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE000000000000000008 /* ReaderPageTranslation.swift */; };
 		C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1002 /* AITranslation.swift */; };
+		C0FFEE0000000000000B3001 /* AdultContentVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000B3002 /* AdultContentVisibility.swift */; };
 		C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1006 /* BookGlossaryView.swift */; };
 		C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A1008 /* ModelTranslation.swift */; };
 		C0FFEE0000000000000A100B /* DownloadedModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0000000000000A100C /* DownloadedModel.swift */; };
@@ -357,6 +358,7 @@
 		C0FFEE000000000000000006 /* ReadingIncognito.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingIncognito.swift; sourceTree = "<group>"; };
 		C0FFEE000000000000000008 /* ReaderPageTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderPageTranslation.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1002 /* AITranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslation.swift; sourceTree = "<group>"; };
+		C0FFEE0000000000000B3002 /* AdultContentVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdultContentVisibility.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1006 /* BookGlossaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookGlossaryView.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A1008 /* ModelTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelTranslation.swift; sourceTree = "<group>"; };
 		C0FFEE0000000000000A100C /* DownloadedModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadedModel.swift; sourceTree = "<group>"; };
@@ -573,6 +575,7 @@
 				C0FFEE000000000000000006 /* ReadingIncognito.swift */,
 				C0FFEE000000000000000008 /* ReaderPageTranslation.swift */,
 				C0FFEE0000000000000A1002 /* AITranslation.swift */,
+				C0FFEE0000000000000B3002 /* AdultContentVisibility.swift */,
 				C0FFEE0000000000000A1004 /* AITranslationSettingsView.swift */,
 				C0FFEE0000000000000A1006 /* BookGlossaryView.swift */,
 				C0FFEE0000000000000A1008 /* ModelTranslation.swift */,
@@ -950,6 +953,7 @@
 				C0FFEE000000000000000005 /* ReadingIncognito.swift in Sources */,
 				C0FFEE000000000000000007 /* ReaderPageTranslation.swift in Sources */,
 				C0FFEE0000000000000A1001 /* AITranslation.swift in Sources */,
+				C0FFEE0000000000000B3001 /* AdultContentVisibility.swift in Sources */,
 				C0FFEE0000000000000A1003 /* AITranslationSettingsView.swift in Sources */,
 				C0FFEE0000000000000A1005 /* BookGlossaryView.swift in Sources */,
 				C0FFEE0000000000000A1007 /* ModelTranslation.swift in Sources */,

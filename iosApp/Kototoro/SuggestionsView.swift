@@ -274,7 +274,7 @@ private struct SuggestionPreferencesView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("suggestions") private var enabled = false
     @AppStorage("community_enabled") private var communityEnabled = false
-    @AppStorage("suggestions_exclude_nsfw") private var excludeAdult = false
+    private var adultSwitches = AdultContentSwitches()
     @AppStorage("suggestions_language") private var recommendationLanguage = "SYSTEM"
     @AppStorage("suggestions_language_only") private var recommendationLanguageOnly = false
     @AppStorage("suggestions_preferred_tags") private var preferredTags = ""
@@ -285,7 +285,7 @@ private struct SuggestionPreferencesView: View {
     @AppStorage("suggestions_interval_hours") private var intervalHours = 6
     @State private var draftCommunity = false
     @State private var draftEnabled = false
-    @State private var draftExcludeAdult = false
+    @State private var draftAdult = AdultContentState()
     @State private var draftLanguage = "SYSTEM"
     @State private var draftLanguageOnly = false
     @State private var draftWeighSources = true
@@ -308,7 +308,10 @@ private struct SuggestionPreferencesView: View {
             Form {
                 Section {
                     Toggle("开启推荐", isOn: $draftEnabled).accessibilityIdentifier("suggestions.enabled")
-                    Toggle("排除成人内容", isOn: $draftExcludeAdult)
+                    NavigationLink { AdultContentFilterView(state: $draftAdult) } label: {
+                        LabeledContent("成人内容", value: draftAdult.suggestsAdult ? String(localized: "会推荐")
+                            : String(localized: "不会推荐"))
+                    }.accessibilityIdentifier("suggestions.adult")
                     Toggle("开启社区评分、评论与推荐", isOn: $draftCommunity).accessibilityIdentifier("suggestions.community")
                 } footer: {
                     Text("进入推荐时先显示缓存，超过更新间隔或偏好、可用来源变化时重新生成。可在推荐页下拉刷新。社区推荐读取公开索引，书库匹配在本机完成；匹配来源时仅搜索推荐作品标题。")
@@ -370,7 +373,7 @@ private struct SuggestionPreferencesView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        enabled = draftEnabled; excludeAdult = draftExcludeAdult
+                        enabled = draftEnabled; adultSwitches.state = draftAdult
                         communityEnabled = draftCommunity
                         weighSources = draftWeighSources; intervalHours = draftInterval
                         recommendationLanguage = draftLanguage
@@ -387,7 +390,7 @@ private struct SuggestionPreferencesView: View {
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
-                draftEnabled = enabled; draftExcludeAdult = excludeAdult
+                draftEnabled = enabled; draftAdult = adultSwitches.state
                 draftCommunity = communityEnabled
                 draftWeighSources = weighSources; draftInterval = intervalHours
                 draftLanguage = recommendationLanguage; draftLanguageOnly = recommendationLanguageOnly

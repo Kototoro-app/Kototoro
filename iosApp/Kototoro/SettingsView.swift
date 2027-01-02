@@ -299,7 +299,7 @@ struct PrivacySettingsPage: View {
                 NavigationLink { TagBlacklistView() } label: { Text("标签黑名单") }
                     .badge(TagFilterStore.shared.selected.count)
                     .accessibilityIdentifier("settings.tagBlacklist")
-                NavigationLink { AdultContentFilterView() } label: { Text("成人内容过滤") }
+                AdultContentFilterLink()
                     .accessibilityIdentifier("settings.adultFilter")
             }
         }

@@ -151,59 +151,119 @@ struct IncognitoGate<Reader: View>: View {
     }
 }
 
-/// Android's adult-content filter targets (same keys): where adult works (the shared `isNsfw` rule) are hidden.
-/// Sources and browsing keep their own "include adult sources" switch (Android's `no_nsfw`).
-enum AdultContentFilter {
-    enum Target: String, CaseIterable, Identifiable {
-        case favourites = "favourites_exclude_nsfw"
-        case history = "history_exclude_nsfw"
-        case feed = "feed_exclude_nsfw"
-        case suggestions = "suggestions_exclude_nsfw"
-        case bookmarks = "bookmarks_exclude_nsfw"
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .favourites: String(localized: "作品库")
-            case .history: String(localized: "阅读记录")
-            case .feed: String(localized: "更新记录")
-            case .suggestions: String(localized: "推荐")
-            case .bookmarks: String(localized: "笔记与书签")
-            }
-        }
-    }
-
+extension AdultContentFilter {
     static func hides(_ content: IosSourceContent, in target: Target) -> Bool {
         content.isNsfw && UserDefaults.standard.bool(forKey: target.rawValue)
     }
 }
 
-/// Settings page for the targets, with the sources switch the browse pages already use.
-struct AdultContentFilterView: View {
-    @AppStorage("sources.showAdult") private var showAdult = false
+/// The stored switches behind `AdultContentVisibility`.
+struct AdultContentSwitches: DynamicProperty {
+    @AppStorage(AdultContentFilter.showsSourcesKey) private var showsSources = false
     @AppStorage(AdultContentFilter.Target.favourites.rawValue) private var favourites = false
     @AppStorage(AdultContentFilter.Target.history.rawValue) private var history = false
     @AppStorage(AdultContentFilter.Target.feed.rawValue) private var feed = false
     @AppStorage(AdultContentFilter.Target.suggestions.rawValue) private var suggestions = false
     @AppStorage(AdultContentFilter.Target.bookmarks.rawValue) private var bookmarks = false
 
+    var state: AdultContentState {
+        get {
+            let targets = AdultContentFilter.Target.allCases
+            return AdultContentState(showsSources: showsSources,
+                                     hidden: Set(targets.filter { isHidden(in: $0).wrappedValue }))
+        }
+        nonmutating set {
+            let former = state
+            if newValue.showsSources != former.showsSources { showsSources = newValue.showsSources }
+            for target in newValue.hidden.symmetricDifference(former.hidden) {
+                isHidden(in: target).wrappedValue = newValue.hidden.contains(target)
+            }
+        }
+    }
+
+    var binding: Binding<AdultContentState> { Binding(get: { state }, set: { state = $0 }) }
+
+    private func isHidden(in target: AdultContentFilter.Target) -> Binding<Bool> {
+        switch target {
+        case .favourites: $favourites
+        case .history: $history
+        case .feed: $feed
+        case .suggestions: $suggestions
+        case .bookmarks: $bookmarks
+        }
+    }
+}
+
+/// Opens the page below and says what is chosen there.
+struct AdultContentFilterLink: View {
+    private var switches = AdultContentSwitches()
+
+    init() {}
+
+    var body: some View {
+        NavigationLink { AdultContentSettingsPage() } label: {
+            LabeledContent("成人内容", value: switches.state.visibility.title)
+        }
+    }
+}
+
+/// The settings page: a choice is stored as soon as it is made.
+private struct AdultContentSettingsPage: View {
+    private var switches = AdultContentSwitches()
+
+    init() {}
+
+    var body: some View { AdultContentFilterView(state: switches.binding) }
+}
+
+/// Where adult works appear; the places are listed one by one only for a custom choice.
+/// What holds [state] decides when it is stored: the settings page at once, the suggestion preferences on Save.
+struct AdultContentFilterView: View {
+    @Binding private var state: AdultContentState
+    /// Keeps the places open while they are being picked, even when they pass through one of the ready answers.
+    @State private var isCustomizing = false
+
+    init(state: Binding<AdultContentState>) { _state = state }
+
+    private var visibility: AdultContentVisibility { isCustomizing ? .custom : state.visibility }
+
+    private func isHidden(in target: AdultContentFilter.Target) -> Binding<Bool> {
+        Binding(get: { state.hidden.contains(target) }, set: {
+            if $0 { state.hidden.insert(target) } else { state.hidden.remove(target) }
+        })
+    }
+
     var body: some View {
         Form {
             Section {
-                Toggle("隐藏成人来源（浏览与搜索）", isOn: Binding(get: { !showAdult }, set: { showAdult = !$0 }))
-                    .accessibilityIdentifier("adult.sources")
-            }
-            Section {
-                Toggle(AdultContentFilter.Target.favourites.title, isOn: $favourites).accessibilityIdentifier("adult.favourites")
-                Toggle(AdultContentFilter.Target.history.title, isOn: $history).accessibilityIdentifier("adult.history")
-                Toggle(AdultContentFilter.Target.feed.title, isOn: $feed).accessibilityIdentifier("adult.feed")
-                Toggle(AdultContentFilter.Target.suggestions.title, isOn: $suggestions).accessibilityIdentifier("adult.suggestions")
-                Toggle(AdultContentFilter.Target.bookmarks.title, isOn: $bookmarks).accessibilityIdentifier("adult.bookmarks")
-            } header: {
-                Text("在这些地方隐藏成人作品")
+                Picker("成人内容", selection: Binding(get: { visibility }, set: {
+                    isCustomizing = $0 == .custom
+                    state.apply($0)
+                })) {
+                    ForEach(AdultContentVisibility.allCases) { choice in
+                        Text(choice.title).tag(choice).accessibilityIdentifier("adult.choice.\(choice.id)")
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } footer: {
-                Text("成人作品指成人分级或成人类型来源的作品。隐藏不会删除收藏、记录或笔记。")
+                Text(visibility.summary + "\n" +
+                    String(localized: "成人作品指成人分级或成人类型来源的作品。隐藏不会删除收藏、记录或笔记。"))
+            }
+            if visibility == .custom {
+                Section {
+                    Toggle("显示成人来源", isOn: $state.showsSources)
+                        .accessibilityIdentifier("adult.sources")
+                }
+                Section("在这些地方隐藏成人作品") {
+                    // Suggestions come from the sources: nothing to decide while adult sources are hidden.
+                    ForEach(AdultContentFilter.Target.allCases.filter { state.showsSources || $0 != .suggestions }) {
+                        Toggle($0.title, isOn: isHidden(in: $0))
+                            .accessibilityIdentifier("adult.\($0)")
+                    }
+                }
             }
         }
-        .navigationTitle("成人内容过滤")
+        .navigationTitle("成人内容")
     }
 }
