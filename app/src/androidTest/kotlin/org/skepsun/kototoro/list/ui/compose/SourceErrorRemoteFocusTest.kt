@@ -223,9 +223,18 @@ class SourceErrorRemoteFocusTest {
         while (SystemClock.uptimeMillis() < deadline) {
             val root = automation.rootInActiveWindow
             if (root != null) {
-                val matching = root.findAccessibilityNodeInfosByText(label).firstOrNull { node ->
-                    node.isVisibleToUser && (!focused || node.isFocused)
-                }
+                // Material buttons expose the label as a non-focusable TextView child of
+                // the clickable focus target. Check that exact action, not its label or a
+                // broader focusable container.
+                val matching = root.findAccessibilityNodeInfosByText(label).asSequence()
+                    .filter { node ->
+                        node.isVisibleToUser &&
+                            (node.text?.toString() == label || node.contentDescription?.toString() == label)
+                    }
+                    .mapNotNull { node -> nearestClickableAction(node) }
+                    .firstOrNull { action ->
+                        action.isVisibleToUser && (!focused || (action.isFocusable && action.isFocused))
+                    }
                 if (matching != null) {
                     val bounds = Rect()
                     matching.getBoundsInScreen(bounds)
@@ -238,6 +247,22 @@ class SourceErrorRemoteFocusTest {
         }
         recordUiState(activity)
         error("Action '$label' was not " + if (focused) "visible and focused" else "visible")
+    }
+
+    private fun nearestClickableAction(labelNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // The nearest clickable ancestor is the action's semantic focus owner. A label that
+        // happened to sit inside an unrelated focused root must not satisfy the assertion.
+        val labelBounds = Rect().also(labelNode::getBoundsInScreen)
+        var node: AccessibilityNodeInfo? = labelNode
+        repeat(8) {
+            val candidate = node ?: return null
+            if (candidate.isClickable) {
+                val bounds = Rect().also(candidate::getBoundsInScreen)
+                return candidate.takeIf { bounds.contains(labelBounds) }
+            }
+            node = candidate.parent
+        }
+        return null
     }
 
     /** Evidence on synthetic error fixtures only; does not issue any accessibility actions. */
