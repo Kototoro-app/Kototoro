@@ -1653,6 +1653,17 @@
     <string name="unknown">Unknown</string>
     <string name="in_progress">In progress</string>
     <string name="disable_nsfw">Disable NSFW</string>
+    <string name="adult_content">Adult content</string>
+    <string name="adult_content_shown">Show</string>
+    <string name="adult_content_shown_summary">Adult sources and works appear everywhere.</string>
+    <string name="adult_content_browse_only">Only while browsing</string>
+    <string name="adult_content_browse_only_summary">Visible in sources and search. History, favourites, feed, updates, suggestions, bookmarks and notes leave it out.</string>
+    <string name="adult_content_hidden">Hide everywhere</string>
+    <string name="adult_content_hidden_summary">No adult sources, and no adult works in any list. Nothing is deleted.</string>
+    <string name="adult_content_custom_summary">You decide for every place.</string>
+    <string name="adult_content_hidden_places">Hidden in</string>
+    <string name="adult_content_suggested">Can be suggested. Change it with the other places.</string>
+    <string name="adult_content_not_suggested">Not suggested. Change it with the other places.</string>
     <string name="too_many_requests_message">Too many requests. Try again later</string>
     <string name="too_many_requests_message_retry">Too many requests. Try again after %s</string>
     <string name="related_manga_summary">Show a list of related manga. In some cases it may be inaccurate or missing</string>

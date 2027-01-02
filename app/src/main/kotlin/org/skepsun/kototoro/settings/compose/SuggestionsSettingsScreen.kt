@@ -40,6 +40,7 @@ fun SuggestionsSettingsScreen(
     onPreferredTagsChanged: (String) -> Unit,
     onPreferredSourcesChanged: (Set<String>) -> Unit,
     onExcludedSourcesChanged: (Set<String>) -> Unit,
+    onAdultContentClick: () -> Unit,
 ) {
     val isEnabled by settings.observeAsState(AppSettings.KEY_SUGGESTIONS) { isSuggestionsEnabled }
     val isWifiOnly by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_WIFI_ONLY) { isSuggestionsWiFiOnly }
@@ -49,7 +50,9 @@ fun SuggestionsSettingsScreen(
     val intervalHours by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_INTERVAL_HOURS) {
         suggestionsUpdateIntervalHours
     }
-    val excludeNsfw by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW) { isSuggestionsExcludeNsfw }
+    val isExcluded by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_EXCLUDE_NSFW) { isSuggestionsExcludeNsfw }
+    val isHiddenInBrowse by settings.observeAsState(AppSettings.KEY_DISABLE_NSFW) { isNsfwContentDisabled }
+    val isAdultContentHidden = isExcluded || isHiddenInBrowse
     var showUsage by remember { mutableStateOf(false) }
     val includeDisabledSources by settings.observeAsState(AppSettings.KEY_SUGGESTIONS_DISABLED_SOURCES) {
         isSuggestionsIncludeDisabledSources
@@ -123,13 +126,17 @@ fun SuggestionsSettingsScreen(
                     )
                 }
                 item {
-                    SettingsSwitchPreference(
-                        title = stringResource(R.string.disable_suggestions_nsfw),
+                    SettingsActionPreference(
+                        title = stringResource(R.string.adult_content),
                         iconRes = R.drawable.ic_nsfw,
-                        summary = stringResource(R.string.disable_suggestions_nsfw_summary),
-                        checked = excludeNsfw,
-                        enabled = isEnabled,
-                        onCheckedChange = { settings.isSuggestionsExcludeNsfw = it },
+                        summary = stringResource(
+                            if (isAdultContentHidden) {
+                                R.string.adult_content_not_suggested
+                            } else {
+                                R.string.adult_content_suggested
+                            },
+                        ),
+                        onClick = onAdultContentClick,
                     )
                 }
                 item {

@@ -1311,6 +1311,7 @@ class SettingsActivity :
                     suggestionRepository = suggestionRepository,
                     excludeTagsFlow = suggestionsExcludeTagsFlow,
                     preferredTagsFlow = suggestionsPreferredTagsFlow,
+                    onAdultContentClick = { openDestination(SettingsDestination.SourcesSettings, null, false) },
                 )
             }
             SettingsDestination.SyncSettings -> RenderComposeSection(title = getString(R.string.sync_settings)) {

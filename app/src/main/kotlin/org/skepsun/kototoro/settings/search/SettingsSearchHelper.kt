@@ -343,17 +343,23 @@ class SettingsSearchHelper @Inject constructor(
             "sources_grid" to R.string.show_in_grid_view,
             "sources_grouped_by_language" to R.string.group_sources_by_language,
             "setup_wizard" to R.string.setup_wizard,
-            "no_nsfw" to R.string.disable_nsfw,
-            "history_exclude_nsfw" to R.string.disable_history_nsfw,
-            "favourites_exclude_nsfw" to R.string.disable_favourites_nsfw,
-            "feed_exclude_nsfw" to R.string.disable_feed_nsfw,
-            "tracker_no_nsfw" to R.string.disable_updates_nsfw,
-            "suggestions_exclude_nsfw" to R.string.disable_suggestions_nsfw,
+            "no_nsfw" to R.string.adult_content,
             "incognito_nsfw" to R.string.incognito_for_nsfw,
             "tags_warnings" to R.string.tags_warnings,
             "mirror_switching" to R.string.mirror_switching,
             "handle_links" to R.string.handle_links
         )
+        // One choice now; each of these was a name to look for.
+        val adultContentAliases = listOf(
+            R.string.disable_nsfw,
+            R.string.disable_sources_and_browse_nsfw,
+            R.string.disable_history_nsfw,
+            R.string.disable_favourites_nsfw,
+            R.string.disable_feed_nsfw,
+            R.string.disable_updates_nsfw,
+            R.string.disable_suggestions_nsfw,
+            R.string.disable_bookmarks_nsfw,
+        ).map(context::getString)
         sourcesKeys.forEach { (key, titleRes) ->
             result.add(
                 SettingsItem(
@@ -361,6 +367,7 @@ class SettingsSearchHelper @Inject constructor(
                     title = context.getString(titleRes),
                     breadcrumbs = sourcesBreadcrumbs,
                     destination = SettingsDestination.SourcesSettings,
+                    aliases = if (key == "no_nsfw") adultContentAliases else emptyList(),
                 ),
             )
         }

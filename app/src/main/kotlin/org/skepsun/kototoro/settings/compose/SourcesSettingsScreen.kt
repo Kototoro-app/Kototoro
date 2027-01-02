@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -29,6 +30,7 @@ import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.ui.compose.KototoroSnackbarHost
 import org.skepsun.kototoro.explore.data.SourcesSortOrder
 import org.skepsun.kototoro.extensions.install.ExtensionInstallPolicy
+import org.skepsun.kototoro.settings.sources.AdultContentVisibility
 
 data class ExtensionInstallBehaviorItem(
     val type: String,
@@ -113,6 +115,13 @@ fun SourcesSettingsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
         var isExtensionInstallSheetVisible by rememberSaveable { mutableStateOf(false) }
+        // Keeps the places open while the user picks them, even when they pass through one of the ready answers.
+        var isAdultContentCustomized by rememberSaveable { mutableStateOf(false) }
+        val adultContentVisibility = if (isAdultContentCustomized) {
+            AdultContentVisibility.CUSTOM
+        } else {
+            AdultContentVisibility.of(state.adultContentFilterTargets)
+        }
         val extensionInstallBehaviorSummary = remember(state.extensionInstallBehaviors, extensionInstallPolicyOptions) {
             val distinctPolicies = state.extensionInstallBehaviors.map { it.policy }.distinct()
             if (distinctPolicies.size == 1) {
@@ -159,7 +168,10 @@ fun SourcesSettingsScreen(
                 groupByLanguage = state.isSourcesGroupedByLanguage,
                 showBrokenSources = false,
                 installBehaviorSummary = extensionInstallBehaviorSummary,
-                incognitoMode = state.incognitoModeForNsfw.name,
+                // Nothing is left to ask about once adult works are hidden everywhere.
+                incognitoMode = state.incognitoModeForNsfw.name.takeIf {
+                    adultContentVisibility != AdultContentVisibility.HIDDEN
+                },
                 blacklistedTagCount = state.blacklistedTagCount,
                 tagsWarnings = state.isTagsWarningsEnabled,
                 mirrorSwitching = state.isMirrorSwitchingEnabled,
@@ -198,14 +210,32 @@ fun SourcesSettingsScreen(
             ),
             jarPriorityEditor = jarPriorityEditor,
             adultFilterEditor = {
-                SettingsMultiChoicePreference(
-                    title = stringResource(R.string.disable_nsfw),
-                    iconRes = R.drawable.ic_nsfw,
-                    values = state.adultContentFilterTargets,
-                    options = adultContentFilterOptions,
-                    emptySelectionText = stringResource(R.string.none),
-                    onValueChange = onAdultContentFilterTargetsChange,
-                )
+                Column {
+                    SettingsChoicePreference(
+                        title = stringResource(R.string.adult_content),
+                        iconRes = R.drawable.ic_nsfw,
+                        value = adultContentVisibility,
+                        options = AdultContentVisibility.entries.map {
+                            SettingsChoiceOption(it, stringResource(it.titleRes))
+                        },
+                        summary = stringResource(adultContentVisibility.summaryRes),
+                        onValueChange = { visibility ->
+                            isAdultContentCustomized = visibility == AdultContentVisibility.CUSTOM
+                            visibility.hiddenFrom?.let(onAdultContentFilterTargetsChange)
+                        },
+                    )
+                    if (adultContentVisibility == AdultContentVisibility.CUSTOM) {
+                        SettingsGroupDivider()
+                        SettingsMultiChoicePreference(
+                            title = stringResource(R.string.adult_content_hidden_places),
+                            iconRes = R.drawable.ic_list_detailed,
+                            values = state.adultContentFilterTargets,
+                            options = adultContentFilterOptions,
+                            emptySelectionText = stringResource(R.string.none),
+                            onValueChange = onAdultContentFilterTargetsChange,
+                        )
+                    }
+                }
             },
             renderDialog = { AndroidPreferenceDialog(it) },
             // Plugin priority and install behavior live in extension management (ExtensionSettingsContent).

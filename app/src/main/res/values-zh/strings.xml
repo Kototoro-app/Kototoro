@@ -814,6 +814,17 @@
     <string name="disable_history_nsfw">从历史中隐藏</string>
     <string name="disable_history_nsfw_summary">从历史中隐藏成人内容</string>
     <string name="disable_nsfw">隐藏成人内容</string>
+    <string name="adult_content">成人内容</string>
+    <string name="adult_content_shown">显示</string>
+    <string name="adult_content_shown_summary">成人来源和作品在各处都正常显示。</string>
+    <string name="adult_content_browse_only">只在浏览里显示</string>
+    <string name="adult_content_browse_only_summary">来源和搜索里能看到；历史、收藏、订阅、更新、推荐、书签与笔记里不出现。</string>
+    <string name="adult_content_hidden">全部隐藏</string>
+    <string name="adult_content_hidden_summary">不显示成人来源，所有列表里也不出现成人作品。不会删除任何数据。</string>
+    <string name="adult_content_custom_summary">每个位置分别决定。</string>
+    <string name="adult_content_hidden_places">在这些位置隐藏</string>
+    <string name="adult_content_suggested">会出现在推荐里，与其他位置一起设置</string>
+    <string name="adult_content_not_suggested">不会出现在推荐里，与其他位置一起设置</string>
     <string name="disable_nsfw_notifications">禁用成人内容相关通知</string>
     <string name="disable_nsfw_notifications_summary">不接收成人漫画的更新通知</string>
     <string name="disable_nsfw_summary">关闭含有成人内容的内容源并尽可能从列表中隐藏成人作品</string>
