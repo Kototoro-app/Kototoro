@@ -247,23 +247,35 @@ class VideoCompanionSecondaryDisplayTest {
         fun focusUsingDpad(stringId: Int, session: VideoCompanionSession) {
             // Only public per-display key events change focus. Semantics is an observer,
             // never an invocation shortcut such as RequestFocus or OnClick.
-            repeat(10) {
+            val attempted = HashMap<Int?, MutableSet<String>>()
+            val allDirections = listOf("KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_UP", "KEYCODE_DPAD_LEFT")
+            repeat(14) {
                 val inspection = inspectComposeControl(stringId)
                 val target = inspection?.control
                 val focused = inspection?.focused
                 if (target?.focused == true || (target != null && target.semanticsId == focused?.semanticsId)) return
-                val direction = if (target != null && focused != null) {
+                val preferred = if (target != null && focused != null) {
                     val dx = target.bounds.centerX() - focused.bounds.centerX()
                     val dy = target.bounds.centerY() - focused.bounds.centerY()
-                    if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
-                        if (dy > 0) "KEYCODE_DPAD_DOWN" else "KEYCODE_DPAD_UP"
-                    } else {
-                        if (dx > 0) "KEYCODE_DPAD_RIGHT" else "KEYCODE_DPAD_LEFT"
-                    }
-                } else "KEYCODE_DPAD_DOWN"
+                    val horizontal = if (dx > 0) "KEYCODE_DPAD_RIGHT" else "KEYCODE_DPAD_LEFT"
+                    val vertical = if (dy > 0) "KEYCODE_DPAD_DOWN" else "KEYCODE_DPAD_UP"
+                    if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) listOf(vertical, horizontal)
+                    else listOf(horizontal, vertical)
+                } else emptyList()
+                val triedFromHere = attempted.getOrPut(focused?.semanticsId) { HashSet() }
+                val direction = (preferred + allDirections).firstOrNull { triedFromHere.add(it) } ?: return@repeat
                 Log.i(TAG, "SECONDARY_DPAD direction=$direction from=$focused target=$target")
                 input("keyevent $direction")
-                SystemClock.sleep(250)
+                // Wait for actual focus to settle rather than piling up events while the emulator
+                // skips frames. If a direction cannot move focus, try another observed route.
+                val settleUntil = SystemClock.uptimeMillis() + 2_500L
+                while (SystemClock.uptimeMillis() < settleUntil) {
+                    val next = inspectComposeControl(stringId)
+                    if (next?.control?.focused == true ||
+                        (next?.control != null && next.control.semanticsId == next.focused?.semanticsId)) return
+                    if (next?.focused?.semanticsId != focused?.semanticsId) break
+                    SystemClock.sleep(100)
+                }
             }
             recordComposeState("DPAD could not reach target", inspectComposeControl(stringId))
             recordUiState("DPAD could not reach target", session)
