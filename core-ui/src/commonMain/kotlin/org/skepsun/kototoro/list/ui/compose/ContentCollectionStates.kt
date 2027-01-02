@@ -15,24 +15,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
+import org.skepsun.kototoro.core.ui.adaptive.tvGamepadConfirm
 import org.skepsun.kototoro.core.ui.buttons.Button
 
 /*
@@ -75,7 +65,7 @@ fun ContentCollectionError(
             Button(
                 onClick = onRetry,
                 enabled = enabled,
-                modifier = retryModifier.errorGamepadConfirm(enabled, onRetry).tvFocusable(
+                modifier = retryModifier.tvGamepadConfirm(enabled, onRetry).tvFocusable(
                     enabled = enabled,
                     shape = ButtonDefaults.shape,
                     addFocusTarget = false,
@@ -84,37 +74,9 @@ fun ContentCollectionError(
             ) { Text(retryLabel) }
         }
         if (secondaryLabel != null) {
-            TvTextButton(onClick = onSecondary, enabled = enabled, modifier = secondaryModifier.errorGamepadConfirm(enabled, onSecondary)) { Text(secondaryLabel) }
+            TvTextButton(onClick = onSecondary, enabled = enabled, modifier = secondaryModifier.tvGamepadConfirm(enabled, onSecondary)) { Text(secondaryLabel) }
         }
     }
-}
-
-/**
- * Foundation clickable handles Enter and D-pad centre, but not the gamepad A button.
- * Mirror a normal click (press then release on the same focus target), leaving all
- * other keys and non-TV presentations to their regular handlers.
- */
-@Composable
-private fun Modifier.errorGamepadConfirm(enabled: Boolean, onClick: () -> Unit): Modifier {
-    if (!LocalUiPresentationConfig.current.isTv || !enabled) return this
-    var pressed by remember { mutableStateOf(false) }
-    return onFocusChanged { if (!it.isFocused) pressed = false }
-        .onPreviewKeyEvent { event ->
-            if (event.key != Key.ButtonA) return@onPreviewKeyEvent false
-            when (event.type) {
-                KeyEventType.KeyDown -> {
-                    pressed = true
-                    true
-                }
-                KeyEventType.KeyUp -> {
-                    val click = pressed
-                    pressed = false
-                    if (click) onClick()
-                    true
-                }
-                else -> false
-            }
-        }
 }
 
 /**

@@ -7,6 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -24,6 +27,7 @@ import okhttp3.Headers.Companion.headersOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.dev.IdleProbeActivity
 import org.skepsun.kototoro.core.exceptions.CloudFlareProtectedException
 import org.skepsun.kototoro.core.prefs.ListMode
@@ -32,6 +36,7 @@ import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.UiPresentationConfig
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.toErrorState
+import org.skepsun.kototoro.reader.ui.ReaderLoadingErrorDialog
 
 /** Synthetic challenge only: no requests, browser, or challenge resolution. */
 @RunWith(AndroidJUnit4::class)
@@ -43,6 +48,42 @@ class SourceErrorRemoteFocusTest {
     @Test fun compactListErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.LIST)
     @Test fun detailedListErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.DETAILED_LIST)
     @Test fun pagingRefreshErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.GRID, paged = true)
+
+    @Test fun readerChallengeDialogFocusesSolve() = verifyReaderDialog(R.string.captcha_solve)
+    @Test fun readerErrorWithoutResolveActionFocusesClose() = verifyReaderDialog(0)
+
+    private fun verifyReaderDialog(actionStringId: Int) = withFixture { activity ->
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val primary = AtomicInteger()
+        val dismiss = AtomicInteger()
+        val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+        instrumentation.runOnMainSync {
+            activity.setContent {
+                MaterialTheme {
+                    CompositionLocalProvider(LocalUiPresentationConfig provides tv) {
+                        var visible by remember { mutableStateOf(true) }
+                        if (visible) {
+                            ReaderLoadingErrorDialog(
+                                message = "Synthetic blocking reader error",
+                                resolveActionStringId = actionStringId,
+                                onDismiss = { dismiss.incrementAndGet(); visible = false },
+                                onResolve = { primary.incrementAndGet(); visible = false },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        instrumentation.waitForIdleSync()
+        SystemClock.sleep(1500)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BUTTON_A)
+        instrumentation.waitForIdleSync()
+        if (actionStringId != 0) {
+            check(primary.get() == 1 && dismiss.get() == 0) { "Gamepad A did not activate the resolve action" }
+        } else {
+            check(primary.get() == 0 && dismiss.get() == 1) { "Gamepad A did not activate Close" }
+        }
+    }
 
     private fun verify(mode: ListMode, paged: Boolean = false) = withFixture { activity ->
         val instrumentation = InstrumentationRegistry.getInstrumentation()

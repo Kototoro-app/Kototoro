@@ -2069,31 +2069,6 @@ private data class IncognitoDialogState(
 )
 
 @Composable
-private fun ReaderLoadingErrorDialog(
-    message: String,
-    resolveActionStringId: Int,
-    onDismiss: () -> Unit,
-    onResolve: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        text = { Text(message) },
-        confirmButton = {
-            if (resolveActionStringId != 0) {
-                TvTextButton(onClick = onResolve) {
-                    Text(stringResource(resolveActionStringId))
-                }
-            }
-        },
-        dismissButton = {
-            TvTextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
-            }
-        },
-    )
-}
-
-@Composable
 private fun IncognitoModeDialog(
     dontAskAgain: Boolean,
     onDismissRequest: () -> Unit,
