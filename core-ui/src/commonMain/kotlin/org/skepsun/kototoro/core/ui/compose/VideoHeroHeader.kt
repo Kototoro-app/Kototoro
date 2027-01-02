@@ -76,6 +76,7 @@ fun VideoHeroHeaderContent(
     sidePosterSlot: (@Composable () -> Unit)? = null,
     titleModifier: Modifier = Modifier,
     actionsModifier: @Composable () -> Modifier = { Modifier },
+    alternateTitlesSlot: (@Composable (Color) -> Unit)? = null,
 ) {
     var isTitleExpanded by rememberSaveable(title) { mutableStateOf(false) }
     var canExpandTitle by remember(title) { mutableStateOf(false) }
@@ -165,7 +166,9 @@ fun VideoHeroHeaderContent(
                         },
                     )
 
-                    if (alternateTitlesText.isNotBlank()) {
+                    if (alternateTitlesText.isNotBlank() && alternateTitlesSlot != null) {
+                        alternateTitlesSlot(secondaryTextColor)
+                    } else if (alternateTitlesText.isNotBlank()) {
                         Text(
                             text = alternateTitlesText,
                             style = MaterialTheme.typography.bodySmall,

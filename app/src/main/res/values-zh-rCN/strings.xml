@@ -5196,4 +5196,6 @@
     <string name="reader_smart_zoom_model_hint">长按放大气泡或文字，滑动切换，松手收起</string>
     <string name="lnreader_real_cheerio_title">真实 Cheerio（实验性）</string>
     <string name="lnreader_real_cheerio_summary">为此来源使用完整的真实 HTML 解析库。大页面可能超出设备资源预算并明确报错。下次请求生效，不会自动回退。</string>
+    <string name="details_alternate_titles">其他标题</string>
+    <string name="details_copy_alternate_title">复制“%1$s”</string>
 </resources>
