@@ -1752,7 +1752,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             closeVideoCompanion()
             return
         }
-        val chapters = navigationChapters().map { CompanionEpisode(it.id, it.title) }
+        val chapters = navigationChapters().mapIndexed { index, chapter ->
+            CompanionEpisode(
+                chapter.id,
+                chapter.title?.takeIf(String::isNotBlank)
+                    ?: getString(R.string.book_notes_chapter_fallback, index + 1),
+            )
+        }
         val currentId = readerState?.chapterId
         if (companionCatalog !== videoCatalog || companionRequestGeneration != playbackRequestGeneration ||
             companionEpisodeId != currentId || companionStreamIndex != currentVideoIndex || companionEpisodes != chapters) {
