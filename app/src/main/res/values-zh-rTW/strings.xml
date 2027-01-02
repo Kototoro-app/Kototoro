@@ -4852,4 +4852,15 @@
     <string name="reader_smart_zoom_model_hint">長按放大氣泡或文字，滑動切換，放開收起</string>
     <string name="lnreader_real_cheerio_title">真實 Cheerio（實驗性）</string>
     <string name="lnreader_real_cheerio_summary">為此來源使用完整的真實 HTML 解析庫。大頁面可能超出裝置資源預算並明確報錯。下次請求生效，不會自動回退。</string>
+    <string name="diag_title">診斷工作階段</string>
+    <string name="diag_short">記錄並匯出簡短的應用程式事件報告</string>
+    <string name="diag_summary">僅記錄閱讀器開啟與關閉事件及內容網路請求的結果類別，不記錄網址、帳號或閱讀內容。最近 256 筆事件僅保留在此次工作階段的記憶體中。記錄會在 10 分鐘後停止，不會自動傳送；應用程式處理程序結束後報告將會消失。</string>
+    <string name="diag_start">開始記錄</string>
+    <string name="diag_reproduce">正在記錄。請離開此頁重現問題，再返回此頁停止記錄並預覽報告。</string>
+    <string name="diag_stop">停止並預覽</string>
+    <string name="diag_preview">報告預覽</string>
+    <string name="diag_save">儲存為 .txt 檔案</string>
+    <string name="diag_discard">捨棄報告</string>
+    <string name="diag_saved">已儲存報告</string>
+    <string name="diag_failed">無法儲存報告</string>
 </resources>

@@ -445,6 +445,10 @@
 			android:name="org.skepsun.kototoro.settings.about.AppUpdateActivity"
 			android:label="@string/app_update_available" />
 		<activity
+			android:name="org.skepsun.kototoro.settings.about.DiagnosticSessionActivity"
+			android:exported="false"
+			android:label="@string/diag_title" />
+		<activity
 			android:name="org.skepsun.kototoro.settings.about.crashlog.CrashLogActivity"
 			android:exported="false"
 			android:label="@string/crash_logs" />
