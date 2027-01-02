@@ -61,6 +61,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import dagger.hilt.android.EntryPointAccessors
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.ui.res.painterResource
@@ -279,13 +281,23 @@ fun KototoroContentListScreen(
     // Moving between cards updates focusTargetId; it must not schedule another focus request.
     // Error actions use the same requester as the cards, including the top-bar Down link. A
     // retry that produces another error after loading should restore focus to its action.
-    LaunchedEffect(isTvPresentation, hasContentFocusTarget, hasErrorFocusTarget, listMode) {
-        if (isTvPresentation && (hasContentFocusTarget || hasErrorFocusTarget)) {
-            repeat(TvInitialFocusAttempts) {
-                withFrameNanos { }
-                if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
-                    return@LaunchedEffect
-                }
+    // On a touchscreen TV/handheld, the initial failure may arrive in touch mode or while the
+    // window is still opening. In those cases the default Material clickable can reject focus;
+    // retry when the window/input becomes ready, but never steal focus after a successful request.
+    val errorWindowFocused = if (hasErrorFocusTarget) LocalWindowInfo.current.isWindowFocused else true
+    val errorInputMode = if (hasErrorFocusTarget) LocalInputModeManager.current.inputMode else null
+    var errorInitialFocusGranted by remember(isTvPresentation, hasErrorFocusTarget, listMode) { mutableStateOf(false) }
+    LaunchedEffect(
+        isTvPresentation, hasContentFocusTarget, hasErrorFocusTarget, listMode,
+        errorWindowFocused, errorInputMode,
+    ) {
+        if (!isTvPresentation || !(hasContentFocusTarget || hasErrorFocusTarget)) return@LaunchedEffect
+        if (hasErrorFocusTarget && (!errorWindowFocused || errorInitialFocusGranted)) return@LaunchedEffect
+        repeat(TvInitialFocusAttempts) {
+            withFrameNanos { }
+            if (runCatching { firstContentFocusRequester.requestFocus() }.getOrDefault(false)) {
+                if (hasErrorFocusTarget) errorInitialFocusGranted = true
+                return@LaunchedEffect
             }
         }
     }

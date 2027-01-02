@@ -3,6 +3,7 @@ package org.skepsun.kototoro.list.ui.compose
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,6 +50,7 @@ class SourceErrorRemoteFocusTest {
     @Test fun detailedListErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.DETAILED_LIST)
     @Test fun pagingRefreshErrorPrimaryAndSecondaryAreReachable() = verify(ListMode.GRID, paged = true)
 
+    @Test fun remoteCanEnterErrorAfterTouchInput() = verify(ListMode.DETAILED_LIST, startInTouchMode = true)
     @Test fun readerChallengeDialogFocusesSolve() = verifyReaderDialog(R.string.captcha_solve)
     @Test fun readerErrorWithoutResolveActionFocusesClose() = verifyReaderDialog(0)
 
@@ -85,12 +87,33 @@ class SourceErrorRemoteFocusTest {
         }
     }
 
-    private fun verify(mode: ListMode, paged: Boolean = false) = withFixture { activity ->
+    private fun verify(mode: ListMode, paged: Boolean = false, startInTouchMode: Boolean = false) = withFixture { activity ->
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val error = CloudFlareProtectedException("https://example.invalid/", null, headersOf())
         val primary = AtomicInteger()
         val secondary = AtomicInteger()
         val tv = UiPresentationConfig(UiPresentationMode.TV, UiPresentationMode.TV)
+        if (startInTouchMode) {
+            val location = IntArray(2)
+            var x = 0f
+            var y = 0f
+            instrumentation.runOnMainSync {
+                val decor = activity.window.decorView
+                decor.getLocationOnScreen(location)
+                x = location[0] + decor.width / 2f
+                y = location[1] + decor.height / 2f
+            }
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0)
+                try {
+                    instrumentation.sendPointerSync(event)
+                } finally {
+                    event.recycle()
+                }
+            }
+            await("fixture entered touch mode") { activity.window.decorView.isInTouchMode }
+        }
         instrumentation.runOnMainSync {
             activity.setContent {
                 MaterialTheme {
@@ -126,6 +149,10 @@ class SourceErrorRemoteFocusTest {
             instrumentation.sendKeyDownUpSync(code)
             instrumentation.waitForIdleSync()
         }
+        if (startInTouchMode) {
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            await("fixture entered remote mode") { !activity.window.decorView.isInTouchMode }
+        }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         check(primary.get() == 1 && secondary.get() == 0) {
             "Initial focus did not activate Solve: primary=${primary.get()} secondary=${secondary.get()}"
@@ -160,9 +187,28 @@ class SourceErrorRemoteFocusTest {
         }
         val fixture = requireNotNull(activity)
         try {
+            await("fixture owns input window") { fixture.hasWindowFocus() }
+            // Opened via adb, the fixture can inherit a previous touch-mode window. Model a
+            // remote opening the screen by entering keyboard mode on the empty fixture first.
+            // The separate handoff test deliberately switches back to touch before mounting it.
+            if (fixture.window.decorView.isInTouchMode) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN)
+            }
+            await("fixture owns remote input") { !fixture.window.decorView.isInTouchMode }
             block(fixture)
         } finally {
             instrumentation.runOnMainSync { fixture.finish() }
         }
+    }
+
+    private fun await(message: String, predicate: () -> Boolean) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = SystemClock.uptimeMillis() + 5000
+        var done = false
+        while (!done && SystemClock.uptimeMillis() < deadline) {
+            instrumentation.runOnMainSync { done = predicate() }
+            if (!done) SystemClock.sleep(50)
+        }
+        check(done) { message }
     }
 }
