@@ -220,10 +220,6 @@
 		<item>TWO_STAGE</item>
 		<item>END_TO_END_API</item>
 	</string-array>
-	<string-array name="reader_translation_modes" translatable="false">
-		<item>@string/reader_translation_mode_local_only</item>
-		<item>@string/reader_translation_mode_api_only</item>
-	</string-array>
 	<string-array name="reader_translation_ocr_engines" translatable="false">
 		<item>@string/reader_translation_ocr_engine_mlkit</item>
 		<item>@string/reader_translation_ocr_engine_paddle</item>
@@ -241,10 +237,6 @@
 	<string-array name="reader_translation_render_styles" translatable="false">
 		<item>@string/reader_translation_render_style_replace</item>
 		<item>@string/reader_translation_render_style_compact_overlay</item>
-	</string-array>
-	<string-array name="values_reader_translation_modes" translatable="false">
-		<item>LOCAL_ONLY</item>
-		<item>API_ONLY</item>
 	</string-array>
 	<string-array name="values_reader_translation_ocr_engines" translatable="false">
 		<item>MLKIT</item>

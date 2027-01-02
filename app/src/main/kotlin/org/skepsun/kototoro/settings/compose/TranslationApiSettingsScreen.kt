@@ -16,8 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.reader.translate.domain.TranslationApiProviderCatalog
+import org.skepsun.kototoro.settings.support.TranslationService
 
 @Composable
 fun TranslationApiSettingsScreen(
@@ -25,14 +27,15 @@ fun TranslationApiSettingsScreen(
     onFetchModelsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val prefs = settings.prefs
     val uriHandler = LocalUriHandler.current
 
     val currentPreset = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET) {
         settings.readerTranslationApiProviderPreset
     }.value
     val provider = TranslationApiProviderCatalog.find(currentPreset)
-    val isOnline = TranslationApiProviderCatalog.isOnline(currentPreset)
+    val isTranslating = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_MODE) {
+        settings.readerTranslationMode == ReaderTranslationMode.API_ONLY
+    }.value
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -51,88 +54,27 @@ fun TranslationApiSettingsScreen(
             ) {
                 item {
                     SettingsChoicePreference(
-                        title = stringResource(R.string.reader_translation_service),
+                        title = stringResource(R.string.reader_translation_api_provider_preset),
                         iconRes = R.drawable.ic_key,
-                        options = listOf(
-                            SettingsChoiceOption(
-                                "CUSTOM",
-                                stringResource(R.string.reader_translation_api_provider_custom),
-                            ),
-                        ) + (TranslationApiProviderCatalog.onlineProviders + TranslationApiProviderCatalog.providers).map { preset ->
-                            SettingsChoiceOption(preset.id, preset.name)
-                        },
+                        // "Ask AI" cannot talk to the free translators; one is listed only while it translates.
+                        options = TranslationApiProviderCatalog.onlineProviders.filter { it.id == currentPreset }
+                            .plus(TranslationApiProviderCatalog.providers)
+                            .map { SettingsChoiceOption(it.id, it.name) } + SettingsChoiceOption(
+                            TranslationService.CUSTOM,
+                            stringResource(R.string.reader_translation_api_provider_custom),
+                        ),
                         value = currentPreset,
-                        onValueChange = {
-                            settings.prefs.edit {
-                                putString(AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET, it)
-                            }
-                        },
-                    )
-                }
-                if (provider != null) {
-                    if (provider.apiKeyUrl.isNotBlank()) item {
-                        SettingsActionPreference(
-                            title = stringResource(R.string.reader_translation_api_get_key),
-                            iconRes = R.drawable.ic_key,
-                            summary = stringResource(R.string.reader_translation_api_get_key_summary),
-                            onClick = { uriHandler.openUri(provider.apiKeyUrl) },
-                        )
-                    }
-                    item {
-                        SettingsActionPreference(
-                            title = stringResource(R.string.reader_translation_api_open_docs),
-                            iconRes = R.drawable.ic_open_external,
-                            summary = stringResource(R.string.reader_translation_api_open_docs_summary),
-                            onClick = { uriHandler.openUri(provider.documentationUrl) },
-                        )
-                    }
-                } else {
-                    item {
-                        SettingsTextInputPreference(
-                            title = stringResource(R.string.reader_translation_api_endpoint),
-                            iconRes = R.drawable.ic_web,
-                            summary = stringResource(R.string.reader_translation_api_endpoint_summary),
-                            value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT) {
-                                prefs.getString(AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT, "") ?: ""
-                            }.value,
-                            onValueChange = {
-                                settings.prefs.edit {
-                                    putString(AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT, it)
-                                }
+                        summary = stringResource(
+                            if (isTranslating) {
+                                R.string.reader_translation_api_used_for_both
+                            } else {
+                                R.string.reader_translation_api_used_for_ask_ai
                             },
-                        )
-                    }
-                }
-                if (!isOnline || currentPreset == "FREE_CAIYUN") item {
-                    val keyPreference = if (currentPreset == "FREE_CAIYUN") "reader_online_caiyun_token" else AppSettings.KEY_READER_TRANSLATION_API_KEY
-                    SettingsTextInputPreference(
-                        title = stringResource(R.string.reader_translation_api_key),
-                        iconRes = R.drawable.ic_key,
-                        summary = stringResource(if (currentPreset == "FREE_CAIYUN") R.string.reader_translation_caiyun_key_summary else R.string.reader_translation_api_key_summary),
-                        value = settings.observeAsState(keyPreference) {
-                            prefs.getString(keyPreference, "") ?: ""
-                        }.value,
-                        isPassword = true,
-                        onValueChange = {
-                            settings.prefs.edit { putString(keyPreference, it) }
-                        },
+                        ),
+                        onValueChange = { TranslationService.selectProvider(settings, it) },
                     )
                 }
-                if (!isOnline) item { TranslationRetryPreference(settings) }
-                if (!isOnline) item {
-                    SettingsTextInputPreference(
-                        title = stringResource(R.string.reader_translation_api_model),
-                        iconRes = R.drawable.ic_auto_fix,
-                        summary = stringResource(R.string.reader_translation_api_model_summary),
-                        value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_MODEL) {
-                            prefs.getString(AppSettings.KEY_READER_TRANSLATION_API_MODEL, "gpt-4o-mini")
-                                ?: "gpt-4o-mini"
-                        }.value,
-                        onValueChange = {
-                            settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_API_MODEL, it) }
-                        },
-                    )
-                }
+                translationApiFields(settings, currentPreset, onFetchModelsClick)
                 if (provider == null) {
                     item {
                         SettingsTextInputPreference(
@@ -140,7 +82,7 @@ fun TranslationApiSettingsScreen(
                             iconRes = R.drawable.ic_code,
                             summary = stringResource(R.string.reader_translation_api_custom_headers_summary),
                             value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_CUSTOM_HEADERS) {
-                                prefs.getString(AppSettings.KEY_READER_TRANSLATION_API_CUSTOM_HEADERS, "") ?: ""
+                                settings.readerTranslationApiCustomHeaders
                             }.value,
                             onValueChange = {
                                 settings.prefs.edit {
@@ -150,16 +92,90 @@ fun TranslationApiSettingsScreen(
                         )
                     }
                 }
-                if (!isOnline) item {
+                if (!TranslationApiProviderCatalog.isOnline(currentPreset)) item { TranslationRetryPreference(settings) }
+                if (provider != null) item {
                     SettingsActionPreference(
-                        title = stringResource(R.string.reader_translation_api_models_fetch),
-                        iconRes = R.drawable.ic_cloud_download,
-                        summary = stringResource(R.string.reader_translation_api_models_fetch_summary),
-                        onClick = onFetchModelsClick,
+                        title = stringResource(R.string.reader_translation_api_open_docs),
+                        iconRes = R.drawable.ic_open_external,
+                        summary = stringResource(R.string.reader_translation_api_open_docs_summary),
+                        onClick = { uriHandler.openUri(provider.documentationUrl) },
                     )
                 }
             }
         }
+    }
+}
+
+/** What [providerId] cannot work without, in the order it is filled in. Shared with the translation page. */
+internal fun SettingsItemGroupScope.translationApiFields(
+    settings: AppSettings,
+    providerId: String,
+    onFetchModelsClick: () -> Unit,
+) {
+    val provider = TranslationApiProviderCatalog.find(providerId)
+    val isCaiyun = providerId == "FREE_CAIYUN"
+    val isOnline = TranslationApiProviderCatalog.isOnline(providerId)
+    if (provider == null) item {
+        SettingsTextInputPreference(
+            title = stringResource(R.string.reader_translation_api_endpoint),
+            iconRes = R.drawable.ic_web,
+            summary = stringResource(R.string.reader_translation_api_endpoint_summary),
+            value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT) {
+                settings.readerTranslationApiEndpoint
+            }.value,
+            onValueChange = {
+                settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_API_ENDPOINT, it) }
+            },
+        )
+    }
+    if (isOnline && !isCaiyun) return
+    if (provider != null && provider.apiKeyUrl.isNotBlank()) item {
+        val uriHandler = LocalUriHandler.current
+        SettingsActionPreference(
+            title = stringResource(R.string.reader_translation_api_get_key),
+            iconRes = R.drawable.ic_key,
+            summary = stringResource(R.string.reader_translation_api_get_key_summary),
+            onClick = { uriHandler.openUri(provider.apiKeyUrl) },
+        )
+    }
+    item {
+        val key = if (isCaiyun) "reader_online_caiyun_token" else AppSettings.KEY_READER_TRANSLATION_API_KEY
+        SettingsTextInputPreference(
+            title = stringResource(R.string.reader_translation_api_key),
+            iconRes = R.drawable.ic_key,
+            summary = stringResource(
+                if (isCaiyun) {
+                    R.string.reader_translation_caiyun_key_summary
+                } else {
+                    R.string.reader_translation_api_key_summary
+                },
+            ),
+            value = settings.observeAsState(key) { prefs.getString(key, "").orEmpty() }.value,
+            isPassword = true,
+            onValueChange = { settings.prefs.edit { putString(key, it) } },
+        )
+    }
+    if (isOnline) return
+    item {
+        SettingsTextInputPreference(
+            title = stringResource(R.string.reader_translation_api_model),
+            iconRes = R.drawable.ic_auto_fix,
+            summary = stringResource(R.string.reader_translation_api_model_summary),
+            value = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_MODEL) {
+                settings.readerTranslationApiModel
+            }.value,
+            onValueChange = {
+                settings.prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_API_MODEL, it) }
+            },
+        )
+    }
+    item {
+        SettingsActionPreference(
+            title = stringResource(R.string.reader_translation_api_models_fetch),
+            iconRes = R.drawable.ic_cloud_download,
+            summary = stringResource(R.string.reader_translation_api_models_fetch_summary),
+            onClick = onFetchModelsClick,
+        )
     }
 }
 

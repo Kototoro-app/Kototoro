@@ -248,6 +248,23 @@ class SettingsSearchHelperTest {
 		hits.forEach { it.destination shouldBe SettingsDestination.TrackerSettings }
 	}
 
+    @Test
+    fun `what translates is found by the names it was split into`() {
+        val services = SettingsSearchHelper(context).inflatePreferences().filter {
+            it.key == "reader_translation_service"
+        }
+        services.map { it.title to it.destination } shouldBe fullAppOnly(
+            listOf("string-${R.string.reader_translation_service}" to SettingsDestination.TranslationSettings),
+        )
+        services.flatMap { it.aliases } shouldBe fullAppOnly(
+            listOf(
+                "string-${R.string.reader_translation_mode}",
+                "string-${R.string.reader_translation_onnx_model_selection}",
+                "string-${R.string.reader_translation_open_api_settings}",
+            ),
+        )
+    }
+
 	@Test
 	fun `local content directories are found when searching local source aliases`() {
 		val index = SettingsSearchHelper(context).inflatePreferences()

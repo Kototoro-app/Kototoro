@@ -470,6 +470,20 @@ class SettingsSearchHelper @Inject constructor(
             "reader_translation_paddle_det_model_id" to R.string.reader_translation_ocr_det_model_selection,
             "reader_translation_paddle_official_model_id" to R.string.reader_translation_ocr_recognizer_model_selection,
         )
+        result.add(
+            SettingsItem(
+                key = "reader_translation_service",
+                title = context.getString(R.string.reader_translation_service),
+                breadcrumbs = translationBreadcrumbs,
+                destination = SettingsDestination.TranslationSettings,
+                // The rows it took over.
+                aliases = listOf(
+                    R.string.reader_translation_mode,
+                    R.string.reader_translation_onnx_model_selection,
+                    R.string.reader_translation_open_api_settings,
+                ).map(context::getString),
+            ),
+        )
         translationKeys.forEach { (key, titleRes) ->
             result.add(
                 SettingsItem(

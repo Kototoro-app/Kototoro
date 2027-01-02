@@ -26,6 +26,7 @@ fun TranslationSettingsRoute(
     onnxModelManager: OnnxModelManager,
     onOpenOcrModels: () -> Unit,
     onOpenApiSettings: () -> Unit,
+    onFetchModelsClick: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showAdvancedOcrDownloadDialog by remember { mutableStateOf(false) }
@@ -44,13 +45,17 @@ fun TranslationSettingsRoute(
         showAdvancedOcrDownloadDialog = true
     }
 
-    TranslationSettingsScreen(
-        settings = settings,
-        onOcrModeChange = ::selectOcrMode,
-        offlineModels = { OfflineTranslationModels(settings, onnxModelManager) },
-        onOpenOcrModels = onOpenOcrModels,
-        onOpenApiSettings = onOpenApiSettings,
-    )
+    OfflineTranslationModels(settings, onnxModelManager) { usableModels, modelDownloads ->
+        TranslationSettingsScreen(
+            settings = settings,
+            usableModels = usableModels,
+            onOcrModeChange = ::selectOcrMode,
+            modelDownloads = modelDownloads,
+            onOpenOcrModels = onOpenOcrModels,
+            onOpenApiSettings = onOpenApiSettings,
+            onFetchModelsClick = onFetchModelsClick,
+        )
+    }
 
     if (showAdvancedOcrDownloadDialog) {
         SettingsAlertDialog(

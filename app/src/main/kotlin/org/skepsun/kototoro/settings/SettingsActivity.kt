@@ -1374,6 +1374,7 @@ class SettingsActivity :
                     onnxModelManager = onnxModelManager,
                     onOpenOcrModels = { openDestination(SettingsDestination.OcrModelsSettings, null, false) },
                     onOpenApiSettings = { openDestination(SettingsDestination.TranslationApiSettings, null, false) },
+                    onFetchModelsClick = ::fetchAndPickTranslationApiModel,
                 )
             }
             SettingsDestination.TranslationApiSettings -> RenderComposeSection(

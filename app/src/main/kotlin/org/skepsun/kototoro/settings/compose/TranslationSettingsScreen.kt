@@ -18,27 +18,42 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.ReaderOcrMode
 import org.skepsun.kototoro.core.prefs.ReaderOcrQuality
-import org.skepsun.kototoro.core.prefs.ReaderTranslationMode
 import org.skepsun.kototoro.core.prefs.observeAsState
+import org.skepsun.kototoro.reader.translate.domain.TranslationApiProviderCatalog
+import org.skepsun.kototoro.settings.support.TranslationService
 
 @Composable
 fun TranslationSettingsScreen(
     settings: AppSettings,
+    /** Models on this device that can translate now; an empty value is ML Kit. */
+    usableModels: List<SettingsChoiceOption<String>>,
     onOcrModeChange: (ReaderOcrMode) -> Unit,
     onOpenOcrModels: () -> Unit,
     onOpenApiSettings: () -> Unit,
-    offlineModels: @Composable () -> Unit,
+    onFetchModelsClick: () -> Unit,
+    modelDownloads: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val prefs = settings.prefs
 
-    val modeNames = stringArrayResource(R.array.values_reader_translation_modes).toList()
     val sourceLangNames = stringArrayResource(R.array.values_reader_translation_source_languages).toList()
     val targetLangNames = stringArrayResource(R.array.values_reader_translation_target_languages).toList()
     val renderStyleNames = stringArrayResource(R.array.values_reader_translation_render_styles).toList()
     val currentMode = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_MODE) {
         settings.readerTranslationMode
     }.value
+    val currentModelId = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID) {
+        settings.readerTranslationOnnxModelId
+    }.value
+    val currentProvider = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_API_PROVIDER_PRESET) {
+        settings.readerTranslationApiProviderPreset
+    }.value
+    val service = TranslationService.of(
+        mode = currentMode,
+        // A model that is gone leaves the work to ML Kit.
+        modelId = currentModelId.takeIf { id -> usableModels.any { it.value == id } }.orEmpty(),
+        providerId = currentProvider,
+    )
     val currentOcrMode = settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_OCR_MODE) {
         settings.readerTranslationOcrMode
     }.value
@@ -55,24 +70,25 @@ fun TranslationSettingsScreen(
                 .padding(horizontal = SettingsContentHorizontalPadding, vertical = 20.dp),
         ) {
             SettingsPreferenceGroup(
+                title = "",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                item(searchKey = "reader_translation_service") {
+                    TranslationServicePreference(
+                        service = service,
+                        usableModels = usableModels,
+                        onOpenApiSettings = onOpenApiSettings,
+                        onServiceChange = { TranslationService.select(settings, it) },
+                    )
+                }
+                if (service is TranslationService.Remote) {
+                    translationApiFields(settings, service.providerId, onFetchModelsClick)
+                }
+            }
+            SettingsPreferenceGroup(
                 title = stringResource(R.string.reader_translation_section_general),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                item {
-                    SettingsChoicePreference(
-                        title = stringResource(R.string.reader_translation_mode),
-                        iconRes = R.drawable.ic_translate,
-                        options = stringArrayResource(R.array.reader_translation_modes).mapIndexed { index, label ->
-                            SettingsChoiceOption(modeNames[index], label)
-                        },
-                        value = currentMode.name,
-                        onSettingsClick = onOpenApiSettings.takeIf {
-                            currentMode == ReaderTranslationMode.API_ONLY
-                        },
-                        settingsContentDescription = stringResource(R.string.reader_translation_open_api_settings),
-                        onValueChange = { prefs.edit { putString(AppSettings.KEY_READER_TRANSLATION_MODE, it) } },
-                    )
-                }
                 item {
                     SettingsChoicePreference(
                         title = stringResource(R.string.reader_translation_ocr_mode),
@@ -167,7 +183,46 @@ fun TranslationSettingsScreen(
                     )
                 }
             }
-            if (currentMode != ReaderTranslationMode.API_ONLY) offlineModels()
+            // Only downloaded models can be chosen above; this is where they come from.
+            if (service is TranslationService.OnDevice) modelDownloads()
         }
     }
+}
+
+/** Everything that can translate in one list, the easiest first; the gear leads to what a provider rarely needs. */
+@Composable
+private fun TranslationServicePreference(
+    service: TranslationService,
+    usableModels: List<SettingsChoiceOption<String>>,
+    onOpenApiSettings: () -> Unit,
+    onServiceChange: (TranslationService) -> Unit,
+) {
+    val onDevice = stringResource(R.string.reader_translation_group_on_device)
+    val online = stringResource(R.string.reader_translation_group_online)
+    val ai = stringResource(R.string.reader_translation_group_ai)
+    val custom = stringResource(R.string.reader_translation_api_provider_custom)
+    val options = buildList<SettingsChoiceOption<TranslationService>> {
+        usableModels.forEach { add(SettingsChoiceOption(TranslationService.OnDevice(it.value), it.label, onDevice)) }
+        TranslationApiProviderCatalog.onlineProviders.forEach {
+            add(SettingsChoiceOption(TranslationService.Remote(it.id), it.name, online))
+        }
+        TranslationApiProviderCatalog.providers.forEach {
+            add(SettingsChoiceOption(TranslationService.Remote(it.id), it.name, ai))
+        }
+        add(SettingsChoiceOption(TranslationService.Remote(TranslationService.CUSTOM), custom, ai))
+    }
+    SettingsChoicePreference(
+        title = stringResource(R.string.reader_translation_service),
+        iconRes = R.drawable.ic_translate,
+        options = options,
+        value = service,
+        summary = stringResource(R.string.reader_offline_model_fallback).takeIf {
+            service is TranslationService.OnDevice
+        },
+        onSettingsClick = onOpenApiSettings.takeIf {
+            service is TranslationService.Remote && !TranslationApiProviderCatalog.isOnline(service.providerId)
+        },
+        settingsContentDescription = stringResource(R.string.ai_api_settings),
+        onValueChange = onServiceChange,
+    )
 }

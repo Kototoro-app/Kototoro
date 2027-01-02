@@ -27,7 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.prefs.AppSettings
-import org.skepsun.kototoro.core.prefs.observeAsState
 import org.skepsun.kototoro.reader.translate.data.OfflineTranslationModel
 import org.skepsun.kototoro.reader.translate.data.OnnxModelDownloadWorker
 import org.skepsun.kototoro.reader.translate.data.OnnxModelManager
@@ -38,18 +37,19 @@ import org.skepsun.kototoro.settings.compose.ModelDownloadPreference
 import org.skepsun.kototoro.settings.compose.SettingsActionPreference
 import org.skepsun.kototoro.settings.compose.SettingsAlertDialog
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
-import org.skepsun.kototoro.settings.compose.SettingsChoicePreference
 import org.skepsun.kototoro.settings.compose.SettingsDialogActionButton
 import org.skepsun.kototoro.settings.compose.SettingsPreferenceGroup
 import java.util.Locale
 
+/** Hands the page the models that can translate now, ML Kit first, and the group that downloads and deletes them. */
 @Composable
-internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelManager) {
+internal fun OfflineTranslationModels(
+    settings: AppSettings,
+    manager: OnnxModelManager,
+    content: @Composable (usable: List<SettingsChoiceOption<String>>, downloads: @Composable () -> Unit) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val selected by settings.observeAsState(AppSettings.KEY_READER_TRANSLATION_ONNX_MODEL_ID) {
-        settings.readerTranslationOnnxModelId
-    }
     var deleting by remember { mutableStateOf<OfflineTranslationModel?>(null) }
     var licensing by remember { mutableStateOf<Pair<OfflineTranslationModel, OnnxModelSource>?>(null) }
     var revision by remember { mutableStateOf(0) }
@@ -112,17 +112,10 @@ internal fun OfflineTranslationModels(settings: AppSettings, manager: OnnxModelM
             }
         }
     }
-    SettingsPreferenceGroup(title = stringResource(R.string.reader_translation_onnx_models_title)) {
-        item {
-            SettingsChoicePreference(
-                title = stringResource(R.string.reader_translation_onnx_model_selection),
-                value = selected.takeIf { id -> options.any { it.value == id } }.orEmpty(),
-                options = options,
-                dialogFooter = { Text(stringResource(R.string.reader_offline_model_fallback)) },
-                onValueChange = { settings.readerTranslationOnnxModelId = it },
-            )
+    content(options) {
+        SettingsPreferenceGroup(title = stringResource(R.string.reader_translation_onnx_models_title)) {
+            models.forEach { item(it) }
         }
-        models.forEach { item(it) }
     }
     licensing?.let { (model, source) ->
         val license by produceState<String?>(null, model) {
