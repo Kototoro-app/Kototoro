@@ -89,6 +89,14 @@ jobs:
             -o "$RUNNER_TEMP/kototoro-paused-seek-test"
           "$RUNNER_TEMP/kototoro-paused-seek-test"
 
+      - name: Test that preset translation providers get no custom headers
+        run: |
+          set -euo pipefail
+          xcrun swiftc iosApp/Kototoro/AITranslation.swift \
+            iosApp/Scripts/tests/AITranslationHeaders/main.swift \
+            -o "$RUNNER_TEMP/kototoro-ai-headers-test"
+          "$RUNNER_TEMP/kototoro-ai-headers-test"
+
       # The "Embed Kotlin Framework" build phase finds Java through /usr/libexec/java_home and starts Gradle
       # itself, so the setup-java toolchain has to be visible to that lookup; `ios-build.yml` does the same.
       - name: Set up JDK 24
