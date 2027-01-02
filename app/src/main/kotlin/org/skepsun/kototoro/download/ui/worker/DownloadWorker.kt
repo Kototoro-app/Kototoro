@@ -142,6 +142,8 @@ import org.skepsun.kototoro.parsers.util.requireBody
 import org.skepsun.kototoro.parsers.util.await
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrRuntime
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrIdentity
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.novel.NovelContentLoader
 import org.skepsun.kototoro.reader.novel.NovelHtmlImageResolver
@@ -203,6 +205,7 @@ class DownloadWorker @AssistedInject constructor(
     private val novelTranslationProcessor: NovelTranslationProcessor,
     private val novelContentLoader: NovelContentLoader,
     private val superResolutionManager: ReaderSuperResolutionManager,
+    private val preparedSrRuntime: PreparedSrRuntime,
     private val chapterTranslationStore: ChapterTranslationStore,
     private val queuePreferences: DownloadQueuePreferences,
 ) : CoroutineWorker(appContext, params) {
@@ -355,6 +358,7 @@ class DownloadWorker @AssistedInject constructor(
                     }
 
                     DownloadTaskKind.PREPARE_TRANSLATION,
+                    DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION,
                     DownloadTaskKind.PREPARE_SUPER_RESOLUTION -> {
                         Log.i(
                             "DownloadWorker",
@@ -852,10 +856,41 @@ class DownloadWorker @AssistedInject constructor(
                 }
 
                 else -> {
-                    prepareMangaContent(subject, task)
+                    if (task.kind == DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION) {
+                        preparePersistentManga(subject, task)
+                    } else {
+                        prepareMangaContent(subject, task)
+                    }
                 }
             }
         }
+    }
+
+    private suspend fun preparePersistentManga(manga: Content, task: DownloadTask) {
+        check(preparedSrRuntime.enabled) { applicationContext.getString(R.string.persistent_sr_quota_required) }
+        val requested = getChapters(manga, task)
+        val local = resolvePreparationChapters(manga, task)
+        check(requested.size == local.size && local.all { isPreparationChapterEligible(it.value) }) {
+            applicationContext.getString(R.string.persistent_sr_download_required)
+        }
+        // resolvePreparationChapters preserves requested order. The owner is the original
+        // source/work/chapter ID, not a re-keyed local chapter or its archive filename.
+        val model = getSuperResolutionModelId()
+        val noise = settings.readerSuperResolutionNoiseLevel
+        val quality = settings.readerSuperResolutionOutputQuality
+        for ((index, chapter) in local.withIndex()) {
+            val pages = loadLocalPages(chapter.value)
+            val owner = PreparedSrIdentity.owner(manga.source.name, manga.id, requested[index].value.id)
+            preparedSrRuntime.prepare(owner, pages.map { it.url.toUri() }, model, noise, quality) { page ->
+                checkIsPaused()
+                publishState(currentState.copy(
+                    totalChapters = local.size, currentChapter = index, totalPages = pages.size,
+                    currentPage = page, isIndeterminate = false, eta = -1L, isStuck = false,
+                ))
+            }
+            publishState(currentState.copy(downloadedChapters = index + 1))
+        }
+        publishState(currentState.copy(isCompleted = true, isIndeterminate = false, eta = -1L, isStuck = false))
     }
 
     private suspend fun prepareMangaContent(
@@ -938,6 +973,7 @@ class DownloadWorker @AssistedInject constructor(
                         }
                     }
 
+                    DownloadTaskKind.PREPARE_PERSISTENT_SUPER_RESOLUTION -> error("Wrong persistent preparation path")
                     DownloadTaskKind.DOWNLOAD,
                     DownloadTaskKind.TRANSLATE -> Unit
                 }

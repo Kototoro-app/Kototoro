@@ -15,6 +15,8 @@ import okio.openZip
 import org.jetbrains.annotations.Blocking
 import org.skepsun.kototoro.core.util.ext.toUnderlyingZipUri
 import org.skepsun.kototoro.core.util.zip.ZipEntryNames
+import org.skepsun.kototoro.core.util.zip.readVerifiedZipEntries
+import org.skepsun.kototoro.core.util.zip.VerifiedZipEntry
 import org.skepsun.kototoro.core.util.zip.toZipEntryPath
 import java.io.Closeable
 import java.io.FileInputStream
@@ -51,6 +53,11 @@ class ContentZipArchive private constructor(
     val entryNames: ZipEntryNames by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         ZipEntryNames.read(channel)
     }
+
+    /** Uses a dedicated archive handle; callers must not concurrently query its seekable channel. */
+    @Blocking
+    internal fun verifiedChapterEntries(orderedNames: List<String>): List<VerifiedZipEntry> =
+        readVerifiedZipEntries(channel, orderedNames)
 
     override fun close() {
         runCatching { channel.close() }

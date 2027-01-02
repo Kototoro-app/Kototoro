@@ -67,8 +67,10 @@ object Anime4KShaderAssets {
     // Backward-compatible aliases
     val qualityPreset = modeAPreset
     val efficiencyPreset = modeBPreset
+    internal fun installedShaderDirectory(context: Context): File = File(context.filesDir, TARGET_DIR)
+
     fun ensureShadersCopied(context: Context): File {
-        val targetDir = File(context.filesDir, TARGET_DIR)
+        val targetDir = installedShaderDirectory(context)
         if (!targetDir.exists()) {
             targetDir.mkdirs()
         }

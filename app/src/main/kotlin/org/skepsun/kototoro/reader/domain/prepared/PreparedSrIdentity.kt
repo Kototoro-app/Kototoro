@@ -21,6 +21,8 @@ internal object PreparedSrIdentity {
 
     data class ChapterArchive(val fingerprint: String, val orderedPageIds: List<String>)
 
+    fun descriptorHash(descriptor: String): String = digest("descriptor:v1", descriptor)
+
     fun owner(source: String, workId: Long, chapterId: Long): String {
         require(source.isNotBlank())
         return digest("owner:v1", source, workId.toString(), chapterId.toString())

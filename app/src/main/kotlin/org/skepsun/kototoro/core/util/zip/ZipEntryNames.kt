@@ -171,7 +171,7 @@ class ZipEntryNames private constructor(
  * Keeps the archive's owner in charge of its channel: the central directory reader closes what it
  * is given, and a `content://` descriptor outlives a single name lookup.
  */
-private class NonClosingChannel(private val delegate: SeekableByteChannel) : SeekableByteChannel {
+internal class NonClosingChannel(private val delegate: SeekableByteChannel) : SeekableByteChannel {
 
     override fun read(dst: ByteBuffer): Int = delegate.read(dst)
 

@@ -27,6 +27,7 @@ internal class PreparedSrStore(
 ) {
     private val lock = Any()
     private val active = mutableMapOf<String, Manifest>()
+    private val archiveOwners = mutableMapOf<String, MutableSet<String>>()
     private val stages = mutableMapOf<String, Transaction>()
     private val leases = mutableMapOf<String, Int>()
     private var reserved = 0L
@@ -46,8 +47,26 @@ internal class PreparedSrStore(
     class NoSpaceException : IOException("Not enough dedicated prepared-image storage")
 
     internal data class Page(val id: String, val format: Format, val length: Long, val hash: String)
-    internal data class Manifest(val key: ChapterKey, val generation: String, val pages: List<Page>) {
+    data class ArchiveLocator(val descriptorHash: String, val orderedEntryNames: List<String>) {
+        init {
+            require(HASH.matches(descriptorHash))
+            require(orderedEntryNames.isNotEmpty() && orderedEntryNames.size <= MAX_PAGES)
+            require(orderedEntryNames.toSet().size == orderedEntryNames.size)
+            require(orderedEntryNames.all { it.isNotEmpty() && it.toByteArray(Charsets.UTF_8).size <= 4096 })
+            require(orderedEntryNames.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() } <= MAX_MANIFEST_BYTES / 2)
+        }
+    }
+
+    data class ArchiveCandidate(val key: ChapterKey, val locator: ArchiveLocator)
+
+    internal data class Manifest(
+        val key: ChapterKey,
+        val generation: String,
+        val pages: List<Page>,
+        val locator: ArchiveLocator?,
+    ) {
         val byId = pages.associateBy { it.id }
+        val entryNames = locator?.orderedEntryNames?.toSet().orEmpty()
     }
 
     enum class Format(val extension: String) { JPEG("jpg"), WEBP("webp") }
@@ -66,6 +85,7 @@ internal class PreparedSrStore(
             val manifest = readManifest(generation)
             check(manifest.key.owner == owner)
             active[owner] = manifest
+            addArchiveIndexLocked(manifest)
         }
         for (file in children(root)) {
             if (GENERATION.matches(file.name) && active.values.none { it.generation == file.name }) {
@@ -85,19 +105,50 @@ internal class PreparedSrStore(
      * reservationBytes is the maximum extra on-disk size (including metadata and replacement overlap),
      * not an estimate of eventual output. Failure leaves any currently committed generation untouched.
      */
-    fun begin(key: ChapterKey, orderedPageIds: List<String>, reservationBytes: Long): Transaction = synchronized(lock) {
+    fun begin(
+        key: ChapterKey,
+        orderedPageIds: List<String>,
+        reservationBytes: Long,
+        locator: ArchiveLocator? = null,
+    ): Transaction = synchronized(lock) {
         require(orderedPageIds.isNotEmpty() && orderedPageIds.size <= MAX_PAGES)
         require(orderedPageIds.all { HASH.matches(it) } && orderedPageIds.toSet().size == orderedPageIds.size)
         require(reservationBytes > 0)
+        require(locator == null || locator.orderedEntryNames.size == orderedPageIds.size)
         check(stages[key.owner] == null) { "Chapter preparation already in progress" }
         val remaining = remainingQuota()
         if (reservationBytes > remaining || reservationBytes > availableFree() - reserved) throw NoSpaceException()
         val generation = "gen-${UUID.randomUUID()}"
         check(directory(generation).mkdir())
-        val transaction = Transaction(key, orderedPageIds.toList(), generation, reservationBytes)
+        val transaction = Transaction(key, orderedPageIds.toList(), generation, reservationBytes, locator?.copy(orderedEntryNames = locator.orderedEntryNames.toList()))
         stages[key.owner] = transaction
         reserved += reservationBytes
         transaction
+    }
+
+    fun hasArchiveCandidate(descriptorHash: String, entryName: String): Boolean = synchronized(lock) {
+        archiveOwners[descriptorHash].orEmpty().any { owner -> entryName in active[owner]?.entryNames.orEmpty() }
+    }
+
+    /** Index lookup is not proof of freshness: the reader revalidates the archive before opening. */
+    fun candidates(descriptorHash: String, entryName: String, recipe: String): List<ArchiveCandidate> = synchronized(lock) {
+        archiveOwners[descriptorHash].orEmpty().mapNotNull { owner ->
+            val manifest = active[owner]?.takeIf { it.key.recipe == recipe && entryName in it.entryNames } ?: return@mapNotNull null
+            manifest.locator?.let { ArchiveCandidate(manifest.key, it) }
+        }
+    }
+
+    private fun addArchiveIndexLocked(manifest: Manifest) {
+        manifest.locator?.let { archiveOwners.getOrPut(it.descriptorHash) { mutableSetOf() }.add(manifest.key.owner) }
+    }
+
+    private fun removeArchiveIndexLocked(manifest: Manifest) {
+        manifest.locator?.let { locator ->
+            archiveOwners[locator.descriptorHash]?.let { owners ->
+                owners.remove(manifest.key.owner)
+                if (owners.isEmpty()) archiveOwners.remove(locator.descriptorHash)
+            }
+        }
     }
 
     /** Only use an exact, independently verified archive/recipe identity; hold the lease while rendering. */
@@ -125,6 +176,7 @@ internal class PreparedSrStore(
             val manifest = active[owner] ?: return false
             Files.delete(pointer(owner).toPath())
             active.remove(owner)
+            removeArchiveIndexLocked(manifest)
             accountedBytes -= GENERATION_LENGTH
             manifest
         }
@@ -137,6 +189,7 @@ internal class PreparedSrStore(
         private val orderedIds: List<String>,
         private val generation: String,
         private var remaining: Long,
+        private val locator: ArchiveLocator?,
     ) : Closeable {
         private val ioLock = Any()
         private val pages = mutableListOf<Page>()
@@ -177,7 +230,7 @@ internal class PreparedSrStore(
 
         fun commit() = synchronized(ioLock) {
             check(!closed && pages.map { it.id } == orderedIds) { "Chapter preparation is incomplete" }
-            val manifest = Manifest(key, generation, pages.toList())
+            val manifest = Manifest(key, generation, pages.toList(), locator)
             val previous = try {
                 // Count exact metadata bytes (source/recipe identifiers are fixed-size digests).
                 val bytes = java.io.ByteArrayOutputStream().apply {
@@ -193,6 +246,11 @@ internal class PreparedSrStore(
                             output.writeLong(page.length)
                             output.writeUTF(page.hash)
                         }
+                        output.writeBoolean(locator != null)
+                        locator?.let {
+                            output.writeUTF(it.descriptorHash)
+                            for (name in it.orderedEntryNames) output.writeUTF(name)
+                        }
                     }
                 }.toByteArray()
                 require(bytes.size <= MAX_MANIFEST_BYTES)
@@ -205,6 +263,8 @@ internal class PreparedSrStore(
                     if (remainingQuota() < 0) throw NoSpaceException()
                     Files.move(stagedPointer.toPath(), pointer(key.owner).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
                     val old = active.put(key.owner, manifest)
+                    old?.let(::removeArchiveIndexLocked)
+                    addArchiveIndexLocked(manifest)
                     // Staged pointer moved out of the generation. Any previous pointer was replaced.
                     generationCharges[generation] = charged - GENERATION_LENGTH
                     if (old != null) accountedBytes -= GENERATION_LENGTH
@@ -326,7 +386,8 @@ internal class PreparedSrStore(
         val file = File(directory(generation), "manifest")
         check(isFile(file) && file.length() in 1..MAX_MANIFEST_BYTES.toLong())
         return DataInputStream(file.inputStream().buffered()).use { input ->
-            check(input.readInt() == VERSION)
+            val version = input.readInt()
+            check(version == 1 || version == VERSION)
             val key = ChapterKey(input.readUTF(), input.readUTF(), input.readUTF())
             val count = input.readInt()
             check(count in 1..MAX_PAGES)
@@ -338,8 +399,11 @@ internal class PreparedSrStore(
                 check(HASH.matches(id) && HASH.matches(hash) && length > 0L)
                 Page(id, format, length, hash)
             }
+            val locator = if (version >= 2 && input.readBoolean()) {
+                ArchiveLocator(input.readUTF(), List(count) { input.readUTF() })
+            } else null
             check(input.read() == -1 && pages.map { it.id }.toSet().size == count)
-            Manifest(key, generation, pages)
+            Manifest(key, generation, pages, locator)
         }
     }
 
@@ -409,7 +473,7 @@ internal class PreparedSrStore(
     }
 
     companion object {
-        private const val VERSION = 1
+        private const val VERSION = 2
         private const val GENERATION_LENGTH = 40 // gen- + UUID
         private const val MAX_PAGES = 10_000
         private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
