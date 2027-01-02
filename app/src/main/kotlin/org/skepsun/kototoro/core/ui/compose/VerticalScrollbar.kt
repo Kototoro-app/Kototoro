@@ -233,7 +233,7 @@ fun BoxScope.VerticalScrollbar(
         onFastScrollToFraction = { fraction ->
             val layoutInfo = state.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
-            if (totalItems <= 0) return@FastScrollbar
+            if (totalItems <= 0) return@FastScrollbar -1
 
             if (fraction <= 0.001f) {
                 lastDragFraction = 0f
@@ -243,7 +243,7 @@ fun BoxScope.VerticalScrollbar(
                     lastRequestedOffset = 0
                     state.requestScrollToItem(0, 0)
                 }
-                return@FastScrollbar
+                return@FastScrollbar 0
             }
             if (fraction >= 0.999f) {
                 lastDragFraction = 1f
@@ -254,7 +254,7 @@ fun BoxScope.VerticalScrollbar(
                     lastRequestedOffset = Int.MAX_VALUE
                     state.requestScrollToItem(endIdx, Int.MAX_VALUE)
                 }
-                return@FastScrollbar
+                return@FastScrollbar totalItems - 1
             }
 
             val prevFraction = lastDragFraction
@@ -272,7 +272,7 @@ fun BoxScope.VerticalScrollbar(
                     if (deltaPx.isFinite() && deltaPx != 0f) {
                         state.dispatchRawDelta(deltaPx)
                     }
-                    return@FastScrollbar
+                    return@FastScrollbar state.firstVisibleItemIndex
                 }
             }
 
@@ -283,6 +283,7 @@ fun BoxScope.VerticalScrollbar(
                 lastRequestedOffset = targetOffset
                 state.requestScrollToItem(targetIndex, targetOffset)
             }
+            targetIndex
         },
     )
 }
@@ -323,17 +324,18 @@ fun BoxScope.VerticalScrollbar(
         onFastScrollToFraction = { fraction ->
             val layoutInfo = state.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
-            if (totalItems <= 0) return@FastScrollbar
+            if (totalItems <= 0) return@FastScrollbar -1
             if (fraction <= 0.001f) {
                 state.requestScrollToItem(0, 0)
-                return@FastScrollbar
+                return@FastScrollbar 0
             }
             if (fraction >= 0.999f) {
                 state.requestScrollToItem(totalItems - 1, Int.MAX_VALUE)
-                return@FastScrollbar
+                return@FastScrollbar totalItems - 1
             }
             val (_, targetOffset, targetIndex) = estimator.findRowAndOffsetForFraction(fraction, layoutInfo)
             state.requestScrollToItem(targetIndex, targetOffset)
+            targetIndex
         },
     )
 }
@@ -358,7 +360,7 @@ private fun BoxScope.FastScrollbar(
     scrollFraction: () -> Float,
     isScrollInProgress: () -> Boolean,
     onDragLifecycleChanged: (dragging: Boolean, grabbedHandle: Boolean, startFraction: Float) -> Unit,
-    onFastScrollToFraction: (Float) -> Unit,
+    onFastScrollToFraction: (Float) -> Int,
 ) {
     val rootView = LocalView.current
     val localScrollbarActive = LocalScrollbarActive.current
@@ -389,6 +391,7 @@ private fun BoxScope.FastScrollbar(
     val isActive = showScrollbar && (alwaysVisible || keepVisible || isDragging)
     // The pointer handler outlives recompositions, so it reads these through updated state.
     val currentIsActive by rememberUpdatedState(isActive)
+    val latestLabelProvider by rememberUpdatedState(labelProvider)
     val latestScrollFraction by rememberUpdatedState(scrollFraction)
     DisposableEffect(isActive) {
         localScrollbarActive.value = isActive
@@ -458,7 +461,7 @@ private fun BoxScope.FastScrollbar(
                         },
                         onDragFraction = { fraction ->
                             dragFraction = fraction
-                            onFastScrollToFraction(fraction)
+                            val targetIndex = onFastScrollToFraction(fraction)
                             if (timelineLabelProvider != null) {
                                 val sectionIndex = timelineSectionProvider?.invoke(fraction) ?: -1
                                 if (sectionIndex != lastBubbleIndex) {
@@ -471,17 +474,12 @@ private fun BoxScope.FastScrollbar(
                                 if (newLabel != bubbleText) {
                                     bubbleText = newLabel
                                 }
-                            } else if (labelProvider != null) {
-                                val total = totalItemsCount()
-                                if (total > 0) {
-                                    val targetIndex = (fraction * (total - 1)).roundToInt().coerceIn(0, total - 1)
-                                    if (targetIndex != lastBubbleIndex) {
-                                        lastBubbleIndex = targetIndex
-                                        val newLabel = labelProvider(targetIndex)
-                                        if (newLabel != bubbleText) {
-                                            bubbleText = newLabel
-                                            rootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        }
+                            } else if (targetIndex >= 0 && targetIndex != lastBubbleIndex) {
+                                lastBubbleIndex = targetIndex
+                                latestLabelProvider?.invoke(targetIndex)?.let { newLabel ->
+                                    if (newLabel != bubbleText) {
+                                        bubbleText = newLabel
+                                        rootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     }
                                 }
                             }
@@ -616,7 +614,7 @@ private fun FastScrollBubble(
             .offset { IntOffset(0, bubbleTopPx.roundToInt()) }
             .graphicsLayer { this.alpha = alpha }
             .heightIn(min = minHeight)
-            .widthIn(min = minHeight),
+            .widthIn(min = minHeight, max = 192.dp),
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,

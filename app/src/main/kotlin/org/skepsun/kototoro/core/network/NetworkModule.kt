@@ -14,6 +14,8 @@ import okhttp3.ConnectionSpec
 import okhttp3.CipherSuite
 import okhttp3.TlsVersion
 import okhttp3.brotli.BrotliInterceptor
+import org.skepsun.kototoro.core.logs.DiagnosticHttpListener
+import org.skepsun.kototoro.core.logs.appDiagnostics
 import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.network.cookies.AndroidCookieJar
 import org.skepsun.kototoro.core.network.cookies.MutableCookieJar
@@ -140,6 +142,7 @@ interface NetworkModule {
             @BaseHttpClient baseClient: OkHttpClient,
             commonHeadersInterceptor: CommonHeadersInterceptor,
         ): OkHttpClient = baseClient.newBuilder().apply {
+            eventListenerFactory { DiagnosticHttpListener.create(appDiagnostics) }
             addNetworkInterceptor(CacheLimitInterceptor())
             addInterceptor(commonHeadersInterceptor)
         }.build()
