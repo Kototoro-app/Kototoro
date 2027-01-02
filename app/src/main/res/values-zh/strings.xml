@@ -529,6 +529,12 @@
     <string name="cache">缓存</string>
     <string name="cache_limit_applies_on_restart">重启应用后完全生效</string>
     <string name="cache_limits">缓存限制</string>
+    <string name="cache_limits_adjust">逐项调整上限</string>
+    <string name="cache_limits_small">占用很小的缓存</string>
+    <string name="novel_and_speech_cache_limit">小说与朗读缓存限制</string>
+    <string name="video_cache_limit">视频缓存限制</string>
+    <string name="cache_limit_each">两种缓存各用这个上限</string>
+    <string name="cache_limit_pair_differs">现在分别是 %1$s 和 %2$s，调整后两者一致</string>
     <string name="cache_limits_total_quota">配置上限总计：%s</string>
     <string name="cache_limits_quick_presets">快捷预设</string>
     <string name="cache_preset_compact">精简省流</string>
@@ -1849,7 +1855,7 @@
     <string name="reader_super_resolution_anime4k_mode">Anime4K 模式</string>
     <string name="reader_super_resolution_cache">超分辨率图像缓存</string>
     <string name="reader_super_resolution_cache_cleared">已清除超分辨率图像缓存</string>
-    <string name="reader_super_resolution_cache_limit">缓存缓冲区限制</string>
+    <string name="reader_super_resolution_cache_limit">画质增强缓存限制</string>
     <string name="reader_super_resolution_cache_limit_1024">1 GB</string>
     <string name="reader_super_resolution_cache_limit_2048">2 GB</string>
     <string name="reader_super_resolution_cache_limit_256">256 MB</string>

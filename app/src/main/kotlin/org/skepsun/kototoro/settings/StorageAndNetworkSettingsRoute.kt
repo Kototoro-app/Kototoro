@@ -5,36 +5,24 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.core.content.edit
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import androidx.fragment.app.viewModels
@@ -62,13 +50,17 @@ import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.settings.compose.SettingsActionPreference
 import org.skepsun.kototoro.settings.compose.SettingsChoiceOption
 import org.skepsun.kototoro.settings.compose.SettingsChoicePreference
+import org.skepsun.kototoro.settings.compose.SettingsCollapsiblePreferenceGroup
 import org.skepsun.kototoro.settings.compose.SettingsContentHorizontalPadding
+import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 import org.skepsun.kototoro.settings.compose.settingsContentTopInset
 import org.skepsun.kototoro.settings.compose.SettingsPreferenceGroup
 import org.skepsun.kototoro.settings.compose.SettingsSliderPreference
 import org.skepsun.kototoro.settings.compose.SettingsSwitchPreference
 import org.skepsun.kototoro.settings.compose.SettingsTextInputPreference
 import org.skepsun.kototoro.settings.compose.StorageAndNetworkSettingsScreen
+import org.skepsun.kototoro.settings.support.CacheLimits
+import org.skepsun.kototoro.settings.support.CacheLimitsTier
 import org.skepsun.kototoro.settings.userdata.storage.StorageUsage
 
 @Composable
@@ -199,37 +191,40 @@ fun StorageAndNetworkSettingsRoute(
         SettingsChoiceOption(AppSettings.BangumiMirror.CUSTOM, "Custom"),
     )
 
-    val totalCacheLimitMb = settings.observeAsState(AppSettings.KEY_THUMBS_CACHE_MB) { thumbsCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_CHAPTER_THUMBS_CACHE_MB) { chapterThumbsCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_FAVICON_CACHE_MB) { faviconCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_PAGES_CACHE_MB) { pagesCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_NOVEL_CACHE_MB) { novelCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_TTS_CACHE_MB) { ttsCacheSizeMb }.value +
-        (settings.observeAsState(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT) {
-            settings.prefs.getString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "512") ?: "512"
-        }.value.toIntOrNull() ?: 512) +
-        settings.observeAsState(AppSettings.KEY_VIDEO_CACHE_MB) { videoCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_VIDEO_PROXY_CACHE_MB) { videoProxyCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_TORRENT_CACHE_MB) { torrentCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_VIDEO_DANMAKU_CACHE_MB) { videoDanmakuCacheSizeMb }.value +
-        settings.observeAsState(AppSettings.KEY_HTTP_CACHE_MB_LIMIT) { httpCacheSizeMb }.value
-
-    val cacheLimitsSummary = context.getString(
-        R.string.cache_limits_total_quota,
-        formatCacheLimitMb(totalCacheLimitMb),
-    )
+    val cacheLimits = observeCacheLimits(settings)
+    val cacheLimitsTier = CacheLimitsTier.of(cacheLimits)
 
     StorageAndNetworkSettingsScreen(
         storageTitle = context.getString(R.string.storage_usage),
         cacheLimitsTitle = context.getString(R.string.cache_limits),
-        cacheLimitsSummary = cacheLimitsSummary,
+        cacheLimits = {
+            item {
+                SettingsChoicePreference(
+                    title = stringResource(R.string.cache_limits),
+                    iconRes = R.drawable.ic_storage,
+                    value = cacheLimitsTier,
+                    options = CacheLimitsTier.entries
+                        .filter { it.limits != null || it == cacheLimitsTier }
+                        .map { SettingsChoiceOption(it, cacheLimitsTierLabel(it, cacheLimits)) },
+                    summary = stringResource(R.string.cache_limit_applies_on_restart),
+                    onSettingsClick = onOpenCacheLimits,
+                    settingsIcon = SettingsMaterialIcons.Tune,
+                    settingsContentDescription = stringResource(R.string.cache_limits_adjust),
+                    onValueChange = { tier ->
+                        tier.limits?.let {
+                            it.saveTo(settings)
+                            showRestartRequired()
+                        }
+                    },
+                )
+            }
+        },
         dataRemovalTitle = context.getString(R.string.data_removal),
         networkTitle = context.getString(R.string.network),
         proxyMirrorsTitle = context.getString(R.string.network_group_proxy_mirrors),
         securityTitle = context.getString(R.string.network_group_security),
         storageUsage = storageUsage,
         snackbarHostState = snackbarHostState,
-        onCacheLimitsClick = onOpenCacheLimits,
         onDataRemovalClick = onOpenDataRemoval,
         prefetchContent = {
             item {
@@ -477,167 +472,78 @@ fun StorageAndNetworkSettingsRoute(
     )
 }
 
-enum class CacheLimitsPreset {
-    COMPACT,
-    BALANCED,
-    PERFORMANCE,
-    CUSTOM,
-}
-
 internal fun formatCacheLimitMb(mb: Int): String = when {
     mb >= 1024 && mb % 1024 == 0 -> "${mb / 1024} GB"
     mb >= 1024 -> String.format(Locale.getDefault(), "%.1f GB", mb / 1024f)
     else -> "$mb MB"
 }
 
+/** The name of a tier with the size it adds up to, such as "Balanced · 7.5 GB". */
 @Composable
-private fun CachePresetChip(
-    label: String,
-    sublabel: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = sublabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-    }
+private fun cacheLimitsTierLabel(tier: CacheLimitsTier, current: CacheLimits): String {
+    val limits = tier.limits ?: current
+    val total = formatCacheLimitMb(limits.total)
+    val unlimited = stringResource(R.string.reader_super_resolution_cache_limit_unlimited)
+    return "${stringResource(tier.titleRes)} · " + if (limits.isUnlimited) "$total + $unlimited" else total
 }
 
+@Composable
+private fun observeCacheLimits(settings: AppSettings) = CacheLimits(
+    thumbnails = settings.observeAsState(AppSettings.KEY_THUMBS_CACHE_MB) { thumbsCacheSizeMb }.value,
+    chapterThumbnails = settings.observeAsState(AppSettings.KEY_CHAPTER_THUMBS_CACHE_MB) {
+        chapterThumbsCacheSizeMb
+    }.value,
+    favicons = settings.observeAsState(AppSettings.KEY_FAVICON_CACHE_MB) { faviconCacheSizeMb }.value,
+    pages = settings.observeAsState(AppSettings.KEY_PAGES_CACHE_MB) { pagesCacheSizeMb }.value,
+    novels = settings.observeAsState(AppSettings.KEY_NOVEL_CACHE_MB) { novelCacheSizeMb }.value,
+    speech = settings.observeAsState(AppSettings.KEY_TTS_CACHE_MB) { ttsCacheSizeMb }.value,
+    upscaledPages = settings.observeAsState(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT) {
+        readerSuperResolutionCacheLimitMb
+    }.value,
+    video = settings.observeAsState(AppSettings.KEY_VIDEO_CACHE_MB) { videoCacheSizeMb }.value,
+    videoProxy = settings.observeAsState(AppSettings.KEY_VIDEO_PROXY_CACHE_MB) { videoProxyCacheSizeMb }.value,
+    torrent = settings.observeAsState(AppSettings.KEY_TORRENT_CACHE_MB) { torrentCacheSizeMb }.value,
+    danmaku = settings.observeAsState(AppSettings.KEY_VIDEO_DANMAKU_CACHE_MB) { videoDanmakuCacheSizeMb }.value,
+    network = settings.observeAsState(AppSettings.KEY_HTTP_CACHE_MB_LIMIT) { httpCacheSizeMb }.value,
+)
+
+/** One slider for two caches nobody tells apart; [other] differs only where the two were set one by one before. */
+@Composable
+private fun SharedCacheLimitPreference(
+    title: String,
+    iconRes: Int,
+    value: Int,
+    other: Int,
+    valueRange: IntRange,
+    step: Int,
+    onValueChange: (Int) -> Unit,
+) = SettingsSliderPreference(
+    title = title,
+    iconRes = iconRes,
+    value = value,
+    valueRange = valueRange,
+    step = step,
+    summary = if (value == other) {
+        stringResource(R.string.cache_limit_each)
+    } else {
+        stringResource(R.string.cache_limit_pair_differs, formatCacheLimitMb(value), formatCacheLimitMb(other))
+    },
+    valueText = ::formatCacheLimitMb,
+    onValueChange = onValueChange,
+)
+
+/** The limits one by one, for those who want more than the tiers of the storage page. */
 @Composable
 fun CacheLimitsSettingsRoute(
     settings: AppSettings,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val videoCacheMb = settings.observeAsState(AppSettings.KEY_VIDEO_CACHE_MB) { videoCacheSizeMb }.value
-    val videoProxyCacheMb = settings.observeAsState(AppSettings.KEY_VIDEO_PROXY_CACHE_MB) {
-        videoProxyCacheSizeMb
-    }.value
-    val torrentCacheMb = settings.observeAsState(AppSettings.KEY_TORRENT_CACHE_MB) { torrentCacheSizeMb }.value
-    val videoDanmakuCacheMb = settings.observeAsState(AppSettings.KEY_VIDEO_DANMAKU_CACHE_MB) {
-        videoDanmakuCacheSizeMb
-    }.value
-    val thumbsCacheMb = settings.observeAsState(AppSettings.KEY_THUMBS_CACHE_MB) { thumbsCacheSizeMb }.value
-    val chapterThumbsCacheMb = settings.observeAsState(AppSettings.KEY_CHAPTER_THUMBS_CACHE_MB) {
-        chapterThumbsCacheSizeMb
-    }.value
-    val faviconCacheMb = settings.observeAsState(AppSettings.KEY_FAVICON_CACHE_MB) { faviconCacheSizeMb }.value
-    val pagesCacheMb = settings.observeAsState(AppSettings.KEY_PAGES_CACHE_MB) { pagesCacheSizeMb }.value
-    val novelCacheMb = settings.observeAsState(AppSettings.KEY_NOVEL_CACHE_MB) { novelCacheSizeMb }.value
-    val httpCacheMb = settings.observeAsState(AppSettings.KEY_HTTP_CACHE_MB_LIMIT) { httpCacheSizeMb }.value
-    val ttsCacheMb = settings.observeAsState(AppSettings.KEY_TTS_CACHE_MB) { ttsCacheSizeMb }.value
-    val srCacheLimit = settings.observeAsState(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT) {
-        settings.prefs.getString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "512") ?: "512"
-    }.value
-    val srCacheLabels = context.resources.getStringArray(R.array.reader_super_resolution_cache_limits)
-    val srCacheValues = context.resources.getStringArray(R.array.values_reader_super_resolution_cache_limits)
+    val limits = observeCacheLimits(settings)
+    val upscaledLimitLabels = context.resources.getStringArray(R.array.reader_super_resolution_cache_limits)
+    val upscaledLimitValues = context.resources.getStringArray(R.array.values_reader_super_resolution_cache_limits)
     val showRestartRequired = {
         Toast.makeText(context, R.string.settings_apply_restart_required, Toast.LENGTH_SHORT).show()
-    }
-
-    val srMb = srCacheLimit.toIntOrNull() ?: 512
-    val totalLimitMb = thumbsCacheMb + chapterThumbsCacheMb + faviconCacheMb + pagesCacheMb + novelCacheMb +
-        ttsCacheMb + srMb + videoCacheMb + videoProxyCacheMb +
-        torrentCacheMb + videoDanmakuCacheMb + httpCacheMb
-
-    val activePreset = when {
-        thumbsCacheMb == 128 && chapterThumbsCacheMb == 32 && faviconCacheMb == 4 && pagesCacheMb == 128 && novelCacheMb == 64 &&
-            ttsCacheMb == 64 && srCacheLimit == "256" && videoCacheMb == 512 && videoProxyCacheMb == 512 &&
-            torrentCacheMb == 1024 && videoDanmakuCacheMb == 32 && httpCacheMb == 128 -> CacheLimitsPreset.COMPACT
-
-        thumbsCacheMb == 256 && chapterThumbsCacheMb == 64 && faviconCacheMb == 8 && pagesCacheMb == 200 && novelCacheMb == 100 &&
-            ttsCacheMb == 100 && srCacheLimit == "512" && videoCacheMb == 1024 && videoProxyCacheMb == 1024 &&
-            torrentCacheMb == 4096 && videoDanmakuCacheMb == 64 && httpCacheMb == 250 -> CacheLimitsPreset.BALANCED
-
-        thumbsCacheMb == 512 && chapterThumbsCacheMb == 256 && faviconCacheMb == 16 && pagesCacheMb == 1024 && novelCacheMb == 256 &&
-            ttsCacheMb == 256 && srCacheLimit == "1024" && videoCacheMb == 2048 && videoProxyCacheMb == 2048 &&
-            torrentCacheMb == 8192 && videoDanmakuCacheMb == 128 && httpCacheMb == 512 -> CacheLimitsPreset.PERFORMANCE
-
-        else -> CacheLimitsPreset.CUSTOM
-    }
-
-    val applyPreset = { preset: CacheLimitsPreset ->
-        when (preset) {
-            CacheLimitsPreset.COMPACT -> {
-                settings.thumbsCacheSizeMb = 128
-                settings.chapterThumbsCacheSizeMb = 32
-                settings.faviconCacheSizeMb = 4
-                settings.pagesCacheSizeMb = 128
-                settings.novelCacheSizeMb = 64
-                settings.ttsCacheSizeMb = 64
-                settings.prefs.edit().putString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "256").apply()
-                settings.videoCacheSizeMb = 512
-                settings.videoProxyCacheSizeMb = 512
-                settings.torrentCacheSizeMb = 1024
-                settings.videoDanmakuCacheSizeMb = 32
-                settings.httpCacheSizeMb = 128
-            }
-            CacheLimitsPreset.BALANCED -> {
-                settings.thumbsCacheSizeMb = 256
-                settings.chapterThumbsCacheSizeMb = 64
-                settings.faviconCacheSizeMb = 8
-                settings.pagesCacheSizeMb = 200
-                settings.novelCacheSizeMb = 100
-                settings.ttsCacheSizeMb = 100
-                settings.prefs.edit().putString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "512").apply()
-                settings.videoCacheSizeMb = 1024
-                settings.videoProxyCacheSizeMb = 1024
-                settings.torrentCacheSizeMb = 4096
-                settings.videoDanmakuCacheSizeMb = 64
-                settings.httpCacheSizeMb = 250
-            }
-            CacheLimitsPreset.PERFORMANCE -> {
-                settings.thumbsCacheSizeMb = 512
-                settings.chapterThumbsCacheSizeMb = 256
-                settings.faviconCacheSizeMb = 16
-                settings.pagesCacheSizeMb = 1024
-                settings.novelCacheSizeMb = 256
-                settings.ttsCacheSizeMb = 256
-                settings.prefs.edit().putString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, "1024").apply()
-                settings.videoCacheSizeMb = 2048
-                settings.videoProxyCacheSizeMb = 2048
-                settings.torrentCacheSizeMb = 8192
-                settings.videoDanmakuCacheSizeMb = 128
-                settings.httpCacheSizeMb = 512
-            }
-            CacheLimitsPreset.CUSTOM -> {}
-        }
-        showRestartRequired()
     }
 
     Column(
@@ -648,257 +554,155 @@ fun CacheLimitsSettingsRoute(
             .padding(horizontal = SettingsContentHorizontalPadding, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.cache_limits),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.cache_limits_total_quota,
-                                formatCacheLimitMb(totalLimitMb),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Text(
-                            text = formatCacheLimitMb(totalLimitMb),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.cache_limit_applies_on_restart),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.cache_limits_quick_presets),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CachePresetChip(
-                            label = stringResource(R.string.cache_preset_compact),
-                            sublabel = "~2.8 GB",
-                            isSelected = activePreset == CacheLimitsPreset.COMPACT,
-                            onClick = { applyPreset(CacheLimitsPreset.COMPACT) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        CachePresetChip(
-                            label = stringResource(R.string.cache_preset_balanced),
-                            sublabel = "~7.5 GB",
-                            isSelected = activePreset == CacheLimitsPreset.BALANCED,
-                            onClick = { applyPreset(CacheLimitsPreset.BALANCED) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        CachePresetChip(
-                            label = stringResource(R.string.cache_preset_performance),
-                            sublabel = "~16 GB",
-                            isSelected = activePreset == CacheLimitsPreset.PERFORMANCE,
-                            onClick = { applyPreset(CacheLimitsPreset.PERFORMANCE) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+        Text(
+            text = cacheLimitsTierLabel(CacheLimitsTier.of(limits), limits) + "\n" +
+                stringResource(R.string.cache_limit_applies_on_restart),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        SettingsPreferenceGroup(title = "") {
+            item("pages_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.pages_cache_limit),
+                    iconRes = R.drawable.ic_book_page,
+                    value = limits.pages,
+                    valueRange = 64..4096,
+                    step = 64,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = {
+                        settings.pagesCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
             }
-        }
-
-        SettingsPreferenceGroup(title = context.getString(R.string.image_caches)) {
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.thumbnails_cache_limit),
-                iconRes = R.drawable.ic_images,
-                value = thumbsCacheMb,
-                valueRange = 32..2048,
-                step = 32,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.thumbsCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.chapter_thumbnails_cache_limit),
-                iconRes = R.drawable.ic_images,
-                value = chapterThumbsCacheMb,
-                valueRange = 16..1024,
-                step = 16,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.chapterThumbsCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.favicons_cache_limit),
-                iconRes = R.drawable.ic_web,
-                value = faviconCacheMb,
-                valueRange = 4..128,
-                step = 4,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.faviconCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.pages_cache_limit),
-                iconRes = R.drawable.ic_book_page,
-                value = pagesCacheMb,
-                valueRange = 64..4096,
-                step = 64,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.pagesCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.novel_cache_limit),
-                iconRes = R.drawable.ic_read,
-                value = novelCacheMb,
-                valueRange = 32..2048,
-                step = 32,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.novelCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.tts_audio_cache_limit),
-                iconRes = R.drawable.ic_voice_input,
-                value = ttsCacheMb,
-                valueRange = 32..2048,
-                step = 32,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.ttsCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
-            item { SettingsChoicePreference(
-                title = context.getString(R.string.reader_super_resolution_cache_limit),
-                iconRes = R.drawable.ic_zoom_in,
-                value = srCacheLimit,
-                options = srCacheLabels.mapIndexed { index, label ->
-                    SettingsChoiceOption(srCacheValues[index], label)
-                },
-                onValueChange = {
-                    settings.prefs.edit().putString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, it).apply()
-                },
-            ) }
+            item("thumbs_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.thumbnails_cache_limit),
+                    iconRes = R.drawable.ic_images,
+                    value = limits.thumbnails,
+                    valueRange = 32..2048,
+                    step = 32,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = {
+                        settings.thumbsCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
+            }
+            item("novel_cache_mb") {
+                SharedCacheLimitPreference(
+                    title = stringResource(R.string.novel_and_speech_cache_limit),
+                    iconRes = R.drawable.ic_read,
+                    value = limits.novels,
+                    other = limits.speech,
+                    valueRange = 32..2048,
+                    step = 32,
+                    onValueChange = {
+                        settings.novelCacheSizeMb = it
+                        settings.ttsCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
+            }
+            item("reader_super_resolution_cache_limit") {
+                SettingsChoicePreference(
+                    title = stringResource(R.string.reader_super_resolution_cache_limit),
+                    iconRes = R.drawable.ic_zoom_in,
+                    value = limits.upscaledPages.toString(),
+                    options = upscaledLimitLabels.mapIndexed { index, label ->
+                        SettingsChoiceOption(upscaledLimitValues[index], label)
+                    },
+                    onValueChange = {
+                        settings.prefs.edit { putString(AppSettings.KEY_READER_SUPER_RESOLUTION_CACHE_LIMIT, it) }
+                    },
+                )
+            }
+            item("video_cache_mb") {
+                SharedCacheLimitPreference(
+                    title = stringResource(R.string.video_cache_limit),
+                    iconRes = R.drawable.ic_content_video,
+                    value = limits.video,
+                    other = limits.videoProxy,
+                    valueRange = 256..4096,
+                    step = 128,
+                    onValueChange = {
+                        settings.videoCacheSizeMb = it
+                        settings.videoProxyCacheSizeMb = it
+                    },
+                )
+            }
+            item("torrent_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.torrent_cache_limit),
+                    iconRes = R.drawable.ic_network_cellular,
+                    value = limits.torrent,
+                    valueRange = 512..16384,
+                    step = 512,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = { settings.torrentCacheSizeMb = it },
+                )
+            }
         }
         if (org.skepsun.kototoro.reader.domain.prepared.preparedSrManagementAvailable) {
             SettingsPreferenceGroup(title = stringResource(R.string.prepared_sr_offline)) {
                 item { org.skepsun.kototoro.reader.domain.prepared.PreparedSrStorageControls() }
             }
         }
-        SettingsPreferenceGroup(title = context.getString(R.string.video_caches)) {
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.video_playback_cache_limit),
-                iconRes = R.drawable.ic_content_video,
-                value = videoCacheMb,
-                valueRange = 256..4096,
-                step = 128,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = { settings.videoCacheSizeMb = it },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.video_proxy_cache_limit),
-                iconRes = R.drawable.ic_dns,
-                value = videoProxyCacheMb,
-                valueRange = 128..4096,
-                step = 128,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = { settings.videoProxyCacheSizeMb = it },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.torrent_cache_limit),
-                iconRes = R.drawable.ic_network_cellular,
-                value = torrentCacheMb,
-                valueRange = 512..16384,
-                step = 512,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = { settings.torrentCacheSizeMb = it },
-            ) }
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.danmaku_cache_limit),
-                iconRes = R.drawable.ic_danmaku,
-                value = videoDanmakuCacheMb,
-                valueRange = 16..1024,
-                step = 16,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = { settings.videoDanmakuCacheSizeMb = it },
-            ) }
-        }
-        SettingsPreferenceGroup(title = context.getString(R.string.network)) {
-            item { SettingsSliderPreference(
-                title = context.getString(R.string.network_cache_limit),
-                iconRes = R.drawable.ic_web,
-                value = httpCacheMb,
-                valueRange = 32..2048,
-                step = 32,
-                valueText = { formatCacheLimitMb(it) },
-                onValueChange = {
-                    settings.httpCacheSizeMb = it
-                    showRestartRequired()
-                },
-            ) }
+        SettingsCollapsiblePreferenceGroup(title = stringResource(R.string.cache_limits_small)) {
+            item("chapter_thumbs_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.chapter_thumbnails_cache_limit),
+                    iconRes = R.drawable.ic_images,
+                    value = limits.chapterThumbnails,
+                    valueRange = 16..1024,
+                    step = 16,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = {
+                        settings.chapterThumbsCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
+            }
+            item("favicon_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.favicons_cache_limit),
+                    iconRes = R.drawable.ic_web,
+                    value = limits.favicons,
+                    valueRange = 4..128,
+                    step = 4,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = {
+                        settings.faviconCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
+            }
+            item("video_danmaku_cache_mb") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.danmaku_cache_limit),
+                    iconRes = R.drawable.ic_danmaku,
+                    value = limits.danmaku,
+                    valueRange = 16..1024,
+                    step = 16,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = { settings.videoDanmakuCacheSizeMb = it },
+                )
+            }
+            item("http_cache_mb_limit") {
+                SettingsSliderPreference(
+                    title = stringResource(R.string.network_cache_limit),
+                    iconRes = R.drawable.ic_web,
+                    value = limits.network,
+                    valueRange = 32..2048,
+                    step = 32,
+                    valueText = ::formatCacheLimitMb,
+                    onValueChange = {
+                        settings.httpCacheSizeMb = it
+                        showRestartRequired()
+                    },
+                )
+            }
         }
     }
 }

@@ -567,17 +567,35 @@ class SettingsSearchHelper @Inject constructor(
             context.getString(R.string.storage_and_network),
             context.getString(R.string.cache_limits),
         )
+        result.add(
+            SettingsItem(
+                key = "cache_limits",
+                title = context.getString(R.string.cache_limits),
+                breadcrumbs = cacheLimitsBreadcrumbs.take(1),
+                destination = SettingsDestination.StorageAndNetworkSettings,
+                aliases = listOf(
+                    R.string.cache_preset_compact,
+                    R.string.cache_preset_balanced,
+                    R.string.cache_preset_performance,
+                ).map(context::getString),
+            ),
+        )
         val cacheLimitsKeys = listOf(
-            "video_cache_mb" to R.string.video_playback_cache_limit,
-            "video_proxy_cache_mb" to R.string.video_proxy_cache_limit,
-            "video_danmaku_cache_mb" to R.string.danmaku_cache_limit,
-            "thumbs_cache_mb" to R.string.thumbnails_cache_limit,
-            "favicon_cache_mb" to R.string.favicons_cache_limit,
             "pages_cache_mb" to R.string.pages_cache_limit,
-            "novel_cache_mb" to R.string.novel_cache_limit,
-            "http_cache_mb_limit" to R.string.network_cache_limit,
-            "tts_cache_mb" to R.string.tts_audio_cache_limit,
+            "thumbs_cache_mb" to R.string.thumbnails_cache_limit,
+            "novel_cache_mb" to R.string.novel_and_speech_cache_limit,
             "reader_super_resolution_cache_limit" to R.string.reader_super_resolution_cache_limit,
+            "video_cache_mb" to R.string.video_cache_limit,
+            "torrent_cache_mb" to R.string.torrent_cache_limit,
+            "chapter_thumbs_cache_mb" to R.string.chapter_thumbnails_cache_limit,
+            "favicon_cache_mb" to R.string.favicons_cache_limit,
+            "video_danmaku_cache_mb" to R.string.danmaku_cache_limit,
+            "http_cache_mb_limit" to R.string.network_cache_limit,
+        )
+        // The names of the two sliders that one of these stands for.
+        val cacheLimitsAliases = mapOf(
+            "novel_cache_mb" to listOf(R.string.novel_cache_limit, R.string.tts_audio_cache_limit),
+            "video_cache_mb" to listOf(R.string.video_playback_cache_limit, R.string.video_proxy_cache_limit),
         )
         cacheLimitsKeys.forEach { (key, titleRes) ->
             result.add(
@@ -586,6 +604,7 @@ class SettingsSearchHelper @Inject constructor(
                     title = context.getString(titleRes),
                     breadcrumbs = cacheLimitsBreadcrumbs,
                     destination = SettingsDestination.CacheLimitsSettings,
+                    aliases = cacheLimitsAliases[key].orEmpty().map(context::getString),
                 ),
             )
         }

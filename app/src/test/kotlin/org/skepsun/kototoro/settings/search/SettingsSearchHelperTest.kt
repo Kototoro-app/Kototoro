@@ -163,6 +163,19 @@ class SettingsSearchHelperTest {
 	}
 
 	@Test
+	fun `cache limits are found by tier and by the sliders that became one`() {
+		val settings = SettingsSearchHelper(context).inflatePreferences()
+		fun find(alias: Int) = settings.filter { "string-$alias" in it.aliases }.map { it.key to it.destination }
+
+		find(R.string.cache_preset_balanced) shouldBe
+			fullAppOnly(listOf("cache_limits" to SettingsDestination.StorageAndNetworkSettings))
+		find(R.string.tts_audio_cache_limit) shouldBe
+			fullAppOnly(listOf("novel_cache_mb" to SettingsDestination.CacheLimitsSettings))
+		find(R.string.video_proxy_cache_limit) shouldBe
+			fullAppOnly(listOf("video_cache_mb" to SettingsDestination.CacheLimitsSettings))
+	}
+
+	@Test
 	fun `panorama search index matches visible settings`() {
 		val settings = SettingsSearchHelper(context).inflatePreferences()
 			.filter { it.destination == SettingsDestination.PanoramaSettings }
