@@ -52,7 +52,11 @@ class WebDavAutoRestoreRunnerTest {
     private val own = ownBackupEdition
     private val other = BackupEdition.entries.single { it != own }
     private val settings = mockk<AppSettings>(relaxed = true) {
+        every { isBackupWebDavUploadEnabled } returns true
         every { isBackupWebDavAutoRestoreEnabled } returns true
+        // The periodical upload is not due.
+        every { periodicalBackupFrequencyMillis } returns Long.MAX_VALUE / 2
+        every { backupWebDavLastUploadTime } returns 1L
         every { backupWebDavServerUrl } returns "https://fixture.test/"
         every { backupWebDavUsername } returns "fixture"
         every { backupWebDavPassword } returns "fixture-password"

@@ -194,8 +194,8 @@ class WebDavSettingsRestoreTest {
 
     @Test
     fun `settings changed after an upload are kept and uploaded the next day`() = test {
-        for (isUploadEnabled in listOf(false, true)) {
-            preferences.edit().putBoolean(AppSettings.KEY_BACKUP_WEBDAV_ENABLED, isUploadEnabled).apply()
+        for (isUploadDue in listOf(false, true)) {
+            settings.backupWebDavLastUploadTime = if (isUploadDue) 0L else System.currentTimeMillis()
             server.put(name(12), backup(mapOf(MARKER to "theirs")))
             settings.backupWebDavLastAutoRestoreCheckTime = 0L
             state.lastSyncUploadTime = 0L

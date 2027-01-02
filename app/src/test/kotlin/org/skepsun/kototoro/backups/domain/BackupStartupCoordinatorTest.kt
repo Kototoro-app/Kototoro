@@ -33,6 +33,7 @@ class BackupStartupCoordinatorTest {
     @Test
     fun `startOnFirstLaunch skips auto restore when config is incomplete`() = runTest {
         every { appContext.startService(any()) } returns mockk<ComponentName>(relaxed = true)
+        every { settings.isBackupWebDavUploadEnabled } returns true
         every { settings.isBackupWebDavAutoRestoreEnabled } returns true
         every { settings.backupWebDavServerUrl } returns ""
         every { settings.backupWebDavUsername } returns "user"
