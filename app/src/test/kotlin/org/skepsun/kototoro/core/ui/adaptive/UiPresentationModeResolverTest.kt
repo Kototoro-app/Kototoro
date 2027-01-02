@@ -88,4 +88,12 @@ class UiPresentationModeResolverTest {
         assertEquals(UiPresentationMode.TV, resolvePresentationMode(UiPresentationMode.TV, handheld))
         assertFalse(handheld.isTvDevice)
     }
+
+    @Test
+    fun `known handheld controller ui is independent of companion capability and manual overrides win`() {
+        val handheld = UiDeviceCharacteristics(prefersControllerUi = true)
+        assertFalse(handheld.isDualScreenHandheld)
+        assertEquals(UiPresentationMode.TV, resolvePresentationMode(UiPresentationMode.AUTO, handheld))
+        assertEquals(UiPresentationMode.STANDARD, resolvePresentationMode(UiPresentationMode.STANDARD, handheld))
+    }
 }
