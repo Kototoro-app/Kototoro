@@ -1958,7 +1958,10 @@ class ReaderViewModel @Inject constructor(
 
     private fun observeMergeRepeatedChapters() {
         launchJob(Dispatchers.Default) {
+            // Only changes: opening the title applies the current value itself. This job can start after the pages are
+            // shown, and would then publish them again and drop the chapters that were loaded next to them.
             isMergeRepeatedChapters
+                .drop(1)
                 .collect { useMerge ->
                     val currentState = readingState.value ?: return@collect
                     Log.d(LOG_TAG, "isMergeRepeatedChapters changed to $useMerge")
@@ -1975,7 +1978,8 @@ class ReaderViewModel @Inject constructor(
 
     private fun observeWebtoonBoundaryMode() {
         launchJob(Dispatchers.Default) {
-            isWebtoonPullGestureEnabled.collect { isPullEnabled ->
+            // Only changes, as in [observeMergeRepeatedChapters].
+            isWebtoonPullGestureEnabled.drop(1).collect { isPullEnabled ->
                 val currentState = readingState.value ?: return@collect
                 if (readerMode.value?.isContinuous != true) return@collect
                 readerWindowGeneration++
