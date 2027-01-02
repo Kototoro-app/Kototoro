@@ -3165,12 +3165,14 @@ final class LocalImportTests: XCTestCase {
     /// reader's own prompt templates next to the presets.
     @MainActor
     func testAITranslationSettingsAndPromptStyles() throws {
-        app.launchArguments += ["-translation.ai.provider", "DEEPSEEK"]
+        app.launchArguments += ["-translation.ai.provider", "DEEPSEEK", "-translation.ai.enabled", "YES",
+                                "-translation.ai.consent", "YES"]
         app.terminate()
         app.launch()
-        app.openSettings("settings.translation", "settings.translation.ai")
-        XCTAssertTrue(app.switches["settings.translation.ai.enabled"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["settings.translation.ai.provider"].exists, app.debugDescription)
+        app.openSettings("settings.translation")
+        XCTAssertTrue(app.staticTexts["reader.translation.notReady"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["reader.translation.ai.settings"].tap()
+        XCTAssertTrue(app.buttons["settings.translation.ai.provider"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["settings.translation.ai.provider"].label.contains("DeepSeek"), app.debugDescription)
         let key = app.secureTextFields["settings.translation.ai.key"]
         XCTAssertTrue(key.exists, app.debugDescription)
@@ -3200,16 +3202,17 @@ final class LocalImportTests: XCTestCase {
         attach("提示词风格")
     }
 
-    /// The offline model can't be turned on before it is downloaded.
+    /// An offline model that is chosen but not downloaded says so and leads to its download.
     @MainActor
     func testOfflineTranslationNeedsItsModel() throws {
+        app.launchArguments += ["-translation.offline.enabled", "YES"]
         app.terminate()
         app.launch()
-        app.openSettings("settings.translation", "settings.translation.offline")
-        let toggle = app.switches["settings.translation.offline.enabled"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertFalse(toggle.isEnabled, app.debugDescription)
-        XCTAssertTrue(app.buttons["settings.translation.offline.download.ModelScope"].exists, app.debugDescription)
+        app.openSettings("settings.translation")
+        XCTAssertTrue(app.staticTexts["reader.translation.notReady"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["reader.translation.offline.settings"].tap()
+        XCTAssertTrue(app.buttons["settings.translation.offline.download.ModelScope"].waitForExistence(timeout: 10),
+                      app.debugDescription)
         attach("离线模型")
     }
 
