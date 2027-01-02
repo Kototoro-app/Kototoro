@@ -2,6 +2,7 @@ package org.skepsun.kototoro.reader.translate.domain
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import org.json.JSONObject
 
 enum class TranslationApiAuthScheme {
     BEARER,
@@ -123,6 +124,24 @@ object TranslationApiProviderCatalog {
             TranslationApiAuthScheme.BEARER_AND_X_API_KEY -> {
                 builder.header("Authorization", "Bearer $apiKey")
                 builder.header("X-API-Key", apiKey)
+            }
+        }
+    }
+
+    /**
+     * Adds the headers of the JSON object [customHeaders]. They belong to the user's own endpoint and may hold its
+     * credentials, so a provider of this catalog gets none, even though the setting keeps them.
+     */
+    fun applyCustomHeaders(builder: Request.Builder, providerId: String?, customHeaders: String) {
+        val text = customHeaders.trim()
+        if (find(providerId) != null || !text.startsWith("{")) return
+        runCatching {
+            val json = JSONObject(text)
+            for (key in json.keys()) {
+                val value = json.optString(key)
+                if (value.isNotBlank()) {
+                    builder.header(key, value)
+                }
             }
         }
     }

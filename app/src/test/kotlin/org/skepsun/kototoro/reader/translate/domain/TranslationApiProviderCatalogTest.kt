@@ -155,6 +155,27 @@ class TranslationApiProviderCatalogTest {
 	}
 
 	@Test
+	fun `custom headers go to the custom endpoint and to no provider of the catalog`() {
+		val headers = """ {"Authorization": "Bearer own-endpoint", "X-Team": "manga", "X-Empty": ""} """
+		fun request(providerId: String?) = Request.Builder().url("https://example.com").also { builder ->
+			TranslationApiProviderCatalog.applyAuthentication(builder, providerId, "secret")
+			TranslationApiProviderCatalog.applyCustomHeaders(builder, providerId, headers)
+		}.build()
+
+		for (custom in listOf("CUSTOM", "custom", null)) {
+			assertEquals("Bearer own-endpoint", request(custom).header("Authorization"))
+			assertEquals("manga", request(custom).header("X-Team"))
+			assertEquals(null, request(custom).header("X-Empty"))
+		}
+		for (provider in TranslationApiProviderCatalog.providers + TranslationApiProviderCatalog.onlineProviders) {
+			for (id in listOf(provider.id, provider.id.lowercase())) {
+				assertEquals("Bearer secret", request(id).header("Authorization"), id)
+				assertEquals(null, request(id).header("X-Team"), id)
+			}
+		}
+	}
+
+	@Test
 	fun `advanced OCR pack contains every automatic recognizer model`() {
 		val requiredIds = AdvancedOcrModelPackWorker.REQUIRED_MODEL_IDS
 
