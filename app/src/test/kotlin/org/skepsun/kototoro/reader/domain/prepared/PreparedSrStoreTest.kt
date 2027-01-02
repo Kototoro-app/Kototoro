@@ -174,6 +174,33 @@ class PreparedSrStoreTest {
         assertNull(store.open(key))
     }
 
+    @Test fun `archive candidate index is atomically published and restored only for current recipe`() {
+        val store = store()
+        val descriptor = id('8')
+        val names = listOf("chapter/a.jpg", "chapter/b.jpg")
+        val locator = PreparedSrStore.ArchiveLocator(descriptor, names)
+        store.begin(key, listOf(a, b), 4096, locator).use { tx ->
+            tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(1) }
+            assertTrue(store.candidates(descriptor, names[0], key.recipe).isEmpty())
+            tx.writePage(b, PreparedSrStore.Format.WEBP) { it.write(2) }
+            tx.commit()
+        }
+        val restarted = store()
+        assertEquals(listOf(PreparedSrStore.ArchiveCandidate(key, locator)), restarted.candidates(descriptor, names[0], key.recipe))
+        assertTrue(restarted.candidates(descriptor, names[0], id('9')).isEmpty())
+        assertTrue(restarted.candidates(descriptor, "another chapter", key.recipe).isEmpty())
+        val replacement = key.copy(recipe = id('9'))
+        restarted.begin(replacement, listOf(a, b), 4096, locator).use { tx ->
+            tx.writePage(a, PreparedSrStore.Format.JPEG) { it.write(3) }
+            tx.writePage(b, PreparedSrStore.Format.WEBP) { it.write(4) }
+            tx.commit()
+        }
+        assertTrue(restarted.candidates(descriptor, names[0], key.recipe).isEmpty())
+        assertEquals(replacement, restarted.candidates(descriptor, names[1], replacement.recipe).single().key)
+        assertTrue(restarted.remove(key.owner))
+        assertTrue(restarted.candidates(descriptor, names[1], replacement.recipe).isEmpty())
+    }
+
     @Test fun `blocked encoder does not block reader or unrelated chapter transaction`() {
         val store = store()
         store.prepare()

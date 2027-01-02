@@ -5341,4 +5341,8 @@
     <string name="sr_preparation_page_unavailable">Could not prepare chapter %1$d, page %2$d. No upscaled image was saved.</string>
     <string name="sr_preparation_outputs_evicted">%1$d prepared pages are no longer available. Check free space, increase the super-resolution cache, or prepare fewer chapters.</string>
     <string name="sr_preparation_missing_chapters">%1$d selected chapters are not downloaded. The remaining chapters were processed.</string>
+    <string name="prepare_persistent_super_resolution">Keep super resolution offline</string>
+    <string name="persistent_super_resolution_prepared">Super resolution saved for offline use</string>
+    <string name="persistent_sr_quota_required">Set a dedicated offline super-resolution storage limit first.</string>
+    <string name="persistent_sr_download_required">Download the selected chapters before preparing them for offline use.</string>
 </resources>

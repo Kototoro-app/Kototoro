@@ -14,11 +14,15 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import dagger.hilt.android.ActivityRetainedLifecycle
 import dagger.hilt.android.scopes.ActivityRetainedScoped
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import org.skepsun.kototoro.reader.domain.prepared.PreparedSrRuntime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,9 +105,23 @@ class PageLoader @Inject constructor(
     private val downloadSlowdownDispatcher: DownloadSlowdownDispatcher,
     private val enhancementController: ReaderPageEnhancementController,
     private val srManager: ReaderSuperResolutionManager,
+    private val preparedSrRuntime: PreparedSrRuntime,
 ) {
 
     val loaderScope = lifecycle.lifecycleScope + InternalErrorHandler() + Dispatchers.Default
+
+    // URI consumers (including legacy reader/PageSaveHelper) can outlive their individual load jobs.
+    // Pin committed generations for the complete retained-reader lifetime, not just until task.await().
+    private val preparedSession = lazy { preparedSrRuntime.openReadSession() }
+
+    init {
+        loaderScope.coroutineContext[Job]?.invokeOnCompletion {
+            if (preparedSession.isInitialized()) {
+                CoroutineScope(Dispatchers.IO).launch { preparedSession.value?.close() }
+            }
+        }
+    }
+
 
     internal val appContext: Context
         get() = context.applicationContext
@@ -112,6 +130,7 @@ class PageLoader @Inject constructor(
         val sourceUri: Uri,
         val displayUri: Uri,
         val isSuperResolution: Boolean,
+        val isDurablyPrepared: Boolean = false,
     )
 
     private val tasks = LongSparseArray<PageTaskRecord>()
@@ -218,6 +237,8 @@ class PageLoader @Inject constructor(
             append('|').append(settings.readerSuperResolutionAnime4kMode)
             append('|').append(settings.readerSuperResolutionNoiseLevel)
             append('|').append(settings.isReaderSuperResolutionSkipSharpPages)
+            append('|').append(settings.readerSuperResolutionOutputQuality)
+            append('|').append(preparedSrRuntime.enabled)
         }
     }
 
@@ -601,19 +622,41 @@ class PageLoader @Inject constructor(
         // Super-resolution runs outside the download permit pool and remains legacy-reader behavior.
         var displayUri = preparedPage.displayUri
         var srEnhanced = false
-        if (settings.isReaderSuperResolutionEnabled && !isLowRam() && !context.isPowerSaveMode()) {
+        var durablyPrepared = false
+        if (settings.isReaderSuperResolutionEnabled) {
             val engine = settings.readerSuperResolutionEngine
             val modelId = if (engine == "ANIME4K") {
                 settings.readerSuperResolutionAnime4kMode
             } else {
                 settings.readerSuperResolutionModel
             }
-
+            val noise = settings.readerSuperResolutionNoiseLevel
+            val quality = settings.readerSuperResolutionOutputQuality
+            val readyUri = if (preparedSrRuntime.enabled && (sourceUri.isZipUri() || sourceUri.isContentZipUri())) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val session = preparedSession.value
+                        if (session?.hasCandidate(sourceUri) != true) null else {
+                            srManager.preparedRecipe(modelId, noise, quality)?.let { recipe ->
+                                session.page(sourceUri, recipe)?.toUri()
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null // Broken/unavailable derived store must not affect the original reader.
+                    }
+                }
+            } else null
+            val canInfer = !isLowRam() && !context.isPowerSaveMode()
             suspend fun upscale(uri: Uri): Uri? = ReaderPhaseTrace.section(ReaderPhaseTrace.SUPERRESOLUTION) {
+                if (uri == sourceUri && readyUri != null) return@section readyUri
+                if (readyUri != null || !canInfer) return@section null
+
                 srManager.processImage(
                     originalUri = uri,
                     modelId = modelId,
-                    noiseLevel = settings.readerSuperResolutionNoiseLevel,
+                    noiseLevel = noise,
                     cacheLimitMb = settings.readerSuperResolutionCacheLimitMb,
                     skipFromWidth = if (settings.isReaderSuperResolutionSkipSharpPages) {
                         // The short side is the width a page gets in portrait, and the most it gets on any screen.
@@ -621,7 +664,7 @@ class PageLoader @Inject constructor(
                     } else {
                         0
                     },
-                    outputQuality = settings.readerSuperResolutionOutputQuality,
+                    outputQuality = quality,
                 )
             }
 
@@ -629,7 +672,9 @@ class PageLoader @Inject constructor(
             // under a new name each time and would never hit the SR cache, and upscaling a translated page would
             // distort its text. Translations that cannot be redrawn are still upscaled as they are.
             val isTranslated = displayUri != preparedPage.translationSourceUri
-            val srUri = if (isTranslated) {
+            val srUri = if (readyUri == null && !canInfer) {
+                null
+            } else if (isTranslated) {
                 val redrawn = enhancementController.redrawOnUpscaledPage(page, preparedPage) { upscale(sourceUri) }
                 if (redrawn == null) upscale(displayUri) else redrawn.takeIf { it != displayUri }
             } else {
@@ -638,6 +683,7 @@ class PageLoader @Inject constructor(
             if (srUri != null) {
                 displayUri = srUri
                 srEnhanced = srUri != sourceUri
+                durablyPrepared = readyUri != null
             }
         }
 
@@ -645,6 +691,7 @@ class PageLoader @Inject constructor(
             sourceUri = sourceUri,
             displayUri = displayUri,
             isSuperResolution = srEnhanced,
+            isDurablyPrepared = durablyPrepared,
         )
 
         if (preparedPage.shouldScheduleTranslation) {
@@ -873,7 +920,7 @@ internal fun Uri.isLoadedTargetAvailable(): Boolean = !isFileUri() || toFile().i
 internal fun isPageIdentityDisplayValid(
     identity: PageLoader.PageUriIdentity,
     targetAvailable: (Uri) -> Boolean,
-): Boolean = targetAvailable(identity.displayUri)
+): Boolean = !identity.isDurablyPrepared && targetAvailable(identity.displayUri)
 
 /**
  * Removes [taskKey] from [tasks] only if it still holds the [expected] entry captured when translation started.

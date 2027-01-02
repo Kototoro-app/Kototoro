@@ -5199,4 +5199,8 @@
     <string name="sr_preparation_page_unavailable">无法预处理第 %1$d 个章节的第 %2$d 页：未保存超分图像。</string>
     <string name="sr_preparation_outputs_evicted">有 %1$d 个已预处理的页面不再可用。请检查可用空间、增大超分缓存，或减少单次预处理的章节数。</string>
     <string name="sr_preparation_missing_chapters">有 %1$d 个所选章节尚未下载，其余章节已处理。</string>
+    <string name="prepare_persistent_super_resolution">持久保存超分图像</string>
+    <string name="persistent_super_resolution_prepared">已保存离线超分图像</string>
+    <string name="persistent_sr_quota_required">请先设置离线超分存储额度。</string>
+    <string name="persistent_sr_download_required">请先下载所选章节，再准备离线超分图像。</string>
 </resources>
